@@ -24,7 +24,8 @@ export function findLedge(physics, body, dir, M) {
 function start(ctx, ledge) {
   const { game, id, mover: m, body, motion, t } = ctx;
   const want = ledge.h <= t.mantle.vaultMax && m.sprinting && motion?.has('vault') ? 'vault' : ledge.h < 1.4 ? 'mantle_1m' : 'mantle_2m';
-  const name = motion?.has(want) ? want : motion?.has('mantle_1m') ? 'mantle_1m' : null;
+  const name = motion?.has(want) ? want : motion?.has('mantle_1m') ? 'mantle_1m'
+    : ledge.h <= t.mantle.vaultMax && motion?.has('vault') ? 'vault' : null;     // no climb clip: vault low ledges
   const track = name ? motion.root(name) : null;
   m.facing = Math.atan2(ledge.into.x, ledge.into.z);
   body.kinematic = true; body.velocity.set(0, 0, 0); body.traction = 1;

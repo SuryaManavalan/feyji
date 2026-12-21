@@ -259,7 +259,7 @@ STYLE = {
 }
 
 ANIMS = ('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw',
-         'walk_b', 'walk_l', 'walk_r', 'walk_fl', 'walk_fr', 'walk_bl', 'walk_br',
+         'walk_b', 'walk_l', 'walk_r',
          'run_b', 'run_l', 'run_r',
          'crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit',
          'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'fall',

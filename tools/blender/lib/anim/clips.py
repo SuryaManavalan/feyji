@@ -21,9 +21,8 @@ def _gait(source, set_):
     return dict(source=source, ground='offset', set=set_)
 DIRECTIONAL = {
     'walk_b': _gait('Walk_-_backwards_2', 'walk'), 'walk_l': _gait('Walk_-_sideways_left', 'walk'),
-    'walk_r': _gait('Walk_-_sideways_right', 'walk'), 'walk_fl': _gait('Walk_-_forwards_left', 'walk'),
-    'walk_fr': _gait('Walk_-_forwards_right', 'walk'), 'walk_bl': _gait('Walk_-_backwards_left', 'walk'),
-    'walk_br': _gait('Walk_-_backwards_right', 'walk'),
+    'walk_r': _gait('Walk_-_sideways_right', 'walk'),
+    # (Walk_-_forwards_left / backwards_left / backwards_right are lead-foot variants too: measured -2 / -179 deg)
     'run_b': _gait('Jog_Bwd_Loop', 'run'), 'run_l': _gait('Jog_Left_Loop', 'run'), 'run_r': _gait('Jog_Right_Loop', 'run'),
     # (Jog_*_L/_R_Loop are lead-foot variants, not diagonals: measured 7 deg / -178 deg; the blend covers diagonals)
     'crouch': _gait('Walk_-_crouched_forwards', 'crouch'), 'crouch_b': _gait('Crouch_Bwd_Loop', 'crouch'),
