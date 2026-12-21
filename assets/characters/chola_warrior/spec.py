@@ -262,7 +262,7 @@ ANIMS = ('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw',
          'walk_b', 'walk_l', 'walk_r',
          'run_b', 'run_l', 'run_r',
          'crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit',
-         'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'fall',
+         'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'climb_ledge', 'wall_drop', 'climb_idle', 'fall',
          'turn_l', 'turn_r', 'hit_chest', 'hit_knockback')
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,

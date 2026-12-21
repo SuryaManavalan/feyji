@@ -77,6 +77,8 @@ export default function island(game) {
   crate(3, gy - 0.3, -4.2, 1.2, 0.75, 1.2);         // 45 cm: jump
   crate(3, gy - 0.3, -5.6, 1.6, 1.05, 1.6);         // 75 cm: jump from the previous one
   crate(5.2, gy - 0.3, -5.6, 2.8, 1.05, 1.0);       // ledge to walk off
+  crate(-3, groundHeight(-3, 4) - 0.1, 4, 2.4, 1.0, 0.25);   // low thin wall: sprint at it to vault
+  crate(-5.5, groundHeight(-5.5, -3) - 0.1, -3, 2.0, 1.9, 2.0);  // 1.8 m block: tall mantle
 
   game.addSystem({
     phase: 'camera',
