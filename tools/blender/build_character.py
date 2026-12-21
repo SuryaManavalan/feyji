@@ -521,6 +521,9 @@ def stage_export():
             'style': style_meta(),
             'anims': list(CH.anims), 'grips': list(CH.grips),
             'oneshots': [a for a in CH.anims if anim.CYCLES.get(a, {}).get('oneshot')],
+            'durations': {tr.name: round((tr.strips[0].action.frame_range[1] - 1) / anim.DEFAULTS['fps'], 4)
+                          for tr in armob.animation_data.nla_tracks},
+            'root_motion': {k[5:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('root_')},
             'events': {k[7:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('events_')}, 'sockets': [s.name for s in CH.sockets],
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:

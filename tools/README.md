@@ -94,3 +94,31 @@ weapon aim over it (`{'orient': ..., 'keys': [(phase, dir)], 'palm': ...}`). Jum
 phases) are exported to the JSON; `character.eventTime('attack', 'hit')` gives seconds.
 Runtime: `character.action('attack' | 'jump')`; locomotion resumes when it finishes. Viewer: F / Space.
 Available: `attack` (punch, unarmed), `attack_swing` (one-hand chop), `attack_thrust` (spear lunge), `jump`.
+
+## Pre-made clips (retargeting)
+
+Drop glTF clips into `assets/anims/src/` and reference them from a cycle in `anim.CYCLES`:
+`dict(source='Walk_-_forwards', ground='offset', oneshot=False, track=False, root_motion=False)`.
+`lib/retarget.py` maps the source skeleton onto ours (bone maps are data: `retarget.MAPS`; `ue_mannequin` covers
+the KinemIQ/UE-style rigs), transferring world-space rotation deltas from each rig's own rest pose with a per-bone
+rest alignment, and scaling pelvis travel by leg length. Then the usual layers apply on top: grip holds, IK,
+`damp` (pull a bone toward its clip-average, e.g. a calmer spear arm), extra channels, spring bones.
+- loops are made in place; their speed comes from the removed drift, and `lstep` (left heel strike phase) is
+  recorded so the runtime can phase-lock gaits
+- `track=True`: the hand follows the prop the clip carries (sword clips), so our weapon takes the clip's aim;
+  one-shots get an automatic `hit` event at the blade's fastest point
+- `root_motion=True`: horizontal pelvis travel is stripped and exported as a track (`meta.root_motion`)
+- jump take-off gets an automatic `takeoff` event (first frame the feet leave the floor)
+The procedural cycles stay available (`walk_proc`, `attack_thrust`, …) for characters without clips.
+
+## Runtime: physics + layered animation
+
+- `src/physics.js`: fixed-step `World` with static colliders (heightfield, sphere, oriented box), dynamic sphere
+  `Body`s, and a kinematic capsule `CharacterController` (collide-and-slide, footprint ground probe, slope limit,
+  step-up, ground snap, coyote time, land/leave events).
+- `src/player.js`: input -> capsule; jump = anticipation from the clip, impulse at its `takeoff` event; root motion
+  from one-shots goes back into the capsule. Tuning in `TUNING`.
+- `src/character.js` `Character`: per-frame weighted samples on two layers (`lo` = hips + legs, `up` = spine
+  up). Locomotion is a speed blend-space (idle/walk/run, phase-locked by distance travelled); air scrubs the jump
+  clip by vertical velocity; one-shot overlays (`attack`, `draw`, `jump_land`) take the upper body and only take
+  the legs when standing still, so attacks work on the move.

@@ -221,26 +221,32 @@ ik = {'idle': [('LeftArm', 'LeftForeArm', tuple(HILT + np.array([0.045, 0.035, 0
 motion = {}
 
 # grip classes (clip variants '<cycle>@<grip>'): how the right hand carries what the hand_R socket holds
+def _track():
+    """Hand follows the weapon the source clip carries (sword clips): our prop takes its blade's aim."""
+    return {'track': 'RightHand', 'rest': (tuple(FWD), tuple(PALM))}
+
+
+# Base motion comes from the retargeted clips (anim.CYCLES: idle/walk/run/jump_*/attack_slash/draw); grips layer
+# hand holds and damping on top, and may swap a cycle (unarmed attack = procedural punch, armed = clip slash).
+SLASH = {'cycle': 'attack_slash'}
 grips = {
-    # spear: planted upright in idle, trail-carried in walk/run; the spear arm swings less, hand higher
+    # spear: planted upright in idle, trail-carried on the move; the spear arm swings less
     'polearm': {
         'ik': {'idle': [('RightArm', 'RightForeArm', _wrist_for(SPEAR_IDLE, (0, 0, 1)), (-0.5, 0.85, -0.2)),
                         _hold((0, 0, 1))],
-               'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)], 'jump': [_hold(WALK_TIP)],
-               # thrust: spear levelled at the hip and driven forward one-handed; the left arm comes up in guard
-               'attack': [_hold_keys([(0.0, WALK_TIP), (0.30, (0, -1, 0.06)), (0.45, (0, -1, 0.0)), (0.72, (0, -0.95, 0.2))])]},
-        'motion': {'attack': {'cycle': 'attack_thrust'},
-                   'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
-                   'run': {'arm_R': 0.45, 'elbow_R': 0.6, 'extra': [('RightForeArm', 'rot', 0, [(0, -30)], None, False)]}},
+               'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)],
+               'jump_up': [_hold(WALK_TIP)], 'jump_land': [_hold(WALK_TIP)],
+               'attack': [_track()]},
+        'motion': {'attack': SLASH,
+                   'walk': {'damp': {'RightArm': 0.6, 'RightForeArm': 0.5}},
+                   'run': {'damp': {'RightArm': 0.5, 'RightForeArm': 0.4}}},
     },
-    # one-handed weapon (mace, axe, sword): hangs head-down at rest, swings with the arm, raised at a run
+    # one-handed weapon (sword, mace): the clips' own sword work where they have it, a hang / raised carry otherwise
     'one_hand': {
-        'ik': {'idle': [_hold((0.0, -0.30, -0.95))], 'walk': [_hold((0.0, -0.45, -0.89))],
-               'run': [_hold((0.0, -0.55, 0.83))], 'jump': [_hold((0.0, -0.55, 0.83))],
-               # chop: weapon raised up and back over the shoulder, brought down forward through the strike
-               'attack': [_hold_keys([(0.0, (0.0, -0.30, -0.95)), (0.30, (0.0, 0.55, 0.83)), (0.48, (0.0, -0.9, -0.4)),
-                                      (0.75, (0.0, -0.4, -0.9))])]},
-        'motion': {'attack': {'cycle': 'attack_swing'}, 'walk': {'arm_R': 0.8}, 'run': {'extra': [('RightForeArm', 'rot', 0, [(0, -15)], None, False)]}},
+        'ik': {'idle': [_track()], 'attack': [_track()], 'draw': [_track()],
+               'walk': [_hold((0.0, -0.45, -0.89))], 'run': [_hold((0.0, -0.55, 0.83))],
+               'jump_up': [_hold((0.0, -0.55, 0.83))], 'jump_land': [_hold((0.0, -0.45, -0.89))]},
+        'motion': {'attack': SLASH},
     },
 }
 
@@ -252,5 +258,5 @@ STYLE = {
 }
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
-                      sockets=sockets, grips=grips, anims=('idle', 'walk', 'run', 'attack', 'jump'), loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},
+                      sockets=sockets, grips=grips, anims=('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw'), loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},
                       style=STYLE)

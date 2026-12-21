@@ -6,6 +6,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadCharacter, setShading, updateOutline } from './character.js';
+import { World, HeightfieldCollider, SphereCollider, BoxCollider } from './physics.js';
+import { Player } from './player.js';
 
 const CHARACTER = new URLSearchParams(location.search).get('c') || 'chola_warrior';
 
@@ -42,16 +44,18 @@ const rim = new THREE.DirectionalLight('#9fc0ff', 1.6);
 rim.position.set(4, 3, -6);
 scene.add(rim);
 
-// ---------------------------------------------------------------- island
-const sandGeo = new THREE.CircleGeometry(40, 128);
-sandGeo.rotateX(-Math.PI / 2);
-const pos = sandGeo.attributes.position;
-for (let i = 0; i < pos.count; i++) {
-  const x = pos.getX(i), z = pos.getZ(i);
+// ---------------------------------------------------------------- island (render mesh + colliders)
+const world = new World({ gravity: -22 });
+function groundHeight(x, z) {
   const r = Math.hypot(x, z);
   const dune = 0.15 * Math.sin(x * 0.35) * Math.cos(z * 0.28) + 0.08 * Math.sin(x * 1.3 + z * 0.9);
-  pos.setY(i, (r < 4 ? dune * (r / 4) : dune) - Math.max(0, r - 26) * 0.12);
+  return (r < 4 ? dune * (r / 4) : dune) - Math.max(0, r - 26) * 0.12;
 }
+world.add(new HeightfieldCollider(groundHeight));
+const sandGeo = new THREE.CircleGeometry(40, 160);
+sandGeo.rotateX(-Math.PI / 2);
+const pos = sandGeo.attributes.position;
+for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
 sandGeo.computeVertexNormals();
 const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ color: '#c9a27a', roughness: 0.95 }));
 sand.receiveShadow = true;
@@ -61,17 +65,36 @@ const sea = new THREE.Mesh(new THREE.CircleGeometry(300, 64).rotateX(-Math.PI / 
 sea.position.y = -1.2;
 scene.add(sea);
 
-// a few rocks for scale
+// rocks (sphere colliders roughly matching their squashed shape)
 const rockMat = new THREE.MeshStandardMaterial({ color: '#6e5a48', roughness: 0.9, flatShading: true });
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 for (let i = 0; i < 14; i++) {
-  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + Math.random() * 1.2, 0), rockMat);
-  const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 16;
+  const R = 0.4 + rand() * 1.2;
+  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(R, 0), rockMat);
+  const a = rand() * Math.PI * 2, d = 7 + rand() * 16;
   r.position.set(Math.cos(a) * d, 0.1, Math.sin(a) * d);
-  r.rotation.set(Math.random(), Math.random(), Math.random());
+  r.rotation.set(0, rand() * 6, 0);
   r.scale.y = 0.6;
   r.castShadow = r.receiveShadow = true;
   scene.add(r);
+  const rho = R * 0.9;
+  world.add(new SphereCollider(new THREE.Vector3(r.position.x, 0.1 + 0.6 * R - rho, r.position.z), rho));
 }
+// a jetty of crates and steps to test climbing, ledges and step-up
+const woodMat = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.85 });
+function crate(x, y, z, w, h, d, ry = 0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), woodMat);
+  m.position.set(x, y + h / 2, z); m.rotation.y = ry;
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  world.add(new BoxCollider(m.position, new THREE.Vector3(w / 2, h / 2, d / 2), m.quaternion));
+}
+const gy = groundHeight(3, -3);
+crate(3, gy - 0.3, -3, 1.2, 0.5, 1.2);            // 20 cm above the sand: walk up (step)
+crate(3, gy - 0.3, -4.2, 1.2, 0.75, 1.2);         // 45 cm: jump
+crate(3, gy - 0.3, -5.6, 1.6, 1.05, 1.6);         // 75 cm: jump from the previous one
+crate(5.2, gy - 0.3, -5.6, 2.8, 1.05, 1.0);       // ledge to walk off
 
 // ---------------------------------------------------------------- post
 const composer = new EffectComposer(renderer);
@@ -104,8 +127,8 @@ addEventListener('keydown', (e) => {
     const i = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
     hero.equip('hand_R', WEAPONS[i]).then(() => updateHud());
   }
-  if (e.code === 'Space' && hero) hero.action('jump');      // Space: jump
-  if (e.code === 'KeyF' && hero) hero.action('attack');    // F: attack with whatever is held
+  if (e.code === 'Space' && player) player.jump();        // Space: jump (physics)
+  if (e.code === 'KeyF' && player) player.attack();       // F: attack with whatever is held (works on the move)
   if (e.code === 'KeyO' && hero) {          // O: toggle ink outlines
     hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
   }
@@ -113,50 +136,37 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 const hud = document.getElementById('state');
 
-let hero = null;
+let hero = null, player = null;
 loadCharacter(CHARACTER).then((c) => {
   hero = c;
-  window.__hero = c;          // debug handle (pose checks from the console / tests)
+  player = new Player(world, c, { position: new THREE.Vector3(0, groundHeight(0, 0), 0) });
+  window.__hero = c;          // debug handles (pose checks from the console / tests)
+  window.__player = player;
   scene.add(c.root);
   shading = c.meta.style?.shading ?? 'toon';
   updateHud();
 }).catch((e) => { hud.textContent = `failed to load ${CHARACTER}: ${e.message}`; console.error(e); });
 
-const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 const timer = new THREE.Timer();
+const last = new THREE.Vector3();
 
 function tick() {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.05);
-  if (hero) {
-    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-    right.crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
-    move.set(0, 0, 0);
-    if (keys.has('KeyW')) move.add(fwd);
-    if (keys.has('KeyS')) move.sub(fwd);
-    if (keys.has('KeyD')) move.add(right);
-    if (keys.has('KeyA')) move.sub(right);
-    const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    if (move.lengthSq() > 0) {
-      move.normalize();
-      const gait = running ? 'run' : 'walk';
-      hero.play(gait);
-      const slow = hero.busy?.startsWith('attack') ? 0.25 : 1;     // attacks root you mostly in place
-      const step = move.clone().multiplyScalar(hero.speed(gait) * dt * slow);
-      hero.root.position.add(step);
-      camera.position.add(step);
-      controls.target.add(step);
-      // glTF characters face +Z; turn smoothly toward the move direction
-      const target = Math.atan2(move.x, move.z);
-      let d = target - hero.root.rotation.y;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      hero.root.rotation.y += d * Math.min(1, dt * 10);
-    } else {
-      hero.play('idle');
-    }
-    hero.update(dt);
-    sun.target.position.copy(hero.root.position);
-    sun.position.copy(hero.root.position).add(new THREE.Vector3(-4, 6, 6));
+  if (player) {
+    last.copy(hero.root.position);
+    const input = {
+      forward: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+      right: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
+      run: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    };
+    const p = player.update(dt, input, camera);
+    // camera follows horizontally; height is eased below
+    const step = last.sub(p).negate(); step.y = 0;
+    camera.position.add(step);
+    controls.target.add(step);
+    sun.target.position.copy(p);
+    sun.position.copy(p).add(new THREE.Vector3(-4, 6, 6));
   }
   // MMO-style camera: the look-at point rises from the chest to the face as you zoom in
   if (hero) {
@@ -164,8 +174,9 @@ function tick() {
     updateOutline(dist);
     const want = THREE.MathUtils.lerp(1.0, 1.58, THREE.MathUtils.clamp((4.0 - dist) / 2.8, 0, 1));
     const dy = (hero.root.position.y + want) - controls.target.y;
-    controls.target.y += dy * Math.min(1, dt * 8);
-    camera.position.y += dy * Math.min(1, dt * 8);
+    const rate = Math.min(1, dt * (player?.body.grounded ? 8 : 2.5));   // lazier in the air: jumps read as jumps
+    controls.target.y += dy * rate;
+    camera.position.y += dy * rate;
   }
   controls.update();
   composer.render();

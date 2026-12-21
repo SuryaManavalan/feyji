@@ -14,6 +14,7 @@ Rotation conventions (armature-space axes at the bone's rest frame; character fa
   Z  twist: + turns the left side backward
 Motion parameters (Character.motion) scale channel groups, e.g. {'walk': {'stride': 0.9, 'arm': 1.3}}."""
 import math
+import os
 import json
 import bpy
 import numpy as np
@@ -205,8 +206,20 @@ JUMP = dict(seconds=1.0, ground='windows', windows=[(0.0, 0.28), (0.74, 1.0)], o
     ('ForeArm', 'rot', X, [(0, 0), (0.18, -20), (0.30, -30), (0.50, -60), (0.84, -30)], J_, 'both'),
 ])
 
-CYCLES = {'walk': WALK, 'run': RUN, 'idle': IDLE, 'attack': ATTACK_PUNCH, 'attack_swing': ATTACK_SWING,
-          'attack_thrust': ATTACK_THRUST, 'jump': JUMP}
+# ---- pre-made clips (assets/anims/src/<source>.glb, retargeted). Procedural layers still apply on top.
+CLIP_IDLE = dict(source='Idle_-_with_a_sword', ground='offset', track=True)
+CLIP_WALK = dict(source='Walk_-_forwards', ground='offset')
+CLIP_RUN = dict(source='Run_-_jog_forwards', ground='offset')
+CLIP_JUMP_UP = dict(source='Jump_-_take-off', ground='offset', oneshot=True, detect='takeoff')
+CLIP_JUMP_LAND = dict(source='Jump_-_landing', ground='offset', oneshot=True, events={'recovered': 0.55})
+CLIP_SLASH = dict(source='Sword_-_slash', ground='offset', oneshot=True, track=True, root_motion=True)
+CLIP_DRAW = dict(source='Sword_Enter', ground='offset', oneshot=True, track=True)
+
+CYCLES = {'walk': CLIP_WALK, 'run': CLIP_RUN, 'idle': CLIP_IDLE, 'jump_up': CLIP_JUMP_UP, 'jump_land': CLIP_JUMP_LAND,
+          'attack': ATTACK_PUNCH, 'attack_slash': CLIP_SLASH, 'draw': CLIP_DRAW,
+          # procedural library (still available, e.g. for characters without clips)
+          'walk_proc': WALK, 'run_proc': RUN, 'idle_proc': IDLE, 'jump_proc': JUMP,
+          'attack_swing': ATTACK_SWING, 'attack_thrust': ATTACK_THRUST}
 DEFAULTS = {'fps': 30, 'arms_down': 22.0}
 
 
@@ -344,6 +357,16 @@ def apply_hold(p, h, t):
           IK a second hand onto a point carried by bone B (rest-pose P), e.g. the off hand on a spear shaft"""
     if not isinstance(h, dict):
         p.ik2(*h)
+    elif 'track' in h:
+        # aim along the prop the source clip carries (its blade axis + flat normal), keeping our hand's twist
+        ax = getattr(p, 'prop_axes', None)
+        if ax is not None:
+            long, thin = ax
+            W, _, _ = p.fk()
+            palm = W[h['track']] @ Vector(h['rest'][1])
+            if thin.dot(palm) < 0:
+                thin = -thin
+            p.orient(h['track'], h['rest'], (long, thin))
     elif 'orient' in h:
         world = h.get('world') or (_keyed_dir(h['keys'], t), h['palm'])
         p.orient(h['orient'], h['rest'], world)
@@ -382,7 +405,7 @@ def lowest_contact(p, pts):
 
 
 # ------------------------------------------------------------------ dangles
-def simulate_dangles(arm_ob, dangles, frames, fps, poser_frames, loops=4, substeps=8):
+def simulate_dangles(arm_ob, dangles, frames, fps, poser_frames, loops=4, substeps=8, periodic=True):
     """Spring-simulate each dangle bone over the cycle and key its rotation.
     poser_frames: list of (W, Hd, Tl) FK results per frame (parents already animated)."""
     n = len(poser_frames)            # frames has one extra (the closing frame)
@@ -396,8 +419,10 @@ def simulate_dangles(arm_ob, dangles, frames, fps, poser_frames, loops=4, subste
         c = 2 * dg.get('damping', 0.25) * w
         limit = math.radians(dg.get('limit', 35.0))
         par_head_r = bones[parent].head_local
+        if not periodic:
+            loops = 1
         def targets(i):
-            W, Hd, Tl = poser_frames[i % n]
+            W, Hd, Tl = poser_frames[i % n if periodic else min(i, n - 1)]
             P = Hd[parent] + W[parent] @ (pivot_r - par_head_r)
             T = Hd[parent] + W[parent] @ (tip_r - par_head_r)
             caps = [(Hd[b], Tl[b], r) for b, r in dg.get('colliders', [])]
@@ -440,13 +465,87 @@ def simulate_dangles(arm_ob, dangles, frames, fps, poser_frames, loops=4, subste
         pb = arm_ob.pose.bones[name]
         pb.rotation_mode = 'QUATERNION'
         B_rest = bones[name].matrix_local.to_quaternion()
-        for j in range(n + 1):
-            x, P, T = out[(j - 1) % n]
-            W = poser_frames[j % n][0]
+        for j in range(n + 1 if periodic else n):
+            if periodic:
+                x, P, T = out[(j - 1) % n]
+                W = poser_frames[j % n][0]
+            else:                      # out[i] = state entering frame i+1; frame 0 starts at rest
+                x, P, T = out[j - 1] if j > 0 else (targets(0)[1], targets(0)[0], targets(0)[1])
+                W = poser_frames[min(j, n - 1)][0]
             M0 = W[parent] @ B_rest
             delta = (T - P).normalized().rotation_difference((x - P).normalized())
             pb.rotation_quaternion = M0.inverted() @ delta @ M0
             pb.keyframe_insert("rotation_quaternion", frame=frames[j])
+
+
+# ------------------------------------------------------------------ pre-made clips
+SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'assets', 'anims', 'src')
+
+
+def sample_source(src, p, spec, n, loop, damp):
+    """Retarget a source clip onto the Poser at n (+1 for one-shots) evenly spaced times.
+    Loops are made in place (linear drift removed; speed measured from it). One-shots with root_motion
+    have their horizontal pelvis travel removed and returned as a track (character-local three.js x/z)."""
+    import retarget
+    C = retarget.rest_alignment(src, p)
+    k = retarget.leg_scale(src, p)
+    t0, t1 = spec.get('trim', (0.0, src.duration))
+    cnt = n if loop else n + 1
+    ts = [t0 + (t1 - t0) * i / n for i in range(cnt)]
+    raw, disps, axes, feet = [], [], [], []
+    for t in ts:
+        rot, disp, _ = retarget.sample(src, p, t, C, k)
+        raw.append(rot)
+        disps.append(disp * k)
+        a = src.prop_axes() if spec.get('track') else None
+        axes.append((a[1], a[2]) if a else None)
+        feet.append(retarget.foot_heights(src, t))
+    # damp: pull a bone's rotation toward its clip average (e.g. a calmer weapon arm)
+    for b, f in damp.items():
+        qs = [r[b] for r in raw if b in r]
+        if not qs:
+            continue
+        mean = qs[0].copy()
+        for q in qs[1:]:
+            mean = mean.slerp(q if mean.dot(q) >= 0 else -q, 1.0 / len(qs))
+        for r in raw:
+            if b in r:
+                r[b] = r[b].slerp(mean, f)
+    D = np.array([d[:] for d in disps])
+    info, rm = {'events': {}}, None
+    dur = (t1 - t0)
+    if loop:
+        drift = (retarget.sample(src, p, t1, C, k)[1] * k - disps[0])
+        drift = np.array([drift.x, drift.y, 0.0])
+        D = D - np.outer(np.arange(cnt) / n, drift)
+        info['speed'] = float(np.hypot(drift[0], drift[1]) / dur * spec.get('speed', 1.0))
+    else:
+        info['speed'] = 0.0
+        if spec.get('root_motion'):
+            travel = D[:, :2] - D[0, :2]
+            rm = {'t': [round(i / n, 4) for i in range(cnt)],
+                  'x': [round(float(v), 4) for v in travel[:, 0]],          # three.js local +X = character's left
+                  'z': [round(float(-v), 4) for v in travel[:, 1]]}         # three.js local +Z = forward
+            D[:, :2] = D[0, :2]
+    # automatic events
+    if loop and spec.get('gait', True) and float(np.hypot(*drift[:2])) > 0.1:
+        # left heel strike = left foot furthest forward of the pelvis (source faces -Y): lets gaits phase-align
+        fw = []
+        for t in ts:
+            M = src.evaluate(t)
+            fw.append(M['foot_l'].translation.y - M['pelvis'].translation.y)
+        info['events']['lstep'] = round(float(np.argmin(fw) / n), 3)
+    fh = np.array(feet)
+    if spec.get('detect') == 'takeoff':
+        up = np.nonzero(fh > fh.min() + 0.04)[0]
+        if len(up):
+            info['events']['takeoff'] = round(float(up[0] / n), 3)
+    if not loop and spec.get('track') and all(a is not None for a in axes):
+        L = np.array([a[0][:] for a in axes])
+        sp = np.linalg.norm(np.diff(L, axis=0), axis=1)
+        info['events']['hit'] = round(float((np.argmax(sp) + 0.5) / n), 3)
+    frames = [(raw[i], {'Hips': Vector(D[i])}, axes[i]) for i in range(cnt)]
+    return frames, rm, info
 
 
 # ------------------------------------------------------------------ baking
@@ -467,11 +566,19 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     prm = merge(params)
     over = prm.get(name, {})
     spec = dict(CYCLES[over.get('cycle', name)])         # a grip variant may swap the cycle (attack -> thrust)
+    src = None
+    if 'source' in spec:                                  # pre-made clip: retarget it, then layer on top
+        import retarget
+        src = retarget.Source(os.path.join(SOURCES, spec['source'] + '.glb'), spec.get('bone_map', 'ue_mannequin'))
+        t0, t1 = spec.get('trim', (0.0, src.duration))
+        spec['seconds'] = (t1 - t0) / spec.get('speed', 1.0)
     seconds = over.get('seconds', spec['seconds'])
-    scale = {k: v for k, v in over.items() if k not in ('seconds', 'extra', 'cycle')}
-    spec['channels'] = list(spec['channels']) + list(over.get('extra', []))
+    scale = {k: v for k, v in over.items() if k not in ('seconds', 'extra', 'cycle', 'damp')}
+    spec['channels'] = list(spec.get('channels', [])) + list(over.get('extra', []))
     fps = prm['fps']
     n = max(2, int(round(seconds * fps)))
+    loop = not spec.get('oneshot')
+    closed = loop or src is None          # procedural one-shots end on their (neutral) first pose
     clip = clip or name                  # action / NLA track name (e.g. 'walk@polearm' variants)
     act = bpy.data.actions.new(clip)
     act.use_fake_user = True
@@ -482,19 +589,35 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     p.clear()
     rest_min = lowest_contact(p, pts)
     poses = []
-    for i in range(n):
+    root_motion = None
+    if src is not None:
+        frames, root_motion, info = sample_source(src, p, spec, n, closed, {**spec.get('damp', {}), **over.get('damp', {})})
+        spec['events'] = {**info.get('events', {}), **spec.get('events', {})}
+        speed_src = info['speed']
+    for i in range(n if closed else n + 1):
         t = i / n
         p.clear()
-        base_pose(p, prm)
+        if src is not None:
+            rot, loc, axes = frames[i]
+            p.rot, p.loc, p.prop_axes = dict(rot), dict(loc), axes
+        else:
+            base_pose(p, prm)
         apply_channels(p, spec, t, scale)
         for h in (ik or {}).get(name, []):
             apply_hold(p, h, t)
         poses.append((dict(p.rot), dict(p.loc)))
+    if src is not None:
+        src.remove()
+    m = len(poses)
     # ground pass
     mode = spec.get('ground')
-    corr = np.zeros(n)
+    corr = np.zeros(m)
+    if mode == 'offset':                  # clips: keep their own bounce, just sit the lowest contact on the floor
+        low = np.array([lowest_contact(p, pts) for p.rot, p.loc in poses])
+        corr[:] = rest_min - low.min()
+        mode = None
     if mode:
-        low = np.zeros(n)
+        low = np.zeros(m)
         for i, (rot, loc) in enumerate(poses):
             p.rot, p.loc = rot, loc
             low[i] = lowest_contact(p, pts)
@@ -515,11 +638,12 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
         p.loc['Hips'] = p.loc.get('Hips', Vector()) + Vector((0, 0, float(corr[i])))
         p.key(i + 1)
         fk_frames.append(p.fk())
-    p.rot, p.loc = poses[0][0], dict(poses[0][1])
-    p.loc['Hips'] = p.loc.get('Hips', Vector()) + Vector((0, 0, float(corr[0])))
-    p.key(n + 1)                                  # closing key = first pose (seamless loop)
+    if closed:
+        p.rot, p.loc = poses[0][0], dict(poses[0][1])
+        p.loc['Hips'] = p.loc.get('Hips', Vector()) + Vector((0, 0, float(corr[0])))
+        p.key(n + 1)                              # closing key = first pose (seamless loop)
     if dangles:
-        simulate_dangles(arm_ob, dangles, list(range(1, n + 2)), fps, fk_frames)
+        simulate_dangles(arm_ob, dangles, list(range(1, n + 2)), fps, fk_frames, periodic=closed)
     for fc in _fcurves(act):
         for kp in fc.keyframe_points:
             kp.interpolation = 'LINEAR'
@@ -529,7 +653,11 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     events = spec.get('events')
     if events:
         arm_ob[f"events_{clip}"] = json.dumps(events)
-    if name != 'idle' and not spec.get('oneshot'):
+    if root_motion is not None:
+        arm_ob[f"root_{clip}"] = json.dumps(root_motion)
+    if src is not None:
+        speed = speed_src
+    elif name != 'idle' and not spec.get('oneshot'):
         ys = []
         for side in ('Left', 'Right'):
             sp = [(b, pt) for b, pt in pts if b.startswith(side)]
