@@ -236,9 +236,10 @@ grips = {
                         _hold((0, 0, 1))],
                'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)],
                'jump_up': [_hold(WALK_TIP)], 'jump_land': [_hold(WALK_TIP)],
-               'attack': [_track()]},
-        'motion': {'attack': SLASH,
-                   'walk': {'damp': {'RightArm': 0.6, 'RightForeArm': 0.5}},
+               # thrust = the cross-punch clip (a straight drive of the right fist) with the spear levelled along it
+               'attack': [_hold_keys([(0.0, WALK_TIP), (0.12, (0, -1, 0.08)), (0.25, (0, -1, 0.0)), (0.55, (0, -1, 0.05)),
+                                      (0.9, WALK_TIP)])]},
+        'motion': {'walk': {'damp': {'RightArm': 0.6, 'RightForeArm': 0.5}},
                    'run': {'damp': {'RightArm': 0.5, 'RightForeArm': 0.4}}},
     },
     # one-handed weapon (sword, mace): the clips' own sword work where they have it, a hang / raised carry otherwise
