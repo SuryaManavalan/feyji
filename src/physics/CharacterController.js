@@ -12,12 +12,12 @@ export class CharacterController {
   get isCharacterController() { return true; }
   constructor({
     position = new THREE.Vector3(), radius = 0.3, height = 1.72, stepHeight = 0.3, maxSlope = 50,
-    accel = 24, airAccel = 8, decel = 14, snap = 0.25, coyote = 0.1,     // Lyra: 2400 / 1400 cm/s²
+    accel = 24, airAccel = 8, airBrake = 2, decel = 14, snap = 0.25, coyote = 0.1,     // Lyra: 2400 / 1400 cm/s²
   } = {}) {
     this.position = position.clone(); this.prev = position.clone();
     this.velocity = new THREE.Vector3();
     this.wishVelocity = new THREE.Vector3();
-    Object.assign(this, { radius, height, stepHeight, accel, airAccel, decel, snap, coyote });
+    Object.assign(this, { radius, height, stepHeight, accel, airAccel, airBrake, decel, snap, coyote });
     this.friction = 8;          // Lyra ground friction (1/s)
     this.traction = 1;          // scales ground accel/braking (slides lower it)
     this.kinematic = false;
@@ -48,11 +48,21 @@ export class CharacterController {
     // horizontal: accelerate toward the wish velocity (less control in the air)
     // braking adds speed-proportional friction (UE: braking decel + ground friction x speed)
     const sp = Math.hypot(v.x, v.z);
-    const rate = this.grounded ? (this.wishVelocity.lengthSq() > 0 ? this.accel * this.traction : (this.decel + this.friction * sp) * this.traction) : this.airAccel;
-    _cv.set(this.wishVelocity.x - v.x, 0, this.wishVelocity.z - v.z);
-    const dv = _cv.length(), maxDv = rate * h;
-    if (dv > maxDv) _cv.multiplyScalar(maxDv / dv);
-    v.x += _cv.x; v.z += _cv.z;
+    const ws = Math.hypot(this.wishVelocity.x, this.wishVelocity.z);
+    if (this.grounded || ws < 1e-4) {
+      // ground: accelerate toward the wish; braking adds speed-proportional friction (UE braking + friction x speed)
+      const rate = this.grounded ? (ws > 0 ? this.accel * this.traction : (this.decel + this.friction * sp) * this.traction) : this.airBrake;
+      _cv.set(this.wishVelocity.x - v.x, 0, this.wishVelocity.z - v.z);
+      const dv = _cv.length(), maxDv = rate * h;
+      if (dv > maxDv) _cv.multiplyScalar(maxDv / dv);
+      v.x += _cv.x; v.z += _cv.z;
+    } else {
+      // air (UE falling): input adds acceleration, speed capped at max(wish, current): steer without losing momentum
+      v.x += (this.wishVelocity.x / ws) * this.airAccel * h;
+      v.z += (this.wishVelocity.z / ws) * this.airAccel * h;
+      const cap = Math.max(ws, sp), now = Math.hypot(v.x, v.z);
+      if (now > cap) { v.x *= cap / now; v.z *= cap / now; }
+    }
     // vertical
     if (this._jump) {
       v.y = this._jump; this._jump = 0; this.grounded = false; this.airTime = this.coyote;

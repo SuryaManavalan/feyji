@@ -78,7 +78,8 @@ Components are plain objects in `game.world` (`World.add(id, name, data)`; query
 
 ## Where new features go
 
-- **New movement mechanic** (swim, glide, ledge hang, dodge): a module in `gameplay/abilities/` exporting
+- **New movement mechanic** (swim, glide, ledge hang, dodge): add its sequences to `tests/movement-combos.mjs`
+  (`npm run test:movement`, headless); then a module in `gameplay/abilities/` exporting
   `{name, update(ctx)}`, added to `ABILITIES`; emit events for its animation and subscribe to them in
   `AnimationSystem`. Its tuning goes in `gameplay/tuning.js`.
 - **New combat mechanics** (combos, specials, hitboxes, damage, health): extend `CombatSystem` or split into

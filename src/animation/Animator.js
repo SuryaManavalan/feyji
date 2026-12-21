@@ -53,8 +53,10 @@ export class Animator {
   stop(name) {
     for (const o of this.overlays) if (o.name === name) { o.loop = false; o.next = null; o.end = Math.min(o.end ?? 1, (o.t + o.fadeOut) / o.dur); }
   }
-  jumpStart() {
-    const { take, lead } = this.motion.jumpTiming(this.grip);
+  // lead: seconds until the feet leave the ground (shows that much of the clip's anticipation)
+  jumpStart(lead) {
+    const t = this.motion.jumpTiming(this.grip), take = t.take;
+    lead = Math.min(lead ?? t.lead, take);
     Object.assign(this.air, { active: true, clip: this.clipFor('jump_up'), t: take - lead, take, scrub: false });
   }
   takeoff(vy0) { Object.assign(this.air, { vy0, scrub: true }); }
@@ -96,6 +98,10 @@ export class Animator {
       Object.assign(A, { active: true, clip: this.clipFor('jump_up'), take: 0, t: 0.5 * this.duration('jump_up'), scrub: true, vy0: 6 });
     }
     A.w = THREE.MathUtils.clamp(A.w + (A.active ? dt / 0.08 : -dt / 0.12), 0, 1);
+    // long falls: blend from the jump clip's descent into the falling loop
+    const falling = A.active && (s.airTime ?? 0) > 0.55 && s.vy < -5 && this.has(this.clipFor('fall'));
+    A.fallW = THREE.MathUtils.clamp((A.fallW ?? 0) + (falling ? dt / 0.35 : -dt / 0.1), 0, 1);
+    A.fallT = falling || A.fallW > 0 ? (A.fallT ?? 0) + dt : 0;
 
     // samples, lowest first; each overlay scales everything beneath it on the layers it takes
     const S = [];
@@ -120,7 +126,13 @@ export class Animator {
         for (const part of blend.parts) add(part.clip, part.w * w * base, timeOf(part.clip), armedUpper ? 'lo' : 'both');
         if (armedUpper) add(fwd, w * base, timeOf(fwd), 'up');
       }
-      if (A.w > 0 && A.clip) S.push({ clip: M.clipFor('jump_up', grip), t: A.t, w: A.w * gw, layer: 'both' });
+      if (A.w > 0 && A.clip) {
+        const fw = A.fallW ?? 0, fc = M.clipFor('fall', grip), jc = M.clipFor('jump_up', grip);
+        const armed = jc !== 'jump_up';                // armed: keep the grip's upper body, fall with the legs only
+        if (armed) S.push({ clip: jc, t: A.t, w: A.w * gw, layer: 'up' });
+        S.push({ clip: jc, t: A.t, w: A.w * gw * (1 - fw), layer: armed ? 'lo' : 'both' });
+        if (fw > 0) S.push({ clip: fc, t: A.fallT % (this.mixer.duration(fc) || 1), w: A.w * gw * fw, layer: armed ? 'lo' : 'both' });
+      }
     };
     if (this.gripBlend < 1 && this.prevGrip !== this.grip) loco(this.prevGrip, 1 - this.gripBlend);
     loco(this.grip, this.prevGrip !== this.grip ? this.gripBlend : 1);

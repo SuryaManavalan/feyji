@@ -14,9 +14,10 @@ export const TUNING = {
   turnInPlace: 90,               // idle: feet stay planted until the aim is this far off (Lyra ~90; 50 aiming)
   turnInPlaceRate: 8,
   jumpBuffer: 0.15,
+  jumpLead: 0.03,                // s from press to take-off (Fortnite jumps are effectively instant)
   capsule: { radius: 0.28, height: 1.70, crouchHeight: 1.15 },
   anim: { walk: 1.5, run: 5.5 }, // speeds at which the walk / run clips are fully weighted
-  slide: { minSpeed: 4.0, flatDecel: 1.2, slopeAccel: 0.6, endSpeed: 2.2, maxTime: 2.5, steerRate: 1.5, traction: 0.08 },
+  slide: { minSpeed: 4.0, sprintGrace: 0.25, flatDecel: 1.2, slopeAccel: 0.6, endSpeed: 2.2, maxTime: 2.5, steerRate: 1.5, traction: 0.08 },
   mantle: { min: 0.5, max: 2.2, reach: 0.55, vaultMax: 1.1, vaultDepth: 0.9, reachPerSpeed: 0.12 },   // vaultDepth: probe past the ledge for far ground; reach grows with speed (s)
   attack: { chainAfter: 0.7, standStill: 0.4 },
 };

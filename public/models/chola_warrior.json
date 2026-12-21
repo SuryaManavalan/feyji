@@ -36,6 +36,9 @@
     "crouch",
     "crouch_b",
     "crouch_l",
+    "crouch_r",
+    "crouch_enter",
+    "crouch_exit",
     "slide_start",
     "slide",
     "slide_end",
@@ -92,6 +95,9 @@
     "crouch": 2.0,
     "crouch_b": 1.9333,
     "crouch_l": 1.9333,
+    "crouch_r": 1.9333,
+    "crouch_enter": 0.8333,
+    "crouch_exit": 0.8333,
     "slide_start": 0.7667,
     "slide": 1.9667,
     "slide_end": 0.4333,
@@ -1251,6 +1257,11 @@
       "speed": 0.538,
       "set": "crouch"
     },
+    "crouch_r": {
+      "angle": -73.0,
+      "speed": 0.537,
+      "set": "crouch"
+    },
     "walk@polearm": {
       "angle": -2.0,
       "speed": 1.046,
@@ -1316,6 +1327,9 @@
       "lstep": 0.276
     },
     "crouch_l": {
+      "lstep": 0.241
+    },
+    "crouch_r": {
       "lstep": 0.241
     },
     "walk@polearm": {

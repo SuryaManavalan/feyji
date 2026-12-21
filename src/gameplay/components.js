@@ -17,8 +17,9 @@ export const Intent = () => ({
 export const Mover = (tuning) => ({
   tuning,
   facing: 0,                       // rad
-  sprinting: false, sprintLatched: false, crouched: false, aiming: false, turning: false,
+  sprinting: false, sprintLatched: false, crouched: false, wasCrouched: false, sprintAgo: 99, aiming: false, turning: false,
   sliding: null,                   // {t, dir, speed}
+  slideQueued: null,               // {resume}: slide on landing (crouch in the air, or slid off a ledge)
   mantling: null,                  // {name, t, dur, from, to, track, riseEnd, fwdEnd}
   jumpQueued: -1, takeoffIn: -1,
   rootMotion: new THREE.Vector3(), // world displacement requested by actions this step

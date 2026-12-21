@@ -14,9 +14,13 @@ export default {
     }
     if (t.sprintMode === 'toggle' && I.pressed.has('sprint')) m.sprintLatched = !m.sprintLatched;
     const want = t.sprintMode === 'auto' ? !I.held.has('sprint') : t.sprintMode === 'toggle' ? m.sprintLatched : I.held.has('sprint');
+    // sprint cancels crouch when pressed (not while sliding: the slide handles its own exits)
+    if (m.crouched && !m.sliding && I.pressed.has('sprint') && t.crouchMode === 'toggle') m.crouched = false;
+    // sprint starts on the ground and carries through jumps (momentum is kept in the air)
     m.sprinting = want && mag > 0.5 && Math.abs(rel) < THREE.MathUtils.degToRad(t.sprintCone) &&
-      !m.aiming && !attacking && !m.crouched && body.grounded;
+      !m.aiming && !attacking && !m.crouched && (body.grounded || m.sprinting);
     if (!want) m.sprintLatched = false;
+    m.sprintAgo = m.sprinting || m.sliding ? 0 : (m.sprintAgo ?? 99) + ctx.h;   // slides need a sprint or slide just now
   },
   // after the other abilities settled `crouched`: resize the capsule (stand only if there is room)
   capsule(ctx) {

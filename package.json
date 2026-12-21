@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "mesh": ".venv/bin/python tools/charkit/mesh_character.py",
-    "char": "tools/blender/run.sh tools/blender/build_character.py"
+    "char": "tools/blender/run.sh tools/blender/build_character.py",
+    "test:movement": "node tests/movement-combos.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",

@@ -4,13 +4,16 @@ export default {
   name: 'jump',
   update(ctx) {
     const { game, id, intent: I, mover: m, body, motion, t, h, grip } = ctx;
-    if (I.pressed.has('jump') && !m.sliding) m.jumpQueued = 0;
+    if (I.pressed.has('jump') && !m.sliding) {
+      m.jumpQueued = 0;
+      if (m.crouched && t.crouchMode === 'toggle') m.crouched = false;   // jump from crouch: stand and jump
+    }
     if (m.jumpQueued >= 0) {
       m.jumpQueued += h;
       if (m.takeoffIn < 0 && body.canJump() && !m.crouched) {
-        m.takeoffIn = motion ? motion.jumpTiming(grip).lead : 0.05;
+        m.takeoffIn = Math.min(t.jumpLead, motion ? motion.jumpTiming(grip).lead : t.jumpLead);
         m.jumpQueued = -1;
-        game.events.emit('jump.start', { id });
+        game.events.emit('jump.start', { id, lead: m.takeoffIn });
       } else if (m.jumpQueued > t.jumpBuffer) m.jumpQueued = -1;
     }
     if (m.takeoffIn >= 0) {

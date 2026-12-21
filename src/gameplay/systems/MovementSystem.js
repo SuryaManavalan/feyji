@@ -57,6 +57,10 @@ export class MovementSystem {
       }
       m.facing = wrap(m.facing);
       stance.capsule(ctx);
+      if (m.crouched !== m.wasCrouched) {
+        game.events.emit('crouch', { id, crouched: m.crouched, sliding: !!m.sliding, grounded: body.grounded });
+        m.wasCrouched = m.crouched;
+      }
 
       // travel direction relative to the body (directional clips / leg warping)
       const hv = Math.hypot(body.velocity.x, body.velocity.z);

@@ -8,16 +8,25 @@ export class AnimationSystem {
   init(game) {
     const E = game.events, W = game.world;
     const A = (id) => W.get(id, 'animator');
-    E.on('jump.start', ({ id }) => A(id)?.jumpStart());
+    E.on('jump.start', ({ id, lead }) => A(id)?.jumpStart(lead));
     E.on('jump.takeoff', ({ id, vy0 }) => A(id)?.takeoff(vy0));
     E.on('land', ({ id, speed }) => A(id)?.land(speed));
     E.on('attack.start', ({ id, name, lower }) => A(id)?.overlay(name, { lower, fadeIn: 0.08, fadeOut: 0.3, keepLegs: false }));
-    E.on('slide.start', ({ id }) => A(id)?.overlay('slide_start', { lower: 1, fadeIn: 0.08, fadeOut: 0.1,
-      next: { name: 'slide', loop: true, fadeIn: 0.1, fadeOut: 0.15 } }));
+    E.on('slide.start', ({ id, resume }) => {
+      const a = A(id); if (!a) return;
+      if (resume) a.overlay('slide', { lower: 1, loop: true, fadeIn: 0.12, fadeOut: 0.15 });   // landed from a slide off a ledge
+      else a.overlay('slide_start', { lower: 1, fadeIn: 0.08, fadeOut: 0.1, next: { name: 'slide', loop: true, fadeIn: 0.1, fadeOut: 0.15 } });
+    });
     E.on('slide.end', ({ id, recover }) => {
       const a = A(id); if (!a) return;
       a.stop('slide'); a.stop('slide_start');
       if (recover) a.overlay('slide_end', { lower: 1, fadeIn: 0.1, fadeOut: 0.2 });
+    });
+    // crouching down / standing up in place: transition clip over the stance change (moving stances blend instead)
+    E.on('crouch', ({ id, crouched, sliding, grounded }) => {
+      const a = A(id); if (!a || sliding || !grounded || a.speed > 0.5 || a.playing('slide_end')) return;
+      a.stop(crouched ? 'crouch_exit' : 'crouch_enter');
+      a.overlay(crouched ? 'crouch_enter' : 'crouch_exit', { lower: 1, fadeIn: 0.06, fadeOut: 0.18, keepLegs: false });
     });
     E.on('mantle.start', ({ id, name }) => name && A(id)?.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 }));
   }
@@ -34,7 +43,7 @@ export class AnimationSystem {
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
       anim.update(dt, {
         speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
-        vy: m.mantling ? 0 : body.velocity.y, grounded, crouched: m.crouched, moveAngle: m.moveAngle,
+        vy: m.mantling ? 0 : body.velocity.y, grounded, airTime: grounded ? 0 : body.airTime, crouched: m.crouched, moveAngle: m.moveAngle,
         aimPitch: m.mantling ? 0 : I?.aimPitch ?? 0, aimYawOffset: m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing),
       });
     }
