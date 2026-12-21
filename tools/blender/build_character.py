@@ -417,9 +417,13 @@ def stage_rig():
             rig.dangle_weights(o, dg, spec_dg.blend, spec_dg.radius)
         print(f"RIG dangle {dg['name']} <- {spec_dg.pieces}")
     objs = [bpy.data.objects[nm] for nm in CH.pieces]
+    ow = (CH.style.get('outline') or {}).get('pieces', {})
     for o in objs:
         o.modifiers.clear()
         kit.assign_material(o, mat)
+        # per-piece ink-outline weight (exported as _OUTLINE; 0 = no outline, e.g. eyes inside lids)
+        at = o.data.attributes.new("_outline", 'FLOAT', 'POINT')
+        at.data.foreach_set("value", np.full(len(o.data.vertices), float(ow.get(o.name, 1.0)), np.float32))
     char = kit.join(objs, NAME)
     rig.bind(char, arm)
     for a in CH.anims:
@@ -435,11 +439,13 @@ def stage_export():
     path = os.path.join(dest, f"{NAME}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_animations=True,
                               export_animation_mode='ACTIONS', export_image_format='WEBP',
-                              export_skins=True, export_yup=True, export_apply=False)
+                              export_skins=True, export_yup=True, export_apply=False,
+                              export_attributes=True)
     armob = bpy.data.objects[f"{NAME}_rig"]
     meta = {'name': NAME, 'height': BODY.height,
             'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in CH.anims if a != 'idle'},
-            'style': {'pixel': bool(CH.style.get('pixel')), 'outline': CH.style.get('outline'),
+            'style': {'pixel': bool(CH.style.get('pixel')),
+                      'outline': {k: v for k, v in (CH.style.get('outline') or {}).items() if k != 'pieces'} or None,
                       'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3)},
             'anims': list(CH.anims), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:

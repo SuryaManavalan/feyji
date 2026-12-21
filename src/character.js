@@ -94,12 +94,14 @@ export function setShading(root, mode) {
 // a little with camera distance so the line stays readable when zoomed out.
 const outlineUniforms = { uOutline: { value: 0.01 } };
 function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03] }) {
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.BackSide });
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.BackSide, fog: false });
+  const weighted = !!mesh.geometry.attributes._outline;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uOutline = outlineUniforms.uOutline;
-    sh.vertexShader = 'uniform float uOutline;\n' + sh.vertexShader.replace(
-      '#include <begin_vertex>',
-      '#include <begin_vertex>\n  transformed += normalize(normal) * uOutline;');
+    const w = weighted ? ' * _outline' : '';
+    sh.vertexShader = 'uniform float uOutline;\n' + (weighted ? 'attribute float _outline;\n' : '') +
+      sh.vertexShader.replace('#include <begin_vertex>',
+        `#include <begin_vertex>\n  transformed += normalize(normal) * uOutline${w};`);
   };
   outlineUniforms.base = width;
   const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat);
@@ -114,7 +116,7 @@ function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03] }) {
 
 export function updateOutline(camDistance) {
   const base = outlineUniforms.base ?? 0.01;
-  outlineUniforms.uOutline.value = base * THREE.MathUtils.clamp(0.6 + camDistance * 0.12, 0.7, 1.6);
+  outlineUniforms.uOutline.value = base * THREE.MathUtils.clamp(0.35 + camDistance * 0.16, 0.5, 1.6);
 }
 
 export class Character {

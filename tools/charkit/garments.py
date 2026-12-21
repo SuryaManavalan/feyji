@@ -176,19 +176,25 @@ def limb_cuff(limb, a, b, t0, t1, out=0.003, thick=0.010, rings=(), ring_out=0.0
 
 
 def baggy_shorts(body, hem_z, waist_z=1.02, flare=1.0, seat_pad=0.022, folds=1.0, thick=0.0065,
-                 hem_roll=(0.010, 0.0030), hem_wave=0.006, seed=3):
+                 hem_roll=(0.010, 0.0030), hem_wave=0.006, clearance=0.022, seed=3):
     """Dhoti / baggy shorts: gathered at the waist (dense short folds), heavy irregular pipe folds that
     grow below the waist, diagonal drag folds toward the crotch, a rolled and slightly uneven hem."""
     k = body.k
     vol = baggy_volume(body, waist_z, flare, seat_pad)
     fall = lambda p: smooth01((waist_z - p[:, 2]) / (0.12 * k))
     gath = lambda p: smooth01(1 - (waist_z - p[:, 2]) / (0.08 * k)) * (p[:, 2] < waist_z)
-    pipe = _sdf_folds(20.0 / k, 0.0060 * k * folds, along=(0, 0, 1), stretch=4.5, mask=fall, seed=seed)
+    pipe = _sdf_folds(20.0 / k, 0.0048 * k * folds, along=(0, 0, 1), stretch=4.5, mask=fall, seed=seed)
     gather = _sdf_folds(70.0 / k, 0.0022 * k * folds, along=(0, 0, 1), stretch=2.5, mask=gath, seed=seed + 1)
     drags = [_sdf_folds(28.0 / k, 0.0030 * k * folds, along=(0.45 * s, 0, 1), stretch=3.5, seed=seed + 2 + i,
                         mask=lambda p, s=s: (p[:, 0] * s > 0) * smooth01(1 - np.abs(p[:, 0]) / (0.12 * k)) * fall(p))
              for i, s in enumerate((1, -1))]
-    base = displace(vol, lambda p: pipe(p) + gather(p) + drags[0](p) + drags[1](p))
+    # no deep folds in the crotch gap (they would cut into the thighs), and keep a minimum clearance
+    # over the legs so skinned thighs don't poke through when they swing
+    inner = lambda p: 0.25 + 0.75 * smooth01((np.abs(p[:, 0]) - 0.025 * k) / (0.07 * k))
+    base = displace(vol, lambda p: (pipe(p) + gather(p) + drags[0](p) + drags[1](p)) * inner(p))
+    thighs = U(*[cone(body.L('hip', s), body.L('knee', s), 0.094 * k * body.limb_girth, 0.058 * k * body.limb_girth)
+                 for s in (1, -1)], k=0.02 * k)
+    base = U(base, offset(thighs, clearance * k), k=0.01 * k)
     hz = lambda p: hem_z + hem_wave * k * fbm(p * (14.0 / k), 2, seed=seed + 7)
     region = lambda p: np.maximum(hz(p) - p[:, 2], p[:, 2] - (waist_z - 0.02))
     return shell_garment(base, 0.0, thick, region=region, hem=(hem_roll[0] * k, hem_roll[1] * k))
@@ -199,8 +205,9 @@ def baggy_volume(body, waist_z=1.02, flare=1.0, seat_pad=0.022):
     legs = []
     for s in (1, -1):
         hip, kn = body.L('hip', s), body.L('knee', s)
-        legs.append(cone(hip + A(0.016 * s, 0.0, 0.03) * k, kn + A(0.034 * s, -0.004, 0.10) * k,
-                         0.120 * k * flare, 0.090 * k * flare))
+        # tubes run past the hem height so the hem cuts a straight section, never the rounded cap
+        legs.append(cone(hip + A(0.016 * s, 0.0, 0.03) * k, kn + A(0.040 * s, -0.004, -0.02) * k,
+                         0.120 * k * flare, 0.088 * k * flare))
     pelv = ellipsoid(body.T(0, 0.010, 0.930), A(0.165, 0.122, 0.100) * k * flare)
     hips = INT(offset(body.torso_sdf(), seat_pad), plane((0, 0, 1), waist_z))
     return U(pelv, *legs, hips, k=0.035 * k)

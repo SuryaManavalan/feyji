@@ -151,9 +151,6 @@ pieces = {
     'dhoti': Piece(lambda: baggy_shorts(body, HEM_Z, hem_wave=0.004), 1300, 'cloth', paint_dhoti, density=0.85, hi_step=0.0016),
     'front_panel': Piece(lambda: hanging_panel(baggy_volume(body), 0.015, T(0, 0, 0.97)[2], 0.34, 0.050, 0.080, -1),
                          260, 'cloth', paint_panel(0.015, 0.050, 0.080, T(0, 0, 0.97)[2], 0.34), rig='Hips', lo_step=0.002),
-    'back_tuck': Piece(lambda: hanging_panel(baggy_volume(body), 0.0, T(0, 0, 0.99)[2], 0.26, 0.034, 0.034, +1,
-                                             gap=0.008, pleats=0.0, curve=0.0, thick=0.004),
-                       80, 'cloth', paint_panel(0.0, 0.034, 0.034, T(0, 0, 0.99)[2], 0.26), rig='Hips', lo_step=0.002),
     'bracers': Piece(lambda: U(*[limb_cuff(body.forearm_sdf(s), body.L('elbow', s), body.L('wrist', s), 0.32, 0.92,
                                            rings=(0.40, 0.84)) for s in (1, -1)]),
                      520, 'leather', solid('leather', 0.55), hi_step=0.0012),
@@ -183,8 +180,6 @@ dangles = [
     Dangle('ConchSwing', 'Hips', ['conch'], freq=1.6, damping=0.16, limit=40, colliders=[THIGHS[1]]),
     Dangle('FrontPanel', 'Hips', ['front_panel'], blend=(0.03 * k, 0.22 * k), freq=1.7, damping=0.30, limit=40,
            colliders=THIGHS),
-    Dangle('BackTuck', 'Hips', ['back_tuck'], blend=(0.03 * k, 0.18 * k), freq=1.8, damping=0.30, limit=35,
-           colliders=THIGHS),
     Dangle('Tassels', 'Hips', ['rope_belt'], pivot=tuple(TASSEL_KNOT), tip=tuple(TASSEL_KNOT + np.array([0.01, -0.01, -0.20]) * k),
            blend=(0.0, 0.08 * k), radius=0.07 * k, freq=1.5, damping=0.15, limit=45, colliders=[THIGHS[1]]),
     Dangle('BandTails', 'Head', ['headband'], pivot=tuple(KNOT), tip=tuple(KNOT + np.array([0, 0.02, -0.09]) * k),
@@ -198,7 +193,8 @@ ik = {'idle': [('LeftArm', 'LeftForeArm', tuple(GRIP + np.array([0.045, 0.035, 0
 STYLE = {
     'tone': dict(steps=3, strength=0.16, warm=0.03),
     'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
-    'outline': dict(width=0.011, color=(0.05, 0.035, 0.03)),
+    'outline': dict(width=0.011, color=(0.05, 0.035, 0.03),
+                    pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
 }
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik,
