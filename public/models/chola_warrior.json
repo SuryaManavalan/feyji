@@ -23,5 +23,15 @@
     "walk",
     "run"
   ],
-  "tris": 14242
+  "grips": [
+    "polearm",
+    "one_hand"
+  ],
+  "sockets": [
+    "hand_R"
+  ],
+  "loadout": {
+    "hand_R": "spear"
+  },
+  "tris": 13942
 }

@@ -4,5 +4,5 @@ from .face import Face
 from .humanoid import Humanoid, A, nrm, side, align_z
 from .garments import *
 from .props import *
-from .paint import Paint, use_palette
-from .spec import Piece, Character, Dangle
+from .paint import Paint, use_palette, solid, finish
+from .spec import Piece, Character, Dangle, Socket, Prop

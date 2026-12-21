@@ -9,11 +9,8 @@ from charkit.garments import take_tags
 
 
 def load_spec(name):
-    path = os.path.join(ROOT, "assets", "characters", name, "spec.py")
-    sp = importlib.util.spec_from_file_location(f"spec_{name}", path)
-    mod = importlib.util.module_from_spec(sp)
-    sp.loader.exec_module(mod)
-    return mod.CHARACTER
+    from charkit.spec import load
+    return load(name, ROOT)
 
 
 def drop_islands(v, f, min_frac=0.005):
@@ -51,7 +48,7 @@ def main():
     only = args[1:]
     out = os.path.join(ROOT, "assets", "out", ch.name, "sdf")
     os.makedirs(out, exist_ok=True)
-    lo_box = ch.body.bbox()
+    lo_box = ch.body.bbox() if ch.body is not None else ch.box
     for nm, pc in ch.pieces.items():
         if pc.primitive is not None or (only and nm not in only):
             continue

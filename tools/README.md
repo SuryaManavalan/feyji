@@ -64,3 +64,20 @@ eyelids at game resolution); `keep_regions` are listed general -> specific (head
 budgets; `hi_subdiv` subdivides a bake source so fine painted lines stay crisp.
 
 Conventions: metres, Z-up, faces -Y, A-pose. Sizes in the kit were sculpted at 1.72 m and scale with `height`.
+
+## Swappable props (weapons)
+
+Props live in `assets/props/<name>/spec.py` (a `Prop`) and go through the same pipeline:
+`npm run mesh -- <prop>` then `npm run char -- <prop> all` → `public/models/props/<prop>.glb` + `.json`.
+
+- **Socket space**: every prop is built with the grip centre at the origin, +Y toward the business end
+  (tip/head), +Z the palm normal. Any prop fits any socket.
+- **Sockets**: `Character.sockets = [Socket(name, bone, origin, y_axis, z_axis)]` (rest pose). The rig stage
+  adds an empty `socket_<name>` parented to the bone; it exports as a child node of the joint.
+- **Grip classes**: `Character.grips = {grip: {'ik': {cycle: [...]}, 'motion': {cycle: {...}}}}` bakes clip
+  variants `<cycle>@<grip>` (e.g. `walk@polearm`). A prop's `grip` picks the variants while it is held;
+  with no prop the plain clips play. Holds use `{'orient': bone, 'rest': (a, b), 'world': (a, b)}` to aim the
+  hand (and so the prop's +Y/+Z), plus ordinary 2-bone IK tuples.
+- **Runtime**: `character.equip('hand_R', 'mace')` loads/clones the prop, parents it to the socket and
+  crossfades to the matching clip variant (phase-matched). `Character.loadout` sets the default.
+  In the viewer, Q cycles spear / mace / unarmed.

@@ -281,3 +281,21 @@ def tone_colors(col, v, faces, light=(-0.45, -0.55, 0.70), steps=3, strength=0.2
     g = (1.0 + strength * (q - 0.5) * 2.0) * (1.0 + top * (zt - 0.5) * (np.ptp(v[:, 2]) > 0.5))
     tint = np.stack([1 + warm * (q - 0.5), np.ones_like(q), 1 - warm * (q - 0.5)], 1)
     return np.clip(np.asarray(col) * g[:, None] * tint, 0, 1)
+
+
+WEATHER = dict(cavity=0.55, edge=0.30, dust_amt=0.40, dust_z=(0.0, 0.50))
+
+
+def finish(pt, weather=None):
+    """Shared end of every paint rule: the weathering pass (per-piece tweaks via `weather`)."""
+    return pt.weather(**{**WEATHER, **(weather or {})}).out()
+
+
+def solid(col, rough, metal=0.0, weather=None, **tagged):
+    """Paint rule: one colour, plus tag -> (colour, rough, metal) overrides, then weathering."""
+    def f(v, tags, faces=None):
+        pt = Paint(v, tags, faces).fill(col, rough=rough, metal=metal)
+        for t, (c, r, m) in tagged.items():
+            pt.where(pt.tag(t), c, rough=r, metal=m)
+        return finish(pt, weather)
+    return f

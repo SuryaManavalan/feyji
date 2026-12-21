@@ -59,24 +59,6 @@ def paint_eyes(v, tags):
     return Paint(v, tags).eyes(body.face).out()
 
 
-WEATHER = dict(cavity=0.55, edge=0.30, dust_amt=0.40, dust_z=(0.0, 0.50))
-
-
-def finish(pt, weather=None):
-    """Every piece ends with the same weathering pass (per-piece tweaks via `weather`)."""
-    return pt.weather(**{**WEATHER, **(weather or {})}).out()
-
-
-def solid(col, rough, metal=0.0, weather=None, **tagged):
-    """Paint rule: one colour, plus tag -> (colour, rough, metal) overrides, then weathering."""
-    def f(v, tags, faces=None):
-        pt = Paint(v, tags, faces).fill(col, rough=rough, metal=metal)
-        for t, (c, r, m) in tagged.items():
-            pt.where(pt.tag(t), c, rough=r, metal=m)
-        return finish(pt, weather)
-    return f
-
-
 BRASS = ('brass', 0.32, 1.0)
 
 
@@ -167,9 +149,9 @@ pieces = {
                     650, 'brass', solid('brass_dk', 0.4, 1.0, brass_hi=('brass', 0.28, 1.0)), rig='Spine2', density=0.65),
 }
 
-# ------------------------------------------------------------------ spear (held prop)
-# Built in the rest pose through the right fist: the shaft runs along the hand's thumb-side axis (FWD),
-# inside the curled fingers. Animation then turns the hand (anim orient holds) to aim it.
+# ------------------------------------------------------------------ right-hand socket (swappable props)
+# The grip sits inside the curled fingers; a gripped shaft runs along the hand's thumb-side axis (FWD).
+# Props (assets/props/*) are built in socket space and attached here at runtime.
 _s = -1
 _wr, _down = body.L('wrist', _s), body.hand_dir(_s)
 FWD = np.array([0.0, -1.0, 0.0])
@@ -179,13 +161,8 @@ if _out @ np.array([-_s, 0, 0]) < 0:
 PALM = _out                                           # palm normal (toward the body in a hanging arm)
 _kh = k * body.hand_size
 GRIP = _wr + _down * 0.068 * _kh + PALM * 0.026 * _kh
-SPEAR_LEN, SPEAR_BUTT = 2.15 * k, 1.0 * k             # total length; grip-to-butt (= grip height in idle)
-SPEAR_BASE, SPEAR_TIP = GRIP - FWD * SPEAR_BUTT, GRIP + FWD * (SPEAR_LEN - SPEAR_BUTT)
-pieces['spear'] = Piece(lambda: spear(SPEAR_BASE, SPEAR_TIP, shaft_r=0.0125 * k, head_len=0.24 * k, head_w=0.026 * k),
-                        300, 'wood', solid('wood', 0.7, blade=('iron', 0.35, 1.0), brass=BRASS, rope=('rope', 0.9, 0.0)),
-                        rig='RightHand', lo_step=0.0022, density=0.9,
-                        box=(np.minimum(SPEAR_BASE, SPEAR_TIP) - 0.06, np.maximum(SPEAR_BASE, SPEAR_TIP) + 0.06))
-
+sockets = [Socket('hand_R', 'RightHand', tuple(GRIP), tuple(FWD), tuple(PALM))]
+SPEAR_BUTT = 1.0 * k               # grip-to-butt of assets/props/spear (= grip height when planted)
 
 def _hold(tip_dir, palm_dir=(1.0, 0.0, 0.0)):
     """Hand orientation hold: the spear points along tip_dir, palm toward palm_dir."""
@@ -225,25 +202,34 @@ dangles = [
 # idle: left hand resting on the sword hilt, right hand holding the spear upright, butt on the ground
 SPEAR_IDLE = (-0.33 * k, -0.05 * k, SPEAR_BUTT + 0.005)
 WALK_TIP, RUN_TIP = (0.0, -0.88, 0.47), (0.0, -0.93, 0.36)   # trail carry: tip forward, butt clear of the legs
-ik = {
-    'idle': [('LeftArm', 'LeftForeArm', tuple(HILT + np.array([0.045, 0.035, 0.055]) * k), (0.55, 0.8, -0.1)),
-             ('RightArm', 'RightForeArm', _wrist_for(SPEAR_IDLE, (0, 0, 1)), (-0.5, 0.85, -0.2)),
-             _hold((0, 0, 1))],
-    'walk': [_hold(WALK_TIP)],
-    'run': [_hold(RUN_TIP)],
-}
-# the spear arm swings less and carries the hand higher
-motion = {
-    'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
-    'run': {'arm_R': 0.45, 'elbow_R': 0.6, 'extra': [('RightForeArm', 'rot', 0, [(0, -30)], None, False)]},
+ik = {'idle': [('LeftArm', 'LeftForeArm', tuple(HILT + np.array([0.045, 0.035, 0.055]) * k), (0.55, 0.8, -0.1))]}
+motion = {}
+
+# grip classes (clip variants '<cycle>@<grip>'): how the right hand carries what the hand_R socket holds
+grips = {
+    # spear: planted upright in idle, trail-carried in walk/run; the spear arm swings less, hand higher
+    'polearm': {
+        'ik': {'idle': [('RightArm', 'RightForeArm', _wrist_for(SPEAR_IDLE, (0, 0, 1)), (-0.5, 0.85, -0.2)),
+                        _hold((0, 0, 1))],
+               'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)]},
+        'motion': {'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
+                   'run': {'arm_R': 0.45, 'elbow_R': 0.6, 'extra': [('RightForeArm', 'rot', 0, [(0, -30)], None, False)]}},
+    },
+    # one-handed weapon (mace, axe, sword): hangs head-down at rest, swings with the arm, raised at a run
+    'one_hand': {
+        'ik': {'idle': [_hold((0.0, -0.30, -0.95))], 'walk': [_hold((0.0, -0.45, -0.89))],
+               'run': [_hold((0.0, -0.55, 0.83))]},
+        'motion': {'walk': {'arm_R': 0.8}, 'run': {'extra': [('RightForeArm', 'rot', 0, [(0, -15)], None, False)]}},
+    },
 }
 
 STYLE = {
     'tone': dict(steps=3, strength=0.16, warm=0.03),
     'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
     'outline': dict(width=0.011, color=(0.05, 0.035, 0.03),
-                    pieces={'eyes': 0.0, 'spear': 0.6, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
+                    pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
 }
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
+                      sockets=sockets, grips=grips, loadout={'hand_R': 'spear'},
                       style=STYLE)

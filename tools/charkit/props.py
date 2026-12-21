@@ -85,3 +85,44 @@ def spear(base, tip, shaft_r=0.012, head_len=0.20, head_w=0.028, lashing=True, f
     if lashing:
         parts.append(tag('rope', rope_twist(cone(hb - d * 0.09, hb - d * 0.035, shaft_r * 1.2, shaft_r * 1.2))))
     return U(*parts)
+
+
+# ------------------------------------------------------------------ swappable props (socket space)
+# Socket space: origin = grip centre, +Y = business end, +Z = palm normal (see charkit.spec.Socket).
+Y_AXIS = A(0, 1, 0)
+
+# shared palette for props (characters may override per prop spec)
+PROP_PALETTE = {
+    'wood': (0.42, 0.29, 0.16), 'wood_dk': (0.27, 0.18, 0.10), 'iron': (0.40, 0.39, 0.37),
+    'brass': (0.80, 0.62, 0.30), 'brass_dk': (0.62, 0.46, 0.21), 'rope': (0.60, 0.50, 0.34),
+    'leather_dk': (0.17, 0.11, 0.075), 'grime': (0.10, 0.07, 0.05), 'dust': (0.45, 0.33, 0.24),
+}
+PROP_WEATHER = dict(dust_amt=0.0, cavity=0.5, edge=0.35)
+
+
+def mace(butt=-0.10, top=0.47, shaft_r=0.0135, head_r=0.050, head_len=0.105, flanges=8, flange_t=0.0045,
+         grip=(-0.065, 0.070)):
+    """Flanged mace along +Y: brass pommel, leather-wrapped grip, wooden haft, brass collar, iron head
+    with `flanges` radial blades. Tags: 'brass', 'grip', 'blade' (iron head)."""
+    b, t = A(0, butt, 0), A(0, top, 0)
+    hc = A(0, top - head_len * 0.5, 0)
+    shaft = cone(b, hc, shaft_r, shaft_r * 0.92)
+    g0, g1 = grip
+    wrap = INT(offset(shaft, 0.0018), slab(A(0, (g0 + g1) / 2, 0), Y_AXIS, (g1 - g0) / 2), k=0.001)
+    wrap = tag('grip', displace(wrap, lambda p: 0.0008 * np.sin(p[:, 1] * 520 + np.arctan2(p[:, 2], p[:, 0]))))
+    pommel = tag('brass', U(sphere(b, shaft_r * 1.55), cone(b, b + Y_AXIS * 0.025, shaft_r * 1.2, shaft_r), k=0.004))
+    collar = tag('brass', cone(hc - Y_AXIS * (head_len * 0.5 + 0.03), hc - Y_AXIS * head_len * 0.42,
+                               shaft_r * 1.15, shaft_r * 1.45))
+    core = ellipsoid(hc, A(head_r * 0.55, head_len * 0.5, head_r * 0.55))
+    env = ellipsoid(hc, A(head_r, head_len * 0.58, head_r))
+    blades = []
+    for i in range(flanges):
+        a = 2 * np.pi * i / flanges
+        r = A(np.cos(a), 0, np.sin(a))
+        tg = np.cross(Y_AXIS, r)
+        R = np.stack([r, Y_AXIS, tg], 1)
+        blades.append(INT(box(hc + r * head_r * 0.5, A(head_r * 0.5, head_len * 0.5, flange_t), r=0.0015, R=R),
+                          env, k=0.003))
+    head = tag('blade', U(core, *blades, cone(hc + Y_AXIS * head_len * 0.45, t + Y_AXIS * 0.012, head_r * 0.3, 0.004),
+                          k=0.004))
+    return U(shaft, wrap, pommel, collar, head)

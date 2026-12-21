@@ -10,7 +10,49 @@ export async function loadCharacter(name) {
     fetch(`/models/${name}.json`).then((r) => r.json()),
   ]);
   const root = gltf.scene;
-  const style = meta.style ?? {};
+  applyLook(root, meta.style ?? {});
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  for (const clip of gltf.animations) {
+    actions[clip.name] = mixer.clipAction(clip);
+  }
+  const c = new Character(root, mixer, actions, meta);
+  for (const [socket, prop] of Object.entries(meta.loadout ?? {})) await c.equip(socket, prop);
+  return c;
+}
+
+// ---------------------------------------------------------------- props
+// Props are static GLBs built in socket space (grip at origin, +Y business end, +Z palm normal),
+// attached under the character's socket_<name> node. Loaded once, cloned per use.
+const propCache = new Map();
+export function loadProp(name) {
+  if (!propCache.has(name)) {
+    propCache.set(name, Promise.all([
+      loader.loadAsync(`/models/props/${name}.glb`),
+      fetch(`/models/props/${name}.json`).then((r) => r.json()),
+    ]).then(([gltf, meta]) => {
+      applyLook(gltf.scene, meta.style ?? {});
+      return { scene: gltf.scene, meta };
+    }));
+  }
+  return propCache.get(name).then(({ scene, meta }) => ({ object: cloneWithLook(scene), meta }));
+}
+
+// Object3D.clone() JSON-copies userData, which would turn the stored materials into plain objects:
+// clone, then re-link the material references from the source tree (shared, not duplicated)
+function cloneWithLook(src) {
+  const dst = src.clone(true);
+  const a = [], b = [];
+  src.traverse((o) => a.push(o));
+  dst.traverse((o) => b.push(o));
+  a.forEach((o, i) => {
+    for (const k of ['pbr', 'toon']) if (o.userData[k]) b[i].userData[k] = o.userData[k];
+  });
+  return dst;
+}
+
+// toon/PBR materials, pixel filtering and ink outlines for any loaded asset
+function applyLook(root, style) {
   const meshes = [];
   root.traverse((o) => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
@@ -33,13 +75,8 @@ export async function loadCharacter(name) {
     o.userData.toon = toonFrom(m, style.toon_steps ?? 3);
     if (style.outline) o.parent.add(outlineFor(o, style.outline));
   }
-  setShading(root, style.shading ?? 'toon');
-  const mixer = new THREE.AnimationMixer(root);
-  const actions = {};
-  for (const clip of gltf.animations) {
-    actions[clip.name] = mixer.clipAction(clip);
-  }
-  return new Character(root, mixer, actions, meta);
+  root.userData.shading = style.shading ?? 'toon';
+  setShading(root, root.userData.shading);
 }
 
 // ---------------------------------------------------------------- look
@@ -92,18 +129,18 @@ export function setShading(root, mode) {
 // Inverted-hull ink outline: the same skinned geometry, pushed out along its normals in bind pose
 // (skinning then carries the offset), back faces only, flat colour. Width is world metres, widened
 // a little with camera distance so the line stays readable when zoomed out.
-const outlineUniforms = { uOutline: { value: 0.01 } };
+const outlineUniforms = { uOutline: { value: 1.0 } };   // camera-distance scale, shared
 function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03] }) {
   const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.BackSide, fog: false });
   const weighted = !!mesh.geometry.attributes._outline;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uOutline = outlineUniforms.uOutline;
+    sh.uniforms.uWidth = { value: width };
     const w = weighted ? ' * _outline' : '';
-    sh.vertexShader = 'uniform float uOutline;\n' + (weighted ? 'attribute float _outline;\n' : '') +
+    sh.vertexShader = 'uniform float uOutline;\nuniform float uWidth;\n' + (weighted ? 'attribute float _outline;\n' : '') +
       sh.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>\n  transformed += normalize(normal) * uOutline${w};`);
+        `#include <begin_vertex>\n  transformed += normalize(normal) * uWidth * uOutline${w};`);
   };
-  outlineUniforms.base = width;
   const o = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat);
   if (mesh.isSkinnedMesh) o.bind(mesh.skeleton, mesh.bindMatrix);
   o.position.copy(mesh.position); o.quaternion.copy(mesh.quaternion); o.scale.copy(mesh.scale);
@@ -115,30 +152,63 @@ function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03] }) {
 }
 
 export function updateOutline(camDistance) {
-  const base = outlineUniforms.base ?? 0.01;
-  outlineUniforms.uOutline.value = base * THREE.MathUtils.clamp(0.35 + camDistance * 0.16, 0.5, 1.6);
+  outlineUniforms.uOutline.value = THREE.MathUtils.clamp(0.35 + camDistance * 0.16, 0.5, 1.6);
 }
 
 export class Character {
   constructor(root, mixer, actions, meta) {
     Object.assign(this, { root, mixer, actions, meta });
-    this.state = null;
+    this.state = null;      // logical state: idle / walk / run
+    this.clip = null;       // playing clip, e.g. 'walk@polearm'
+    this.grip = null;       // grip class of the held prop (null = unarmed)
+    this.sockets = {};
+    this.equipped = {};
+    root.traverse((o) => { if (o.name.startsWith('socket_')) this.sockets[o.name.slice(7)] = o; });
     this.play('idle', 0);
   }
 
+  // put a prop (by name) into a socket, replacing what was there; null empties the socket
+  async equip(socket, propName) {
+    const node = this.sockets[socket];
+    if (!node) throw new Error(`no socket ${socket}`);
+    const old = this.equipped[socket];
+    const prop = propName ? await loadProp(propName) : null;
+    if (old) node.remove(old.object);
+    if (prop) {
+      prop.object.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      setShading(prop.object, this.root.userData.shading);
+      node.add(prop.object);
+      this.equipped[socket] = { name: propName, ...prop };
+    } else {
+      delete this.equipped[socket];
+    }
+    if (socket === 'hand_R') {
+      this.grip = prop?.meta.grip ?? null;
+      const s = this.state; this.state = null; this.play(s, 0.2);   // switch to the grip's clip variant
+    }
+    return prop;
+  }
+
+  clipFor(name) {
+    const v = this.grip ? `${name}@${this.grip}` : name;
+    return this.actions[v] ? v : name;
+  }
+
   play(name, fade = 0.25) {
-    if (this.state === name || !this.actions[name]) return;
-    const next = this.actions[name];
+    const clip = this.clipFor(name);
+    if (this.clip === clip || !this.actions[clip]) { this.state = name; return; }
+    const next = this.actions[clip];
     next.reset().setEffectiveWeight(1).play();
-    if (this.state) {
-      const prev = this.actions[this.state];
-      // phase-match gait loops so the feet don't pop
-      if (name !== 'idle' && this.state !== 'idle') {
+    if (this.clip) {
+      const prev = this.actions[this.clip];
+      // phase-match loops of the same gait (grip swap) and between gaits so the feet don't pop
+      if ((name !== 'idle' && this.state !== 'idle') || name === this.state) {
         next.time = (prev.time / prev.getClip().duration) * next.getClip().duration;
       }
       prev.crossFadeTo(next, fade, false);
     }
     this.state = name;
+    this.clip = clip;
   }
 
   speed(name) {

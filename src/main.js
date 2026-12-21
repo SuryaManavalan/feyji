@@ -89,11 +89,20 @@ controls.target.set(0, 1.0, 0);
 // ---------------------------------------------------------------- character + controller
 const keys = new Set();
 let shading = 'toon';
+const WEAPONS = ['spear', 'mace', null];
+function updateHud() {
+  const w = hero.equipped.hand_R?.name ?? 'unarmed';
+  hud.textContent = `${hero.meta.name} · ${hero.meta.tris} tris · ${w} · Q weapon · T shading · O outline`;
+}
 addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyT' && hero) {          // T: compare toon (pixel-art look) vs PBR shading
     shading = shading === 'toon' ? 'pbr' : 'toon';
     setShading(hero.root, shading);
+  }
+  if (e.code === 'KeyQ' && hero) {          // Q: cycle the right-hand weapon
+    const i = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
+    hero.equip('hand_R', WEAPONS[i]).then(() => updateHud());
   }
   if (e.code === 'KeyO' && hero) {          // O: toggle ink outlines
     hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
@@ -107,7 +116,7 @@ loadCharacter(CHARACTER).then((c) => {
   hero = c;
   scene.add(c.root);
   shading = c.meta.style?.shading ?? 'toon';
-  hud.textContent = `${c.meta.name} · ${c.meta.tris} tris · T shading · O outline`;
+  updateHud();
 }).catch((e) => { hud.textContent = `failed to load ${CHARACTER}: ${e.message}`; console.error(e); });
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();

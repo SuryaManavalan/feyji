@@ -61,4 +61,53 @@ class Character:
     motion: dict = field(default_factory=dict)       # overrides for the procedural animation library
     dangles: list = field(default_factory=list)      # [Dangle] secondary-motion bones
     transfer_from: str = 'body'                      # piece whose skin weights 'transfer' pieces copy
-    ik: dict = field(default_factory=dict)           # {cycle: [(upper, lower, wrist_target, pole_dir)]}
+    ik: dict = field(default_factory=dict)           # {cycle: [(upper, lower, wrist_target, pole_dir) | orient-hold dict]}
+    sockets: list = field(default_factory=list)      # [Socket] attachment points for swappable props
+    loadout: dict = field(default_factory=dict)      # socket name -> default prop name
+    # grip classes: extra holds/motion baked as clip variants '<cycle>@<grip>' (e.g. 'walk@polearm');
+    # a prop's `grip` picks which variants play while it is held
+    grips: dict = field(default_factory=dict)        # {grip: {'ik': {cycle: [...]}, 'motion': {cycle: {...}}}}
+    kind = 'character'
+
+
+@dataclass
+class Socket:
+    """Attachment frame on a bone, in the rest pose (armature space). Every swappable prop is built in
+    socket space: origin = grip centre, +Y = toward the business end (tip/head), +Z = palm normal."""
+    name: str
+    bone: str
+    origin: tuple
+    y_axis: tuple
+    z_axis: tuple
+
+
+@dataclass
+class Prop:
+    """A swappable item (weapon, tool) built in socket space and exported as its own GLB with its own atlas."""
+    name: str
+    pieces: dict                       # name -> Piece (rig field ignored)
+    palette: dict
+    grip: str = 'one_hand'             # which character clip variants play while it is held
+    socket: str = 'hand_R'
+    box: tuple = ((-0.25, -1.3, -0.25), (0.25, 1.4, 0.25))     # meshing search box (socket space)
+    texture_res: int = 1024
+    style: dict = field(default_factory=lambda: {
+        'tone': dict(steps=3, strength=0.16, warm=0.03),
+        'pixel': dict(res=256, colors=32, contrast=1.08, saturation=1.0),
+        'outline': dict(width=0.009, color=(0.05, 0.035, 0.03)),
+    })
+    body = None
+    kind = 'prop'
+
+
+def load(name, root):
+    """Load assets/characters/<name>/spec.py (CHARACTER) or assets/props/<name>/spec.py (PROP)."""
+    import importlib.util, os
+    for folder, attr in (("characters", "CHARACTER"), ("props", "PROP")):
+        path = os.path.join(root, "assets", folder, name, "spec.py")
+        if os.path.exists(path):
+            sp = importlib.util.spec_from_file_location(f"spec_{name}", path)
+            mod = importlib.util.module_from_spec(sp)
+            sp.loader.exec_module(mod)
+            return getattr(mod, attr)
+    raise FileNotFoundError(f"no character or prop spec named {name!r}")

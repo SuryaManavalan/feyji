@@ -18,12 +18,10 @@ import kit, shade, matlib, rig, anim, pixel
 from mathutils import Vector
 
 NAME, STAGE = (kit.args() + ["chola_warrior", "low"])[:2]
-spec_path = os.path.join(ROOT, "assets", "characters", NAME, "spec.py")
-_sp = importlib.util.spec_from_file_location("charspec", spec_path)
-_mod = importlib.util.module_from_spec(_sp)
-_sp.loader.exec_module(_mod)
-CH = _mod.CHARACTER
+from charkit.spec import load as _load_spec
+CH = _load_spec(NAME, ROOT)
 BODY = CH.body
+IS_PROP = CH.kind == 'prop'
 OUT = os.path.join(ROOT, "assets", "out", NAME)
 SDF = os.path.join(OUT, "sdf")
 TEX = os.path.join(OUT, "tex")
@@ -371,6 +369,31 @@ def final_material():
     return m
 
 
+def socket_matrix(origin, y_axis, z_axis):
+    from mathutils import Matrix
+    y = Vector(y_axis).normalized()
+    z = (Vector(z_axis) - y * Vector(z_axis).dot(y)).normalized()
+    x = y.cross(z)
+    m = Matrix((x, y, z)).transposed().to_4x4()
+    m.translation = Vector(origin)
+    return m
+
+
+def make_sockets(arm):
+    """One empty per Character.socket, parented to its bone (exported as a child node of the joint)."""
+    bpy.context.view_layer.update()
+    for sk in CH.sockets:
+        e = bpy.data.objects.new(f"socket_{sk.name}", None)
+        e.empty_display_size = 0.06
+        bpy.context.scene.collection.objects.link(e)
+        e.parent = arm
+        e.parent_type = 'BONE'
+        e.parent_bone = sk.bone
+        bpy.context.view_layer.update()
+        e.matrix_world = socket_matrix(sk.origin, sk.y_axis, sk.z_axis)
+        print(f"RIG socket {sk.name} on {sk.bone}")
+
+
 def resolve_dangles():
     """Dangle specs -> dicts with world pivot/tip (from the pieces' low meshes when not given)."""
     out = []
@@ -426,10 +449,59 @@ def stage_rig():
         at.data.foreach_set("value", np.full(len(o.data.vertices), float(ow.get(o.name, 1.0)), np.float32))
     char = kit.join(objs, NAME)
     rig.bind(char, arm)
+    make_sockets(arm)
     for a in CH.anims:
         sp = anim.bake_cycle(arm, a, BODY, CH.motion, dangles, CH.ik)
         print(f"ANIM {a}" + (f"  ground speed {sp:.2f} m/s" if sp else ""))
+    for g, gd in CH.grips.items():
+        for a in CH.anims:
+            ik = {a: list(CH.ik.get(a, [])) + list(gd.get('ik', {}).get(a, []))}
+            motion = {**CH.motion, a: {**CH.motion.get(a, {}), **gd.get('motion', {}).get(a, {})}}
+            anim.bake_cycle(arm, a, BODY, motion, dangles, ik, clip=f"{a}@{g}")
+        print(f"ANIM grip variants @{g}")
     kit.save(os.path.join(OUT, "rigged.blend"))
+
+
+def style_meta():
+    return {'pixel': bool(CH.style.get('pixel')),
+            'outline': {k: v for k, v in (CH.style.get('outline') or {}).items() if k != 'pieces'} or None,
+            'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3)}
+
+
+def stage_prop_export():
+    """Props: the low pieces with the final material, joined into one static mesh in socket space."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "low.blend"))
+    mat = final_material()
+    objs = [bpy.data.objects[nm] for nm in CH.pieces]
+    for o in objs:
+        o.modifiers.clear()
+        kit.assign_material(o, mat)
+    ob = kit.join(objs, NAME)
+    for o in list(bpy.data.objects):
+        if o is not ob:
+            bpy.data.objects.remove(o)
+    kit.save(os.path.join(OUT, "prop.blend"))
+    dest = os.path.join(ROOT, "public", "models", "props")
+    os.makedirs(dest, exist_ok=True)
+    path = os.path.join(dest, f"{NAME}.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_animations=False,
+                              export_image_format='WEBP', export_yup=True, export_apply=False)
+    meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'style': style_meta(), 'tris': kit.tri_count(ob)}
+    with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
+        json.dump(meta, fh, indent=2)
+    print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
+
+
+def stage_prop_review():
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "prop.blend"))
+    ob = bpy.data.objects[NAME]
+    zs = [ (ob.matrix_world @ v.co).y for v in ob.data.vertices]
+    ob.rotation_euler = (math.radians(90), 0, 0)           # stand it up: socket +Y -> world +Z
+    bpy.context.view_layer.update()
+    lo, hi = min(zs), max(zs)
+    ob.location.z = -lo
+    kit.render_views(os.path.join(OUT, "review"), "prop", views=('front', 'side'), center_z=(hi - lo) / 2,
+                     ortho=(hi - lo) * 1.1, res=(360, 900), engine='EEVEE')
 
 
 def stage_export():
@@ -444,10 +516,9 @@ def stage_export():
     armob = bpy.data.objects[f"{NAME}_rig"]
     meta = {'name': NAME, 'height': BODY.height,
             'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in CH.anims if a != 'idle'},
-            'style': {'pixel': bool(CH.style.get('pixel')),
-                      'outline': {k: v for k, v in (CH.style.get('outline') or {}).items() if k != 'pieces'} or None,
-                      'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3)},
-            'anims': list(CH.anims), 'tris': kit.tri_count(bpy.data.objects[NAME])}
+            'style': style_meta(),
+            'anims': list(CH.anims), 'grips': list(CH.grips), 'sockets': [s.name for s in CH.sockets],
+            'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
@@ -478,6 +549,10 @@ def stage_review():
 
 STAGES = {'low': stage_low, 'bake': stage_bake, 'pixel': stage_pixel, 'rig': stage_rig, 'export': stage_export,
           'review': stage_review}
-for st in (['low', 'bake', 'pixel', 'rig', 'export', 'review'] if STAGE == 'all' else [STAGE] if STAGE in STAGES else []):
+ORDER = ['low', 'bake', 'pixel', 'rig', 'export', 'review']
+if IS_PROP:            # props: no rig; static export in socket space
+    STAGES.update(rig=lambda: None, export=stage_prop_export, review=stage_prop_review)
+    ORDER.remove('rig')
+for st in (ORDER if STAGE == 'all' else [STAGE] if STAGE in STAGES else []):
     print("=== STAGE", st, flush=True)
     STAGES[st]()

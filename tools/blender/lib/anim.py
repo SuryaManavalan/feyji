@@ -352,7 +352,7 @@ def _fcurves(act):
     return out
 
 
-def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
+def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     """Bake one looping cycle into an action (pushed to an NLA track named after it).
     ik: {cycle: [(upper, lower, target_world, pole_world)]}. Returns measured ground speed (m/s)."""
     prm = merge(params)
@@ -363,7 +363,8 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
     spec['channels'] = list(spec['channels']) + list(over.get('extra', []))
     fps = prm['fps']
     n = max(2, int(round(seconds * fps)))
-    act = bpy.data.actions.new(name)
+    clip = clip or name                  # action / NLA track name (e.g. 'walk@polearm' variants)
+    act = bpy.data.actions.new(clip)
     act.use_fake_user = True
     arm_ob.animation_data_create()
     arm_ob.animation_data.action = act
@@ -430,7 +431,7 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
         speed = float(np.median(ys)) if ys else 0.0
     arm_ob.animation_data.action = None
     track = arm_ob.animation_data.nla_tracks.new()
-    track.name = name
-    track.strips.new(name, 1, act)
-    arm_ob[f"speed_{name}"] = speed
+    track.name = clip
+    track.strips.new(clip, 1, act)
+    arm_ob[f"speed_{clip}"] = speed
     return speed
