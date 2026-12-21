@@ -8,7 +8,7 @@ stages:
   review  render turnaround of the rigged character (+ animation frames)    -> out/<name>/review/
   all     low, bake, rig, export, review
 """
-import os, sys, json, importlib.util
+import os, sys, json, math, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path[:0] = [os.path.join(HERE, "lib"), os.path.join(ROOT, "tools")]
@@ -40,23 +40,70 @@ def npz(path):
     return d['verts'], d['faces'], tags
 
 
+def subdivide(v, f, tags=None, n=1):
+    """Midpoint-subdivide triangles n times (shape unchanged; more vertices to carry painted detail)."""
+    for _ in range(n):
+        e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+        uniq, inv = np.unique(e, axis=0, return_inverse=True)
+        inv = inv.ravel()
+        mid = len(v) + np.arange(len(uniq))
+        v = np.concatenate([v, (v[uniq[:, 0]] + v[uniq[:, 1]]) * 0.5])
+        if tags is not None:
+            tags = np.concatenate([tags, tags[uniq[:, 0]]])
+        m01, m12, m20 = (mid[inv[i * len(f):(i + 1) * len(f)]] for i in range(3))
+        a, b, c = f[:, 0], f[:, 1], f[:, 2]
+        f = np.concatenate([np.stack([a, m01, m20], 1), np.stack([m01, b, m12], 1),
+                            np.stack([m20, m12, c], 1), np.stack([m01, m12, m20], 1)]).astype(np.int32)
+    return v, f, tags
+
+
 def mesh_from(name, v, f):
     tmp = os.path.join(OUT, "_tmp.npz")
     np.savez(tmp, verts=v, faces=f)
     return kit.load_npz(tmp, name)
 
 
+def eyeball(name, centre, radius, segments, rings, cap=None):
+    """UV sphere with its pole on the gaze axis (-Y), so rings are concentric with the iris.
+    cap: keep only the front part (vertices with y < centre.y + cap*radius); the back is hidden in the head."""
+    from mathutils import Matrix
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=radius)
+    bmesh.ops.transform(bm, matrix=Matrix.Rotation(math.radians(90), 4, 'X'), verts=bm.verts)
+    if cap is not None:
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y > cap * radius], context='VERTS')
+    bmesh.ops.translate(bm, vec=centre, verts=bm.verts)
+    bm.to_mesh(me)
+    bm.free()
+    o = kit.link(bpy.data.objects.new(name, me))
+    kit.smooth(o)
+    return o
+
+
+PRIMITIVES = {}
+
+
+def primitive_eyes(hi, inset=0.0016, shrink=0.96):
+    """Eyeballs. The game mesh sits `inset` (metres, reference scale) deeper and slightly smaller than the
+    bake source, so the reduced lid rim still overlaps it the way the sculpt's lids do."""
+    k, r = BODY.k, BODY.face.EYE_R * BODY.k
+    parts = []
+    for s, nm in ((1, "L"), (-1, "R")):
+        c = Vector(tuple(BODY.face.eye_centre(s)))
+        if not hi:
+            c.y += inset * k
+        parts.append(eyeball("eye" + nm, c, r if hi else r * shrink, 128 if hi else 16, 64 if hi else 12,
+                             None if hi else 0.35))
+    return kit.join(parts, "eyes")
+
+
+PRIMITIVES['eyes'] = primitive_eyes
+
+
 def make_primitive(kind, hi=False):
-    if kind == 'eyes':
-        parts = []
-        for s, nm in ((1, "L"), (-1, "R")):
-            c = Vector(tuple(BODY.face.eye_centre(s)))
-            parts.append(kit.primitive('sphere', "eye" + nm, loc=c, scale=(BODY.face.EYE_R * BODY.k,) * 3,
-                                       segments=32 if hi else 12, ring_count=20 if hi else 8))
-        o = kit.join(parts, "eyes")
-        kit.smooth(o)
-        return o
-    raise KeyError(kind)
+    """Non-SDF pieces built directly in Blender; register new kinds in PRIMITIVES."""
+    return PRIMITIVES[kind](hi)
 
 
 # ================================================================== low
@@ -78,17 +125,24 @@ def decimate_to(o, target, vgroup=None, invert=False):
 def decimate_piece(o, pc):
     if not pc.keep_regions:
         return decimate_to(o, pc.budget)
-    # protect each region while reducing the rest, then reduce each region to its own budget
-    reg_tris = 0
-    for i, (lo, hi, tris) in enumerate(pc.keep_regions):
-        kit.weight_group(o, f"keep{i}", lambda co, b=(lo, hi): 1.0 if inside(co, b) else 0.0)
-        reg_tris += tris
-    count = lambda b: sum(1 for p in o.data.polygons if inside(p.center, b))
-    allg = kit.weight_group(o, "keep_all", lambda co: 1.0 if any(inside(co, (r[0], r[1])) for r in pc.keep_regions) else 0.0)
-    cur = sum(count((r[0], r[1])) for r in pc.keep_regions)
-    decimate_to(o, pc.budget - reg_tris + cur, vgroup="keep_all", invert=True)
-    for i, (lo, hi, tris) in enumerate(pc.keep_regions):
-        decimate_to(o, kit.tri_count(o) - count((lo, hi)) + tris, vgroup=f"keep{i}", invert=False)
+    # Regions are listed general -> specific (e.g. head, then eyes); a region's budget includes the regions
+    # nested inside it. Protect all regions while reducing the rest, then reduce each region's own area
+    # (its box minus later boxes) to its own share.
+    R = pc.keep_regions
+    boxes = [(np.asarray(lo), np.asarray(hi)) for lo, hi, _ in R]
+    nested = lambda j, i: j > i and inside((boxes[j][0] + boxes[j][1]) / 2, boxes[i])
+    own_box = lambda co, i: inside(co, boxes[i]) and not any(inside(co, boxes[j]) for j in range(i + 1, len(R)))
+    own_tris = [t - sum(R[j][2] for j in range(len(R)) if nested(j, i)) for i, (_, _, t) in enumerate(R)]
+    top_tris = sum(t for i, (_, _, t) in enumerate(R) if not any(nested(i, j) for j in range(i)))
+    for i in range(len(R)):
+        kit.weight_group(o, f"keep{i}", lambda co, i=i: 1.0 if own_box(co, i) else 0.0)
+    kit.weight_group(o, "keep_all", lambda co: 1.0 if any(inside(co, b) for b in boxes) else 0.0)
+    count_all = lambda: sum(1 for p in o.data.polygons if any(inside(p.center, b) for b in boxes))
+    decimate_to(o, pc.budget - top_tris + count_all(), vgroup="keep_all", invert=True)
+    for i in range(len(R)):
+        own = sum(1 for p in o.data.polygons if own_box(p.center, i))
+        decimate_to(o, kit.tri_count(o) - own + own_tris[i], vgroup=f"keep{i}", invert=False)
+        print(f"  region {i}: {own} -> {sum(1 for p in o.data.polygons if own_box(p.center, i))} (target {own_tris[i]})")
     o.vertex_groups.clear()
 
 
@@ -103,6 +157,7 @@ def stage_low():
             v, f, _ = npz(os.path.join(SDF, f"{nm}.npz"))
             o = mesh_from(nm, v, f)
             decimate_piece(o, pc)
+        rig.clean_degenerate(o, 0.0002)     # slivers from decimation: bad for shading and skinning
         objs.append(o)
         print(f"LOW {nm:12s} {kit.tri_count(o):6d} / {pc.budget}")
     print("LOW total", sum(kit.tri_count(o) for o in objs))
@@ -172,8 +227,12 @@ def uv_unwrap(objs):
 
 
 # ================================================================== bake
-def set_paint(ob, pc, v, tags):
-    col, rough, metal, aux = pc.paint(v.astype(np.float64), tags)
+def set_paint(ob, pc, v, tags, faces=None):
+    """Run the piece's paint rule; rules that accept `faces` get the mesh topology (for curvature masks)."""
+    import inspect
+    wants_faces = 'faces' in inspect.signature(pc.paint).parameters
+    col, rough, metal, aux = (pc.paint(v.astype(np.float64), tags, faces=faces) if wants_faces
+                              else pc.paint(v.astype(np.float64), tags))
     col = np.asarray(col)
     lin = np.where(col <= 0.04045, col / 12.92, ((col + 0.055) / 1.055) ** 2.4)
     me = ob.data
@@ -196,12 +255,16 @@ def load_hi(nm, pc):
         for lo, hi, _ in pc.hi_regions:
             keep &= ~np.all((cen >= np.asarray(lo) + 0.002) & (cen <= np.asarray(hi) - 0.002), axis=1)
         f = f[keep]
+    if pc.hi_subdiv and not pc.hi_regions:
+        v, f, tags = subdivide(v, f, tags, pc.hi_subdiv)
     out = [mesh_from("hi_" + nm, v, f)]
-    set_paint(out[0], pc, v, tags)
+    set_paint(out[0], pc, v, tags, f)
     for i in range(len(pc.hi_regions)):
         hv, hf, htags = npz(os.path.join(SDF, f"{nm}.hi{i}.npz"))
+        if pc.hi_subdiv:
+            hv, hf, htags = subdivide(hv, hf, htags, pc.hi_subdiv)
         o = mesh_from(f"hi_{nm}_{i}", hv, hf)
-        set_paint(o, pc, hv, htags)
+        set_paint(o, pc, hv, htags, hf)
         out.append(o)
     return out
 
@@ -286,19 +349,18 @@ def stage_rig():
             bpy.data.objects.remove(o)
     mat = final_material()
     arm = rig.build_armature(BODY, f"{NAME}_rig")
-    body = bpy.data.objects['body']
-    cover = rig.skin_auto(body, arm)
-    print(f"RIG heat weights cover {cover:.1%} of body verts")
-    if cover < 0.98:
-        body.vertex_groups.clear()
-        rig.skin_distance(body, arm, BODY)
-        print("RIG fell back to distance weights")
+    # 'skin' pieces (body, head, ...) get their own heat weights; 'transfer' pieces copy from CH.transfer_from
     for nm, pc in CH.pieces.items():
-        if nm == 'body':
+        if pc.rig != 'skin':
+            continue
+        rig.skin_robust(bpy.data.objects[nm], arm, BODY)
+    src = bpy.data.objects[getattr(CH, 'transfer_from', 'body')]
+    for nm, pc in CH.pieces.items():
+        if pc.rig == 'skin':
             continue
         o = bpy.data.objects[nm]
         if pc.rig == 'transfer':
-            rig.transfer_weights(o, body)
+            rig.transfer_weights(o, src)
         else:
             rig.rigid(o, pc.rig)
     objs = [bpy.data.objects[nm] for nm in CH.pieces]
@@ -352,6 +414,6 @@ def stage_review():
 
 
 STAGES = {'low': stage_low, 'bake': stage_bake, 'rig': stage_rig, 'export': stage_export, 'review': stage_review}
-for st in (['low', 'bake', 'rig', 'export', 'review'] if STAGE == 'all' else [STAGE]):
+for st in (['low', 'bake', 'rig', 'export', 'review'] if STAGE == 'all' else [STAGE] if STAGE in STAGES else []):
     print("=== STAGE", st, flush=True)
     STAGES[st]()

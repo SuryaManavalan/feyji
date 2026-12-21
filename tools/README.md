@@ -6,14 +6,19 @@ rigged, animated, textured GLB for Three.js. Everything runs headless; Blender d
 ```
 assets/characters/<name>/spec.py     what the character is (proportions, face, outfit, palette, budgets)
 tools/charkit/                       reusable sculpt kit (numpy SDFs, runs in .venv)
-  sdf.py         primitives (ellipsoid, round cone, chain, box, torus, ...), smooth booleans, narrow-band meshing
+  sdf.py         primitives (ellipsoid, round cone, chain, box, torus, lens2, ...), smooth booleans,
+                 project/stroke (brush strokes laid on a surface: creases, folds, brows, moustache pads),
+                 narrow-band meshing
   humanoid.py    Humanoid(height, shoulder_width, muscle, belly, limb_girth, ...) -> landmarks + body SDF parts
-  face.py        Face(jaw_width, nose_length, eye_spacing, lip_size, ...) -> head SDF
+  face.py        Face(...) -> head SDF in anatomical layers (skull, brow, eyelids, cheeks, nose, mouth, jaw, ears,
+                 surface strokes); ~40 parameters incl. expression (brow_furrow, squint, mouth_corners) and age
   garments.py    shell_garment, strap, tapered_drape, wrap_band, belt, rope_loop, hanging_cords, bead_ring,
                  pendant, limb_cuff, baggy_shorts, hanging_panel, cuirass, hair_cap, hair_bun, headband,
                  moustache(style), brows; tag('brass', part) labels sub-parts for paint rules
   props.py       sheathed_sword, round_shield, conch, spear
-  paint.py       Paint(v, tags).fill/where/blend + masks (tag, zband, ellipsoid, falloff, limb_stripes)
+  paint.py       Paint(v, tags, faces).fill/where/blend + masks (tag, zband, ellipsoid, falloff, limb_stripes,
+                 cavity/ridge from curvature, near_line, noise); Paint.face(face) = painterly face
+                 (colour zones, lids, lash line, brows, lips, stubble); Paint.eyes(face) = iris/sclera
   spec.py        Piece(sdf, budget, mat, paint, rig, ...) / Character(...)
   mesh_character.py   meshes every SDF piece -> assets/out/<name>/sdf/*.npz
 tools/blender/
@@ -33,6 +38,13 @@ npm run char -- chola_warrior all        # low -> bake -> rig -> export -> revie
 npm run dev                              # http://localhost:5173/?c=chola_warrior
 ```
 
+Iterate on one part in ~20 s (no bake; paint shown as vertex colour, plus a clay view):
+
+```bash
+tools/lab.sh chola_warrior face            # face SDF + head pieces -> assets/out/<name>/lab/sheet_face.png
+tools/lab.sh chola_warrior shield --step 0.002
+```
+
 Review renders land in `assets/out/<name>/review/`; stitch them with
 `python3 tools/blender/sheet.py out.png a.png b.png ...`.
 
@@ -46,5 +58,9 @@ Copy `assets/characters/chola_warrior/spec.py` and change what differs:
   or a bone name (rigid, used for props and hair).
 - **Palette / paint:** colours by name; `solid('leather', 0.6, brass=('brass', 0.3, 1.0))` paints tagged fittings.
 - **Motion:** `Character(motion={'walk': {'hip': 20, 'bounce': 0.015}})` to restyle the gait.
+
+Pieces worth knowing: `Humanoid.split_at_neck()` makes the head its own finely meshed piece (needed for
+eyelids at game resolution); `keep_regions` are listed general -> specific (head, then eyes) with nested
+budgets; `hi_subdiv` subdivides a bake source so fine painted lines stay crisp.
 
 Conventions: metres, Z-up, faces -Y, A-pose. Sizes in the kit were sculpted at 1.72 m and scale with `height`.

@@ -57,12 +57,22 @@ def build_armature(body, name="Armature"):
     return ob
 
 
-def skin_auto(mesh, arm):
-    """Heat-diffusion weights; returns fraction of vertices that received weights."""
+def skin_auto(mesh, arm, pad=0.02):
+    """Heat-diffusion weights; returns fraction of vertices that received weights.
+    Bones lying entirely outside the mesh's bounds (e.g. the Head bone for a body without a head) make
+    Blender's solver fail for the whole mesh, so they are excluded from deforming while it runs."""
+    co = np.array([v.co[:] for v in mesh.data.vertices])
+    lo, hi = co.min(0) - pad, co.max(0) + pad
+    inb = lambda p: bool(np.all(np.asarray(p) >= lo) and np.all(np.asarray(p) <= hi))
+    off = [b for b in arm.data.bones if b.use_deform and not (inb(b.head_local) or inb(b.tail_local))]
+    for b in off:
+        b.use_deform = False
     kit.activate(mesh)
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    for b in off:
+        b.use_deform = True
     w = np.zeros(len(mesh.data.vertices))
     for v in mesh.data.vertices:
         w[v.index] = sum(g.weight for g in v.groups)
@@ -89,6 +99,34 @@ def skin_distance(mesh, arm, body, falloff=4.0):
         for bi, wi in zip(top[vi], ws):
             mesh.vertex_groups[names[bi]].add([vi], float(wi), 'REPLACE')
     _arm_mod(mesh, arm)
+
+
+def clean_degenerate(mesh, dist):
+    """Dissolve sliver faces/edges shorter than dist (they make the heat solver fail), re-triangulate."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(mesh.data)
+    bmesh.ops.dissolve_degenerate(bm, dist=dist, edges=bm.edges)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(mesh.data)
+    bm.free()
+
+
+def skin_robust(mesh, arm, body, log=print):
+    """Heat weights, retrying after progressively stronger sliver cleanup; distance weights as last resort."""
+    for dist in (None, 0.0004, 0.0008, 0.0015):
+        if dist:
+            mesh.vertex_groups.clear()
+            mesh.modifiers.clear()
+            clean_degenerate(mesh, dist)
+        cover = skin_auto(mesh, arm)
+        log(f"RIG {mesh.name}: heat weights cover {cover:.1%}" + (f" (after sliver cleanup {dist * 1000:.1f} mm)" if dist else ""))
+        if cover >= 0.98:
+            return True
+    mesh.vertex_groups.clear()
+    skin_distance(mesh, arm, body)
+    log(f"RIG {mesh.name}: fell back to distance weights")
+    return False
 
 
 def transfer_weights(target, source):

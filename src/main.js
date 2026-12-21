@@ -134,6 +134,14 @@ function tick() {
     sun.target.position.copy(hero.root.position);
     sun.position.copy(hero.root.position).add(new THREE.Vector3(-4, 6, 6));
   }
+  // MMO-style camera: the look-at point rises from the chest to the face as you zoom in
+  if (hero) {
+    const dist = camera.position.distanceTo(controls.target);
+    const want = THREE.MathUtils.lerp(1.0, 1.58, THREE.MathUtils.clamp((4.0 - dist) / 2.8, 0, 1));
+    const dy = (hero.root.position.y + want) - controls.target.y;
+    controls.target.y += dy * Math.min(1, dt * 8);
+    camera.position.y += dy * Math.min(1, dt * 8);
+  }
   controls.update();
   composer.render();
   requestAnimationFrame(tick);

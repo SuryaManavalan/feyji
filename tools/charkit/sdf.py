@@ -133,6 +133,44 @@ def surface_along(f, origin, direction, tmax=0.6, step=0.0005):
     return o + ts[hit] * d
 
 
+def project(f, pts, direction=(0, 1, 0), back=0.06, tmax=0.2, step=0.0002):
+    """Project points onto the surface of f by marching along `direction` from `back` before each point.
+    Points that never hit keep their position."""
+    d = A(direction) / np.linalg.norm(direction)
+    P = np.atleast_2d(A(pts))
+    ts = np.arange(0, tmax, step)
+    Q = (P - d * back)[:, None, :] + ts[None, :, None] * d
+    v = f(Q.reshape(-1, 3)).reshape(len(P), len(ts))
+    inside = v < 0
+    hit = inside.any(1)
+    t = ts[np.argmax(inside, 1)]
+    out = P - d * back + t[:, None] * d
+    out[~hit] = P[~hit]
+    return out
+
+
+def stroke(f, pts, radii, depth, direction=(0, 1, 0), mode='carve'):
+    """Sculpting brush stroke on the surface of f: a tapered tube laid along pts (projected onto f along
+    `direction`). mode 'carve' sinks it `depth` into the surface (use with SUB), 'add' raises it `depth`
+    above (use with U). radii: one per point or a scalar."""
+    d = A(direction) / np.linalg.norm(direction)
+    S = project(f, pts, d)
+    r = np.broadcast_to(A(radii), (len(S),))
+    # carve: innermost point of the tube sits `depth` below the surface; add: outermost `depth` above it
+    C = S + d[None] * ((depth - r) if mode == 'carve' else (r - depth))[:, None]
+    return chain(list(C), list(r)) if len(C) > 1 else sphere(C[0], r[0])
+
+
+def lens2(u, w, half_width, up, down, peak_up=0.0, peak_down=0.0):
+    """2D almond/eye-aperture SDF (negative inside) from two circular arcs: upper arc height `up`,
+    lower arc depth `down`, peaks shifted along u by peak_up / peak_down."""
+    Ru = (half_width ** 2 + up ** 2) / (2 * up)
+    Rd = (half_width ** 2 + down ** 2) / (2 * down)
+    du = np.hypot(u - peak_up, w - (up - Ru)) - Ru
+    dd = np.hypot(u - peak_down, w - (Rd - down)) - Rd
+    return np.maximum(du, dd)
+
+
 # ------------------------------------------------------------- operators
 def _smin(a, b, k):
     if k <= 0:

@@ -256,33 +256,51 @@ def headband(body, front=(0, -0.09, 0.060), normal=(0, 0.254, 0.967), width=0.03
 
 
 MOUSTACHES = {
-    # (points head-local for the +X half, radii)
-    'handlebar': ([(0.0, -0.1065, -0.0545), (0.012, -0.1050, -0.0580), (0.025, -0.0985, -0.0630),
-                   (0.035, -0.0895, -0.0650), (0.042, -0.0820, -0.0605), (0.0445, -0.0800, -0.0520)],
-                  [0.0058, 0.0066, 0.0058, 0.0046, 0.0033, 0.0020]),
-    'walrus': ([(0.0, -0.1065, -0.0545), (0.014, -0.1040, -0.0600), (0.026, -0.0970, -0.0700),
-                (0.031, -0.0920, -0.0780)], [0.0062, 0.0068, 0.0055, 0.0035]),
-    'thin': ([(0.0, -0.1060, -0.0550), (0.014, -0.1040, -0.0585), (0.026, -0.0975, -0.0625)],
-             [0.0030, 0.0032, 0.0018]),
+    # pad: (x, z) head-local points laid on the upper lip (+X half) with radii and height above the skin;
+    # tip: (x, z, lift) free-standing points continuing from the pad (lift = metres forward off the skin)
+    'handlebar': dict(pad=[(0.0015, -0.0500), (0.0100, -0.0530), (0.0190, -0.0585), (0.0255, -0.0640)],
+                      pad_r=[0.0052, 0.0072, 0.0070, 0.0058], height=0.0044,
+                      tip=[(0.0315, -0.0648, 0.0036), (0.0385, -0.0615, 0.0040), (0.0435, -0.0545, 0.0036),
+                           (0.0445, -0.0475, 0.0030), (0.0420, -0.0440, 0.0026)],
+                      tip_r=[0.0050, 0.0038, 0.0027, 0.0017, 0.0010]),
+    'walrus': dict(pad=[(0.0015, -0.0500), (0.0110, -0.0540), (0.0210, -0.0610), (0.0265, -0.0690)],
+                   pad_r=[0.0050, 0.0064, 0.0060, 0.0042], height=0.0038,
+                   tip=[(0.0290, -0.0750, 0.0030)], tip_r=[0.0030]),
+    'thin': dict(pad=[(0.0015, -0.0510), (0.0110, -0.0545), (0.0215, -0.0600)], pad_r=[0.0024, 0.0030, 0.0018],
+                 height=0.0016, tip=[], tip_r=[]),
 }
 
 
 def moustache(body, style='handlebar', scale=1.0):
-    pts, radii = MOUSTACHES[style]
-    H, k = body.face.H, body.k
-    parts = [chain([H(x * s, y, z) for x, y, z in pts], [r * k * scale for r in radii]) for s in (1, -1)]
-    m = U(*parts, k=0.004 * k)
-    return displace(m, lambda p: 0.0006 * np.sin(p[:, 2] * 2600))
-
-
-def brows(body, thickness=1.0, arch=0.0):
-    H, k, es = body.face.H, body.k, body.face.eye_spacing
+    """Moustache from a style: a hair pad laid on the upper lip (stroke on the face surface) that continues
+    into free-standing tips. Strand detail comes from the hair material, not the shape."""
+    st = MOUSTACHES[style] if isinstance(style, str) else style
+    face, H, k = body.face, body.face.H, body.k
+    f = face.sdf()
     parts = []
     for s in (1, -1):
-        pts = [H(0.011 * s * es, -0.0990, 0.0210), H(0.030 * s * es, -0.0985, 0.0250 + arch),
-               H(0.050 * s * es, -0.0885, 0.0215)]
-        parts.append(chain(pts, [0.0034 * k * thickness, 0.0038 * k * thickness, 0.0022 * k * thickness]))
-    return U(*parts)
+        pad = [H(x * s, -0.13, z) for x, z in st['pad']]
+        parts.append(stroke(f, pad, np.array(st['pad_r']) * k * scale, st['height'] * k * scale, (0, 1, 0), mode='add'))
+        if st['tip']:
+            surf = project(f, [H(x * s, -0.13, z) for x, z, _ in st['tip']], (0, 1, 0))
+            tip = [p - np.array([0, lift * k, 0]) for p, (_, _, lift) in zip(surf, st['tip'])]
+            end = project(f, [pad[-1]], (0, 1, 0))[0] - np.array([0, st['height'] * k * 0.4, 0])
+            parts.append(chain([end] + tip, [st['pad_r'][-1] * k * scale] + [r * k * scale for r in st['tip_r']]))
+    m = U(*parts, k=0.003 * k)
+    m = SUB(m, capsule(H(0, -0.13, -0.046), H(0, -0.08, -0.046), 0.0007 * k), k=0.001 * k)   # centre part
+    return SUB(m, offset(f, -0.0003 * k))
+
+
+def brows(body, thickness=1.0, height=1.0):
+    """Eyebrow hair pads laid on the face surface along face.brow_path (same path the skin paint uses):
+    thick at the inner end, tapering to the tail. Only the part above the skin is kept."""
+    face, k = body.face, body.k
+    f = face.sdf()
+    parts = []
+    for s in (1, -1):
+        r = np.array([0.0040, 0.0046, 0.0043, 0.0034, 0.0020]) * k * thickness
+        parts.append(stroke(f, face.brow_path(s), r, 0.0016 * k * height, (0, 1, 0), mode='add'))
+    return SUB(U(*parts), offset(f, -0.0003 * k))
 
 
 # ================================================================== torso armour

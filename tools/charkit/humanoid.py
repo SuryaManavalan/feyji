@@ -222,6 +222,23 @@ class Humanoid:
         b = U(b, self.hand_sdf(1), self.hand_sdf(-1), k=0.012 * self.k)
         return U(b, self.face.sdf(), k=0.03 * self.k)
 
+    def split_at_neck(self, z=1.50, overlap=0.015, shrink=0.0006):
+        """Split the body SDF into (body below the seam, head above it) so the head can be its own,
+        finer-meshed and separately budgeted piece. The head keeps a neck stub reaching `overlap` below
+        the seam, shrunk by `shrink` there so it sits just inside the body's neck: no crack can show.
+        z is in reference coordinates (mapped through T)."""
+        seam = self.T(0, 0, z)[2]
+        whole = self.sdf()
+        cache = {}
+
+        def body_f(p):
+            return np.maximum(whole(p), p[:, 2] - seam)
+
+        def head_f(p):
+            d = whole(p) + shrink * self.k * np.clip((seam - p[:, 2]) / (0.004 * self.k), 0, 1)
+            return np.maximum(d, (seam - overlap * self.k) - p[:, 2])
+        return body_f, head_f
+
     # ------------------------------------------------------------ meshing regions
     def bbox(self, pad=0.04):
         xs = max(abs(self.P['fingertip'][0]), abs(self.P['wrist'][0])) + pad

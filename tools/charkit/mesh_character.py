@@ -16,6 +16,26 @@ def load_spec(name):
     return mod.CHARACTER
 
 
+def drop_islands(v, f, min_frac=0.005):
+    """Remove disconnected islands smaller than min_frac of the largest (cut slivers, sculpt specks).
+    Stray islands also break Blender's bone-heat weighting."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]]])
+    g = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v), len(v)))
+    n, lab = connected_components(g, directed=False)
+    if n == 1:
+        return v, f
+    sizes = np.bincount(lab[f[:, 0]], minlength=n)
+    keep_c = sizes >= sizes.max() * min_frac
+    keep_f = keep_c[lab[f[:, 0]]]
+    used = np.unique(f[keep_f])
+    remap = -np.ones(len(v), dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    print(f"  dropped {int((~keep_c & (sizes > 0)).sum())} small island(s), {int((~keep_f).sum())} tris")
+    return v[used], remap[f[keep_f]].astype(np.int32)
+
+
 def save(path, v, f, tags):
     tid = np.zeros(len(v), dtype=np.int32)
     names = ['base'] + [t[0] for t in tags]
@@ -41,11 +61,11 @@ def main():
         tags = take_tags()
         lo, hi = auto_box(f, *lo_box)
         if "--hi-only" not in sys.argv:
-            v, fc = mesh(f, lo, hi, pc.lo_step)
+            v, fc = drop_islands(*mesh(f, lo, hi, pc.lo_step))
             save(os.path.join(out, f"{nm}.npz"), v, fc, tags)
             print(f"MESH {nm:12s} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
         for i, (rlo, rhi, step) in enumerate(pc.hi_regions):
-            v, fc = mesh(f, rlo, rhi, step)
+            v, fc = drop_islands(*mesh(f, rlo, rhi, step))
             save(os.path.join(out, f"{nm}.hi{i}.npz"), v, fc, tags)
             print(f"MESH {nm}.hi{i} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
 

@@ -15,7 +15,8 @@ class Piece:
     density: float = 1.0               # UV texel density weight
     density_regions: list = field(default_factory=list)  # [(lo, hi, weight)] boxes with their own density
     keep_regions: list = field(default_factory=list)     # [(lo, hi, tris)] boxes decimated to their own budget
-    primitive: Optional[Callable] = None   # Blender-side builder instead of an SDF (e.g. eyeballs)
+    primitive: Optional[Callable] = None
+    hi_subdiv: int = 0          # midpoint-subdivide bake sources before painting (crisper painted detail)   # Blender-side builder instead of an SDF (e.g. eyeballs)
 
 
 @dataclass

@@ -20,9 +20,28 @@ def _c(col):
     return np.array(PALETTE[col] if isinstance(col, str) else col, dtype=np.float64)
 
 
+def _hash(v, scale):
+    """Deterministic per-position noise in [0,1) (for speckle such as stubble)."""
+    q = np.floor(np.asarray(v) * scale)
+    h = np.sin(q @ np.array([12.9898, 78.233, 37.719])) * 43758.5453
+    return h - np.floor(h)
+
+
+def _segments_dist(p, pts):
+    """Distance from points p to a polyline pts."""
+    d = np.full(len(p), np.inf)
+    for a, b in zip(pts[:-1], pts[1:]):
+        ab = b - a
+        t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
+        d = np.minimum(d, np.linalg.norm(p - (a + t[:, None] * ab), axis=1))
+    return d
+
+
 class Paint:
-    def __init__(self, v, tags=None):
+    def __init__(self, v, tags=None, faces=None):
         self.v = np.asarray(v, dtype=np.float64)
+        self.faces = None if faces is None else np.asarray(faces)
+        self._curv = None
         n = len(self.v)
         self.tags = np.asarray(tags) if tags is not None else np.array(['base'] * n)
         self.col = np.zeros((n, 3))
@@ -76,6 +95,135 @@ class Paint:
         for t0 in ts:
             m |= (np.abs(t - t0) < half_width)
         return m & (radial @ np.asarray(outward) > 0)
+
+    # ---- surface-shape masks (need faces)
+    def curvature(self, smooth=4):
+        """Mean-curvature estimate per vertex (1/m): > 0 concave (creases), < 0 convex (ridges)."""
+        if self._curv is None:
+            v, f = self.v, self.faces
+            e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+            e = np.concatenate([e, e[:, ::-1]])
+            n = len(v)
+            cnt = np.bincount(e[:, 0], minlength=n).astype(np.float64)
+            cnt[cnt == 0] = 1
+            nb = np.zeros_like(v)
+            np.add.at(nb, e[:, 0], v[e[:, 1]])
+            L = nb / cnt[:, None] - v
+            fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+            vn = np.zeros_like(v)
+            for i in range(3):
+                np.add.at(vn, f[:, i], fn)
+            vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]
+            el2 = np.zeros(n)
+            np.add.at(el2, e[:, 0], np.einsum('ij,ij->i', v[e[:, 1]] - v[e[:, 0]], v[e[:, 1]] - v[e[:, 0]]))
+            el2 = el2 / cnt
+            c = 2 * np.einsum('ij,ij->i', L, vn) / np.maximum(el2, 1e-12)
+            for _ in range(smooth):
+                acc = np.zeros(n)
+                np.add.at(acc, e[:, 0], c[e[:, 1]])
+                c = 0.5 * c + 0.5 * acc / cnt
+            self._curv = c
+        return self._curv
+
+    def cavity(self, radius=0.004):
+        """0..1 mask of creases tighter than ~radius metres."""
+        return np.clip(self.curvature() * radius, 0, 1) if self.faces is not None else np.zeros(len(self.v))
+
+    def ridge(self, radius=0.012):
+        return np.clip(-self.curvature() * radius, 0, 1) if self.faces is not None else np.zeros(len(self.v))
+
+    def noise(self, scale):
+        return _hash(self.v, scale)
+
+    def near_line(self, pts, radius):
+        """0..1 falloff around a polyline."""
+        return np.clip(1 - _segments_dist(self.v, np.asarray(pts)) / radius, 0, 1)
+
+    # ---- painterly face (reusable across characters; colours are palette names)
+    def face(self, face, base='skin', red='skin_red', gold='skin_gold', cool='skin_cool', crease='skin_crease',
+             light='skin_light', lips='lips', brow='hair', lash='lash', lid='skin_dark', duct='duct',
+             stubble=0.45, zones=1.0, creases=1.0, brows=True):
+        """Era-MMO hand-painted face: colour zones (gold forehead, ruddy middle third, cool stubbled lower third),
+        curvature shading, eyelids/lash line/tear duct, painted brows and lip shading. Head-local masks."""
+        k = face.k
+        q = (self.v - face.c) / k
+        sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+        front = q[:, 1] < 0.02
+        face_w = sm(0.030, -0.015, q[:, 1]) * sm(-0.140, -0.115, q[:, 2])      # soft "face" weight
+        face_m = face_w > 0.5
+        # --- zones
+        self.blend(face_w * sm(0.010, 0.045, q[:, 2]) * sm(0.075, 0.03, q[:, 2]) * 0.35 * zones, gold)
+        cheek = np.clip(1 - np.hypot((np.abs(q[:, 0]) - 0.036) / 0.024, (q[:, 2] + 0.028) / 0.022), 0, 1) * (q[:, 1] < -0.05)
+        nose = np.clip(1 - np.linalg.norm(q - np.array([0, -0.108, -0.034]), axis=1) / 0.018, 0, 1)
+        ear = (np.abs(q[:, 0]) > 0.068) & (np.abs(q[:, 1] - 0.012) < 0.032) & (np.abs(q[:, 2]) < 0.036)
+        self.blend((cheek * 0.40 + nose * 0.35 + ear * 0.35) * zones, red)
+        zb = -0.045 + 0.020 * sm(-0.05, 0.0, q[:, 1])
+        lipzone = (np.hypot(q[:, 0] / 0.0235 / face.mouth_width, (q[:, 2] + 0.0665) / 0.0105) < 1) & (q[:, 1] < -0.086)
+        noseb = (q[:, 2] > -0.049) & (np.abs(q[:, 0]) < 0.022) & (q[:, 1] < -0.092)
+        beard_w = face_w * sm(zb + 0.008, zb - 0.008, q[:, 2]) * ~lipzone * ~noseb
+        beard = beard_w > 0.5
+        self.blend(beard_w * 0.30 * zones, cool)
+        self.blend((self.noise(2600.0 / k) > 0.6) * beard_w * stubble * 0.5, brow)
+        # --- curvature shading
+        if self.faces is not None:
+            self.blend(self.cavity(0.0045) * 0.65 * creases, crease)
+            self.blend(self.ridge(0.010) * 0.30 * creases * face_w, light)
+        # --- eyes
+        for s in (1, -1):
+            E = face.eye_centre(s)
+            rq = np.linalg.norm(self.v - E, axis=1) / k
+            ap = face.aperture(self.v, s) / k
+            infront = (self.v[:, 1] - E[1]) / k < 0.002
+            near = infront & (rq < face.EYE_R + 0.0060)
+            upper = (self.v[:, 2] - E[2]) / k > -0.001
+            self.blend((near & upper) * np.clip(1 - ap / 0.0060, 0, 1) * 0.55, lid)              # lid shadow
+            self.blend((near & ~upper) * np.clip(1 - ap / 0.0045, 0, 1) * 0.30, lid)
+            self.where(near & upper & (ap > -0.0004) & (ap < 0.0011), lash)                     # upper lash line
+            self.blend((near & ~upper & (ap > -0.0002) & (ap < 0.0006)) * 0.6, lash)
+            inner = E + np.array([-0.0135 * s * face.eye_width, -0.006, -0.0012]) * k
+            self.blend(np.clip(1 - np.linalg.norm(self.v - inner, axis=1) / (0.0028 * k), 0, 1), duct)
+        # --- brows (under the brow mesh; soft halo where hairs thin out)
+        if brows:
+            for s in (1, -1):
+                bp = face.brow_path(s)
+                d = _segments_dist(self.v[:, [0, 2]], bp[:, [0, 2]])
+                m = front & (q[:, 1] < -0.06) & (q[:, 2] > 0.005)
+                self.blend(m * np.clip(1 - d / (0.0052 * k), 0, 1) ** 0.7 * 0.85, brow)
+        # --- lips
+        self.blend(lipzone * 0.75, lips)
+        ml = face.mouth_line()
+        dl = _segments_dist(self.v[:, [0, 2]], ml[:, [0, 2]])
+        self.blend(lipzone * np.clip(1 - dl / (0.0018 * k), 0, 1) * 0.7, crease)
+        lowc = np.clip(1 - np.hypot(q[:, 0] / 0.009, (q[:, 2] + 0.0712) / 0.0035), 0, 1) * lipzone
+        self.blend(lowc * 0.30, light)
+        # --- roughness: oily T-zone and lips sheen, matte stubble
+        tz = face_m & (((q[:, 2] > 0.02) & (np.abs(q[:, 0]) < 0.03)) | (nose > 0.1))
+        self.rough[face_m] = 0.62
+        self.rough[tz] = 0.44
+        self.rough[lipzone] = 0.36
+        self.rough[beard] = 0.70
+        return self
+
+    def eyes(self, face, sclera='sclera', iris='iris', iris_light='iris_light', limbus='pupil', pupil='pupil',
+             vein='sclera_red', iris_r=0.0058, pupil_r=0.0024):
+        """Eyeballs: warm sclera reddening toward the corners, dark limbal ring, streaked iris with a lighter
+        inner ring, glossy cornea."""
+        k = face.k
+        self.fill(sclera, rough=0.06)
+        for s in (1, -1):
+            q = (self.v - face.eye_centre(s)) / k
+            mine = (self.x * s > 0) & (q[:, 1] < 0)
+            r = np.hypot(q[:, 0], q[:, 2])
+            side = np.clip((np.abs(q[:, 0]) - 0.006) / 0.006, 0, 1) * mine
+            self.blend(side * 0.45, vein)
+            ang = np.arctan2(q[:, 2], q[:, 0])
+            streak = 0.5 + 0.5 * np.sin(ang * 23 + 3 * np.sin(ang * 7))
+            ir = mine & (r < iris_r)
+            self.where(ir, iris, rough=0.03)
+            self.blend(ir * np.clip(1 - np.abs(r - 0.0036) / 0.0014, 0, 1) * (0.5 + 0.4 * streak), iris_light)
+            self.blend(ir * np.clip((r - (iris_r - 0.0011)) / 0.0011, 0, 1) * 0.85, limbus)
+            self.where(mine & (r < pupil_r), pupil)
+        return self
 
     def out(self):
         return self.col, self.rough, self.metal, self.aux
