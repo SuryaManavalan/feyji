@@ -213,10 +213,11 @@ CLIP_RUN = dict(source='Run_-_jog_forwards', ground='offset')
 CLIP_JUMP_UP = dict(source='Jump_-_take-off', ground='offset', oneshot=True, detect='takeoff')
 CLIP_JUMP_LAND = dict(source='Jump_-_landing', ground='offset', oneshot=True, events={'recovered': 0.55})
 CLIP_SLASH = dict(source='Sword_-_slash', ground='offset', oneshot=True, track=True, root_motion=True)
+CLIP_PUNCH = dict(source='Punch_-_cross_right_2', ground='offset', oneshot=True, root_motion=True, reach='hand_r')
 CLIP_DRAW = dict(source='Sword_Enter', ground='offset', oneshot=True, track=True)
 
 CYCLES = {'walk': CLIP_WALK, 'run': CLIP_RUN, 'idle': CLIP_IDLE, 'jump_up': CLIP_JUMP_UP, 'jump_land': CLIP_JUMP_LAND,
-          'attack': ATTACK_PUNCH, 'attack_slash': CLIP_SLASH, 'draw': CLIP_DRAW,
+          'attack': CLIP_PUNCH, 'attack_slash': CLIP_SLASH, 'attack_punch_proc': ATTACK_PUNCH, 'draw': CLIP_DRAW,
           # procedural library (still available, e.g. for characters without clips)
           'walk_proc': WALK, 'run_proc': RUN, 'idle_proc': IDLE, 'jump_proc': JUMP,
           'attack_swing': ATTACK_SWING, 'attack_thrust': ATTACK_THRUST}
@@ -540,7 +541,13 @@ def sample_source(src, p, spec, n, loop, damp):
         up = np.nonzero(fh > fh.min() + 0.04)[0]
         if len(up):
             info['events']['takeoff'] = round(float(up[0] / n), 3)
-    if not loop and spec.get('track') and all(a is not None for a in axes):
+    if spec.get('reach'):              # strike = the named source bone furthest forward of the pelvis (punches, kicks)
+        fw = []
+        for t in ts:
+            M = src.evaluate(t)
+            fw.append(M[spec['reach']].translation.y - M['pelvis'].translation.y)
+        info['events']['hit'] = round(float(np.argmin(fw) / n), 3)
+    elif not loop and spec.get('track') and all(a is not None for a in axes):
         L = np.array([a[0][:] for a in axes])
         sp = np.linalg.norm(np.diff(L, axis=0), axis=1)
         info['events']['hit'] = round(float((np.argmax(sp) + 0.5) / n), 3)
