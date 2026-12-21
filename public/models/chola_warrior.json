@@ -21,17 +21,50 @@
   "anims": [
     "idle",
     "walk",
-    "run"
+    "run",
+    "attack",
+    "jump"
   ],
   "grips": [
     "polearm",
     "one_hand"
   ],
+  "oneshots": [
+    "attack",
+    "jump"
+  ],
+  "events": {
+    "attack": {
+      "hit": 0.42
+    },
+    "jump": {
+      "takeoff": 0.3,
+      "land": 0.72
+    },
+    "attack@polearm": {
+      "hit": 0.45
+    },
+    "jump@polearm": {
+      "takeoff": 0.3,
+      "land": 0.72
+    },
+    "attack@one_hand": {
+      "hit": 0.48
+    },
+    "jump@one_hand": {
+      "takeoff": 0.3,
+      "land": 0.72
+    }
+  },
   "sockets": [
-    "hand_R"
+    "hand_R",
+    "hip_L",
+    "back"
   ],
   "loadout": {
-    "hand_R": "spear"
+    "hand_R": "spear",
+    "hip_L": "sword_sheathed",
+    "back": "shield"
   },
-  "tris": 13942
+  "tris": 12833
 }

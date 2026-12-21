@@ -89,6 +89,7 @@ class Prop:
     palette: dict
     grip: str = 'one_hand'             # which character clip variants play while it is held
     socket: str = 'hand_R'
+    holster: tuple = None              # (socket, prop) shown in another socket while this is held, e.g. empty scabbard
     box: tuple = ((-0.25, -1.3, -0.25), (0.25, 1.4, 0.25))     # meshing search box (socket space)
     texture_res: int = 1024
     style: dict = field(default_factory=lambda: {

@@ -164,7 +164,50 @@ export class Character {
     this.sockets = {};
     this.equipped = {};
     root.traverse((o) => { if (o.name.startsWith('socket_')) this.sockets[o.name.slice(7)] = o; });
+    this.busy = null;       // one-shot in progress (attack / jump): locomotion clips wait until it ends
+    this.oneshots = new Set(meta.oneshots ?? []);
+    mixer.addEventListener('finished', (e) => {
+      if (!this.busy || e.action !== this.actions[this.busy]) return;
+      const done = this.actions[this.busy];
+      this.busy = null;
+      const back = this.clipFor(this.state);
+      this.actions[back].reset().setEffectiveWeight(1).play();
+      done.crossFadeTo(this.actions[back], 0.18, false);
+      this.clip = back;
+    });
     this.play('idle', 0);
+  }
+
+  // play a one-shot (attack, jump) for the held prop's grip class; returns false if one is running
+  action(name, fade = 0.1) {
+    if (this.busy || !this.oneshots.has(name)) return false;
+    const clip = this.clipFor(name);
+    const a = this.actions[clip];
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    a.reset().setEffectiveWeight(1).play();
+    if (this.clip) this.actions[this.clip].crossFadeTo(a, fade, false);
+    this.busy = clip;
+    this.clip = clip;
+    return true;
+  }
+
+  // gameplay timing of a one-shot event (e.g. 'hit' of the attack) in seconds from its start
+  eventTime(name, event) {
+    const clip = this.clipFor(name);
+    const ph = this.meta.events?.[clip]?.[event];
+    return ph == null ? null : ph * this.actions[clip].getClip().duration;
+  }
+
+  // debug: freeze a clip at phase t (0..1)
+  pose(clip, t) {
+    this.mixer.stopAllAction();
+    const a = this.actions[clip];
+    a.reset().play();
+    a.paused = true;
+    a.time = t * a.getClip().duration;
+    this.mixer.update(0);
+    this.busy = clip;
   }
 
   // put a prop (by name) into a socket, replacing what was there; null empties the socket
@@ -184,7 +227,14 @@ export class Character {
     }
     if (socket === 'hand_R') {
       this.grip = prop?.meta.grip ?? null;
-      const s = this.state; this.state = null; this.play(s, 0.2);   // switch to the grip's clip variant
+      if (!this.busy) { const s = this.state; this.state = null; this.play(s, 0.2); }
+      // holsters: while a prop is held another socket may show something else (drawn sword -> empty scabbard)
+      for (const [sk, def] of Object.entries(this.meta.loadout ?? {})) {
+        if (sk === 'hand_R' || !this.sockets[sk]) continue;
+        const h = prop?.meta.holster;
+        const want = h && h[0] === sk ? h[1] : def;
+        if (this.equipped[sk]?.name !== want) await this.equip(sk, want);
+      }
     }
     return prop;
   }
@@ -195,6 +245,7 @@ export class Character {
   }
 
   play(name, fade = 0.25) {
+    if (this.busy) { this.state = name; return; }
     const clip = this.clipFor(name);
     if (this.clip === clip || !this.actions[clip]) { this.state = name; return; }
     const next = this.actions[clip];

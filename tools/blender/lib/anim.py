@@ -135,7 +135,78 @@ IDLE = dict(seconds=7.0, ground='always', channels=[
     ('LeftForeArm', 'rot', X, [(0, -12)], 'arm', False),
 ])
 
-CYCLES = {'walk': WALK, 'run': RUN, 'idle': IDLE}
+# ---- one-shots (first pose = neutral, so they blend in and out of any loop). Bones named explicitly.
+A_ = 'attack'
+ATTACK_PUNCH = dict(seconds=0.75, ground='always', oneshot=True, events={'hit': 0.42}, channels=[
+    ('Hips', 'rot', Z, [(0, 0), (0.25, -7), (0.42, 10), (0.7, 3)], A_, False),
+    ('Spine', 'rot', Z, [(0, 0), (0.25, -10), (0.42, 14), (0.7, 4)], A_, False),
+    ('Spine1', 'rot', Z, [(0, 0), (0.25, -6), (0.42, 8), (0.7, 2)], A_, False),
+    ('Spine', 'rot', X, [(0, 0), (0.25, -2), (0.42, 8), (0.7, 2)], A_, False),
+    ('Neck', 'rot', Z, [(0, 0), (0.42, -6)], A_, False),
+    ('Head', 'rot', Z, [(0, 0), (0.42, -8)], A_, False),
+    ('RightArm', 'rot', X, [(0, 0), (0.25, 25), (0.42, -80), (0.7, -15)], A_, False),
+    ('RightArm', 'rot', Y, [(0, 0), (0.42, 14)], A_, False),
+    ('RightForeArm', 'rot', X, [(0, 0), (0.25, -110), (0.42, -8), (0.7, -40)], A_, False),
+    ('LeftArm', 'rot', X, [(0, 0), (0.25, -30), (0.42, -10), (0.7, -15)], A_, False),
+    ('LeftForeArm', 'rot', X, [(0, 0), (0.25, -100), (0.42, -110), (0.7, -60)], A_, False),
+    ('LeftUpLeg', 'rot', X, [(0, 0), (0.42, -14), (0.7, -6)], A_, False),
+    ('LeftLeg', 'rot', X, [(0, 0), (0.42, 18), (0.7, 8)], A_, False),
+    ('RightLeg', 'rot', X, [(0, 0), (0.42, 10), (0.7, 4)], A_, False),
+])
+
+# one-handed weapon: overhead diagonal chop (weapon aim is keyed by the grip's hold)
+ATTACK_SWING = dict(seconds=0.9, ground='always', oneshot=True, events={'hit': 0.48}, channels=[
+    ('Hips', 'rot', Z, [(0, 0), (0.3, -10), (0.48, 12), (0.75, 4)], A_, False),
+    ('Spine', 'rot', Z, [(0, 0), (0.3, -14), (0.48, 18), (0.75, 5)], A_, False),
+    ('Spine1', 'rot', Z, [(0, 0), (0.3, -8), (0.48, 10)], A_, False),
+    ('Spine', 'rot', X, [(0, 0), (0.3, -6), (0.48, 14), (0.75, 4)], A_, False),
+    ('Neck', 'rot', Z, [(0, 0), (0.3, 5), (0.48, -8)], A_, False),
+    ('Head', 'rot', X, [(0, 0), (0.3, -6), (0.48, -10)], A_, False),
+    ('RightArm', 'rot', X, [(0, 0), (0.3, -160), (0.48, -55), (0.75, -20)], A_, False),
+    ('RightArm', 'rot', Y, [(0, 0), (0.3, 25), (0.48, 5)], A_, False),
+    ('RightForeArm', 'rot', X, [(0, 0), (0.3, -95), (0.48, -15), (0.75, -25)], A_, False),
+    ('LeftArm', 'rot', X, [(0, 0), (0.3, -35), (0.48, 10)], A_, False),
+    ('LeftForeArm', 'rot', X, [(0, 0), (0.3, -70), (0.48, -40)], A_, False),
+    ('LeftUpLeg', 'rot', X, [(0, 0), (0.48, -18), (0.75, -6)], A_, False),
+    ('LeftLeg', 'rot', X, [(0, 0), (0.48, 22), (0.75, 8)], A_, False),
+    ('RightLeg', 'rot', X, [(0, 0), (0.48, 10)], A_, False),
+])
+
+# polearm: one-handed lunge thrust from the hip, off arm raised in guard
+ATTACK_THRUST = dict(seconds=0.85, ground='always', oneshot=True, events={'hit': 0.45}, channels=[
+    ('Hips', 'rot', Z, [(0, 0), (0.3, -12), (0.45, 10), (0.72, 3)], A_, False),
+    ('Spine', 'rot', Z, [(0, 0), (0.3, -10), (0.45, 14), (0.72, 3)], A_, False),
+    ('Spine', 'rot', X, [(0, 0), (0.3, 2), (0.45, 12), (0.72, 4)], A_, False),
+    ('Neck', 'rot', Z, [(0, 0), (0.45, -8)], A_, False),
+    ('Head', 'rot', Z, [(0, 0), (0.45, -8)], A_, False),
+    ('RightArm', 'rot', X, [(0, 0), (0.3, 40), (0.45, -55), (0.72, -10)], A_, False),
+    ('RightArm', 'rot', Y, [(0, 0), (0.3, 10), (0.45, 12)], A_, False),
+    ('RightForeArm', 'rot', X, [(0, 0), (0.3, -95), (0.45, -25), (0.72, -60)], A_, False),
+    ('LeftArm', 'rot', X, [(0, 0), (0.3, -40), (0.45, -30), (0.72, -15)], A_, False),
+    ('LeftArm', 'rot', Y, [(0, 0), (0.3, -12), (0.45, -15)], A_, False),
+    ('LeftForeArm', 'rot', X, [(0, 0), (0.3, -100), (0.45, -95), (0.72, -50)], A_, False),
+    ('LeftUpLeg', 'rot', X, [(0, 0), (0.45, -28), (0.72, -10)], A_, False),
+    ('LeftLeg', 'rot', X, [(0, 0), (0.45, 32), (0.72, 12)], A_, False),
+    ('RightUpLeg', 'rot', X, [(0, 0), (0.45, 12)], A_, False),
+    ('RightLeg', 'rot', X, [(0, 0), (0.45, 8)], A_, False),
+])
+
+J_ = 'jump'
+JUMP = dict(seconds=1.0, ground='windows', windows=[(0.0, 0.28), (0.74, 1.0)], oneshot=True,
+            events={'takeoff': 0.30, 'land': 0.72}, channels=[
+    ('UpLeg', 'rot', X, [(0, 0), (0.18, -45), (0.30, -5), (0.50, -55), (0.72, -25), (0.84, -48)], J_, 'both'),
+    ('Leg', 'rot', X, [(0, 0), (0.18, 75), (0.30, 8), (0.50, 85), (0.72, 30), (0.84, 80)], J_, 'both'),
+    ('Foot', 'rot', X, [(0, 0), (0.18, -28), (0.30, 30), (0.50, 22), (0.72, -5), (0.84, -30)], J_, 'both'),
+    ('ToeBase', 'rot', X, [(0, 0), (0.24, 0), (0.29, -28), (0.34, 0)], J_, 'both'),
+    ('Hips', 'loc', Z, [(0, 0), (0.30, 0.04), (0.50, 0.40), (0.72, 0.02), (0.84, 0.0)], J_, False),
+    ('Spine', 'rot', X, [(0, 0), (0.18, 22), (0.30, -4), (0.50, 10), (0.72, 8), (0.84, 22)], J_, False),
+    ('Head', 'rot', X, [(0, 0), (0.18, -12), (0.50, -4), (0.84, -14)], J_, False),
+    ('Arm', 'rot', X, [(0, 0), (0.18, 40), (0.30, -80), (0.50, -50), (0.72, -20), (0.84, 10)], J_, 'both'),
+    ('ForeArm', 'rot', X, [(0, 0), (0.18, -20), (0.30, -30), (0.50, -60), (0.84, -30)], J_, 'both'),
+])
+
+CYCLES = {'walk': WALK, 'run': RUN, 'idle': IDLE, 'attack': ATTACK_PUNCH, 'attack_swing': ATTACK_SWING,
+          'attack_thrust': ATTACK_THRUST, 'jump': JUMP}
 DEFAULTS = {'fps': 30, 'arms_down': 22.0}
 
 
@@ -244,7 +315,8 @@ def apply_channels(p, spec, t, scale):
     for ch in spec['channels']:
         bone, kind, axis, keys, group, side = ch[:6]
         period = ch[6] if len(ch) > 6 else 1.0
-        for s, sd, off in (((1, 'Left', 0.0), (-1, 'Right', 0.5)) if side else ((1, '', 0.0),)):
+        # side: False = one named bone; True = L/R pair, right half a cycle later; 'both' = L/R in phase
+        for s, sd, off in (((1, 'Left', 0.0), (-1, 'Right', 0.5 if side is True else 0.0)) if side else ((1, '', 0.0),)):
             g = scale.get(f"{group}_{sd[:1]}", scale.get(group, 1.0)) if (group and side) else scale.get(group, 1.0) if group else 1.0
             v = cyc(keys, (t + off) % 1.0 if side else t, period) * g
             mirror = -1 if (side and s < 0 and axis != X) else 1
@@ -258,6 +330,43 @@ def apply_channels(p, spec, t, scale):
 
 
 # ------------------------------------------------------------------ grounding
+def _keyed_dir(keys, t):
+    v = Vector([cyc([(k, d[i]) for k, d in keys], t) for i in range(3)])
+    return v.normalized()
+
+
+def apply_hold(p, h, t):
+    """Holds layered after the channels:
+      (upper, lower, target, pole)                          2-bone IK to a fixed armature-space target
+      {'orient': bone, 'rest': (a, b), 'world': (a, b)}     aim a bone (and what it grips)
+      {'orient': bone, 'rest': (a, b), 'keys': [(t, a)], 'palm': b}   same, aim direction keyed over the cycle
+      {'follow': (upper, lower), 'bone': B, 'point': P, 'offset': o, 'pole': d}
+          IK a second hand onto a point carried by bone B (rest-pose P), e.g. the off hand on a spear shaft"""
+    if not isinstance(h, dict):
+        p.ik2(*h)
+    elif 'orient' in h:
+        world = h.get('world') or (_keyed_dir(h['keys'], t), h['palm'])
+        p.orient(h['orient'], h['rest'], world)
+    elif 'follow' in h:
+        W, Hd, _ = p.fk()
+        b = h['bone']
+        pt = Hd[b] + W[b] @ (Vector(h['point']) - p.head[b]) + Vector(h.get('offset', (0, 0, 0)))
+        g = h.get('grip')
+        if g is None:
+            p.ik2(h['follow'][0], h['follow'][1], pt, h['pole'])
+        else:
+            # real grip: aim the hand along the carried prop axis, then place the wrist so the fist lands on it
+            axis = (W[b] @ Vector(g['axis'])).normalized()
+            hb = g['hand']
+            def frame(a, c):
+                a = Vector(a).normalized(); c = (Vector(c) - a * Vector(c).dot(a)).normalized()
+                return Matrix((a, c, a.cross(c))).transposed()
+            Q = frame(axis, g['palm']) @ frame(*g['rest']).transposed()
+            wrist = pt - Q @ (Vector(g['point']) - p.head[hb])
+            p.ik2(h['follow'][0], h['follow'][1], wrist, h['pole'])
+            p.orient(hb, g['rest'], (axis, g['palm']))
+
+
 def contact_points(body):
     """Sole contact points per foot bone (rest, armature space): heel+ball on Foot, toe on ToeBase."""
     pts = []
@@ -356,10 +465,10 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     """Bake one looping cycle into an action (pushed to an NLA track named after it).
     ik: {cycle: [(upper, lower, target_world, pole_world)]}. Returns measured ground speed (m/s)."""
     prm = merge(params)
-    spec = dict(CYCLES[name])
     over = prm.get(name, {})
+    spec = dict(CYCLES[over.get('cycle', name)])         # a grip variant may swap the cycle (attack -> thrust)
     seconds = over.get('seconds', spec['seconds'])
-    scale = {k: v for k, v in over.items() if k not in ('seconds', 'extra')}
+    scale = {k: v for k, v in over.items() if k not in ('seconds', 'extra', 'cycle')}
     spec['channels'] = list(spec['channels']) + list(over.get('extra', []))
     fps = prm['fps']
     n = max(2, int(round(seconds * fps)))
@@ -379,10 +488,7 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
         base_pose(p, prm)
         apply_channels(p, spec, t, scale)
         for h in (ik or {}).get(name, []):
-            if isinstance(h, dict):                      # {'orient': bone, 'rest': (a, b), 'world': (a, b)}
-                p.orient(h['orient'], h['rest'], h['world'])
-            else:
-                p.ik2(*h)
+            apply_hold(p, h, t)
         poses.append((dict(p.rot), dict(p.loc)))
     # ground pass
     mode = spec.get('ground')
@@ -393,9 +499,12 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
             p.rot, p.loc = rot, loc
             low[i] = lowest_contact(p, pts)
         corr = rest_min - low
-        if mode == 'stance':
-            s0, s1 = spec['stance']
-            stance = np.array([any(s0 <= (i / n + off) % 1.0 <= s1 for off in (0.0, 0.5)) for i in range(n)])
+        if mode in ('stance', 'windows'):
+            if mode == 'stance':           # gait: each foot's stance phase, the other foot half a cycle later
+                s0, s1 = spec['stance']
+                stance = np.array([any(s0 <= (i / n + off) % 1.0 <= s1 for off in (0.0, 0.5)) for i in range(n)])
+            else:                          # one-shots: grounded only inside the given phase windows
+                stance = np.array([any(a <= i / n <= b for a, b in spec['windows']) for i in range(n)])
             idx = np.nonzero(stance)[0]
             if len(idx):
                 ext = np.concatenate([idx - n, idx, idx + n])
@@ -417,7 +526,10 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     act.frame_range = (1, n + 1)
     # measured ground speed: how fast the planted foot travels backward in the in-place loop
     speed = 0.0
-    if name != 'idle':
+    events = spec.get('events')
+    if events:
+        arm_ob[f"events_{clip}"] = json.dumps(events)
+    if name != 'idle' and not spec.get('oneshot'):
         ys = []
         for side in ('Left', 'Right'):
             sp = [(b, pt) for b, pt in pts if b.startswith(side)]

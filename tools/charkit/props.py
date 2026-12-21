@@ -6,18 +6,30 @@ from .garments import tag, rope_twist
 
 
 def sheathed_sword(path, radii, flatten=1.8, hilt_dir=(-0.02, -0.55, 0.83), grip_len=0.088, grip_r=0.0125,
-                   guard=(0.016, 0.040, 0.010), pommel_r=0.016):
-    """Scabbard along `path` (flattened across X), brass throat/chape, guard, wrapped grip, pommel."""
+                   guard=(0.016, 0.040, 0.010), pommel_r=0.016, flat_axis=(1, 0, 0), hilt=True):
+    """Scabbard along `path` (thin across `flat_axis`), brass throat/chape and, with hilt=True, the sword's
+    guard, wrapped grip and pommel sticking out of the throat along `hilt_dir`."""
     pts = [A(*p) for p in path]
-    x0 = float(np.mean([p[0] for p in pts]))
-    warp_fn = lambda p: np.column_stack([x0 + (p[:, 0] - x0) * flatten, p[:, 1], p[:, 2]])
-    pts_w = [A(x0 + (q[0] - x0) * flatten, q[1], q[2]) for q in pts]
+    fa = nrm(A(*flat_axis))
+    c0 = np.mean(pts, axis=0)
+    squash = lambda q, f: q + np.outer((q - c0) @ fa, fa) * (f - 1)
+    warp_fn = lambda p: squash(p, flatten)
+    pts_w = [squash(q[None], flatten)[0] for q in pts]
     scab = warp(chain(pts_w, radii), warp_fn)
     throat = tag('brass', INT(offset(scab, 0.0025), slab(pts[0] * 0.85 + pts[1] * 0.15, pts[1] - pts[0], 0.018), k=0.002))
     chape = tag('brass', INT(offset(scab, 0.0025), slab(pts[-1] * 0.8 + pts[-2] * 0.2, pts[-1] - pts[-2], 0.03), k=0.002))
+    if not hilt:
+        mouth = cone(pts[0] - (pts[1] - pts[0]) * 0.05, pts[0] * 0.7 + pts[1] * 0.3, radii[0] * 0.55, radii[0] * 0.5)
+        return SUB(U(scab, throat, chape), warp(mouth, warp_fn), k=0.002)
     hd = nrm(A(*hilt_dir))
-    g0 = pts[0] + hd * 0.008
-    gd = tag('brass', U(ellipsoid(g0, guard, R=align_z(hd) @ rot((0, 0, 1), 90)),
+    return U(scab, throat, chape, sword_hilt(pts[0] + hd * 0.008, hd, grip_len, grip_r, guard, pommel_r))
+
+
+def sword_hilt(g0, hd, grip_len=0.088, grip_r=0.0125, guard=(0.016, 0.040, 0.010), pommel_r=0.016, cross=None):
+    """Guard at g0, wrapped grip and pommel along hd. cross: direction the crossguard spans (default:
+    perpendicular to hd, as before)."""
+    R = align_z(hd) @ rot((0, 0, 1), 90) if cross is None else np.stack([nrm(np.cross(cross, hd)), nrm(A(*cross)), hd], 1)
+    gd = tag('brass', U(ellipsoid(g0, guard, R=R),
                         ellipsoid(g0 + hd * 0.004, (guard[1] * 0.55, guard[1] * 0.55, guard[2] * 0.6), R=align_z(hd)),
                         k=0.004))
     grip = cone(g0 + hd * 0.010, g0 + hd * (0.010 + grip_len), grip_r, grip_r * 0.92)
@@ -25,7 +37,45 @@ def sheathed_sword(path, radii, flatten=1.8, hilt_dir=(-0.02, -0.55, 0.83), grip
     pe = g0 + hd * (0.020 + grip_len)
     pommel = tag('brass', U(sphere(pe, pommel_r), cone(g0 + hd * (0.010 + grip_len), pe + hd * 0.01, grip_r, 0.007),
                             k=0.004))
-    return U(scab, throat, chape, gd, grip, pommel)
+    return U(gd, grip, pommel)
+
+
+def sword(blade_len=0.66, width=0.036, thick=0.0055, curve=0.045, grip_len=0.088, edge=(1, 0, 0)):
+    """Drawn sword in socket space: grip centred on the origin along +Y, crossguard just above the hand,
+    single-edged blade gently curving toward -edge (edge faces +edge, flats face +-Z).
+    Tags: 'blade' (steel), 'brass' (guard/pommel), 'grip'."""
+    Y, E = A(0, 1, 0), nrm(A(*edge))
+    g0 = Y * (grip_len * 0.5 + 0.012)                  # guard sits above the fist
+    hilt = sword_hilt(g0, -Y, grip_len, cross=E)       # grip runs back down through the hand
+    n = 10
+    ts = np.linspace(0, 1, n)
+    spine = [g0 + Y * (0.006 + t * blade_len) - E * curve * t * t for t in ts]
+    widths = [width * (1.0 - 0.25 * t) for t in ts]
+    def blade(p):
+        # distance to a tapered flat ribbon along the spine polyline
+        best = np.full(len(p), 1e9)
+        for a, b, wa, wb in zip(spine[:-1], spine[1:], widths[:-1], widths[1:]):
+            ab = b - a
+            t = np.clip(((p - a) @ ab) / (ab @ ab), 0, 1)
+            q = a + t[:, None] * ab
+            w = wa + (wb - wa) * t
+            d = p - q
+            e = nrm(np.cross(ab, A(0, 0, 1)))
+            if e @ E < 0:
+                e = -e
+            de = d @ e                                   # across the blade (toward the edge)
+            dz = np.abs(d @ A(0, 0, 1))
+            hw = w / 2
+            th = thick * (0.5 + 0.5 * np.clip(1 - (de + hw) / (2 * hw), 0, 1))  # thick spine, thin edge
+            L = np.sqrt(ab @ ab)
+            sa = (p - a) @ (ab / L)
+            dd = np.maximum(np.maximum(np.abs(de) - hw, dz - th / 2), np.maximum(-sa, sa - L))   # capped segment
+            best = np.minimum(best, dd)
+        return best
+    d_end = nrm(spine[-1] - spine[-2])
+    m = nrm(d_end * 0.6 + E)                           # clipped point: cut back from the edge to the spine tip
+    point = INT(blade, lambda p: (p - spine[-1]) @ m)
+    return U(tag('blade', point), hilt, k=0.003)
 
 
 def round_shield(centre, normal, radius=0.24, dome=0.075, thick=0.010, rim_r=0.012, boss_r=0.05, studs=12,

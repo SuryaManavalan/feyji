@@ -82,6 +82,9 @@ def paint_panel(cx, width_top, width_bottom, top_z, length, border=0.011):
 SWORD_PATH = [T(0.185, -0.100, 1.000), T(0.245, -0.050, 0.860), T(0.278, 0.025, 0.720), T(0.288, 0.105, 0.610),
               T(0.288, 0.150, 0.565)]
 HEAD_BOX = body.head_box()
+SHIELD_C = T(0.02, 0.168, 1.22)
+SHIELD_N = np.array([0.12, 1.0, 0.0]) / np.linalg.norm([0.12, 1.0, 0.0])
+SHIELD_UP = np.array([0.0, 0.0, 1.0])
 BODY_LOWER, HEAD = body.split_at_neck(1.50)
 HANDS = [(body.L('wrist', s) + body.hand_dir(s) * 0.08 - 0.12, body.L('wrist', s) + body.hand_dir(s) * 0.08 + 0.12)
          for s in (1, -1)]
@@ -142,31 +145,42 @@ pieces = {
                      180, 'leather', solid('leather_dk', 0.55)),
     'conch': Piece(lambda: conch(T(-0.170, -0.112, 0.965)), 220, 'conch',
                    solid('conch', 0.3, lip=('conch_lip', 0.25, 0.0)), rig='Hips', lo_step=0.002, density=1.2),
-    'sword': Piece(lambda: sheathed_sword(SWORD_PATH, [r * k for r in (0.022, 0.024, 0.022, 0.018, 0.011)]),
-                   460, 'leather', solid('leather_dk', 0.5, brass=BRASS, grip=('grip', 0.6, 0.0)), rig='Hips',
-                   lo_step=0.0022, density=1.2),
-    'shield': Piece(lambda: round_shield(T(0.02, 0.168, 1.22), (0.12, 1.0, 0.0), radius=0.238 * k),
-                    650, 'brass', solid('brass_dk', 0.4, 1.0, brass_hi=('brass', 0.28, 1.0)), rig='Spine2', density=0.65),
 }
 
 # ------------------------------------------------------------------ right-hand socket (swappable props)
 # The grip sits inside the curled fingers; a gripped shaft runs along the hand's thumb-side axis (FWD).
 # Props (assets/props/*) are built in socket space and attached here at runtime.
-_s = -1
-_wr, _down = body.L('wrist', _s), body.hand_dir(_s)
 FWD = np.array([0.0, -1.0, 0.0])
-_out = np.cross(_down, FWD); _out /= np.linalg.norm(_out)
-if _out @ np.array([-_s, 0, 0]) < 0:
-    _out = -_out
-PALM = _out                                           # palm normal (toward the body in a hanging arm)
 _kh = k * body.hand_size
-GRIP = _wr + _down * 0.068 * _kh + PALM * 0.026 * _kh
-sockets = [Socket('hand_R', 'RightHand', tuple(GRIP), tuple(FWD), tuple(PALM))]
+
+
+def hand_frame(s):
+    """(wrist, grip centre, palm normal) of a hand in the rest pose; s = +1 left, -1 right."""
+    wr, down = body.L('wrist', s), body.hand_dir(s)
+    out = np.cross(down, FWD); out /= np.linalg.norm(out)
+    if out @ np.array([-s, 0, 0]) < 0:
+        out = -out
+    return wr, wr + down * 0.068 * _kh + out * 0.026 * _kh, out
+
+
+_wr, GRIP, PALM = hand_frame(-1)                      # right hand (palm toward the body when hanging)
+_wrL, GRIP_L, PALM_L = hand_frame(1)
+# hip_L (sheathed sword / empty scabbard) rides the sword's spring bone; back (shield) the shield's.
+# Prop frames: hip_L = scabbard throat, +Y hilt direction, +Z ~ outward; back = rim-plane centre, +Y up, +Z face.
+SWORD_HILT_DIR = np.array([-0.02, -0.55, 0.83]) / np.linalg.norm([-0.02, -0.55, 0.83])
+sockets = [Socket('hand_R', 'RightHand', tuple(GRIP), tuple(FWD), tuple(PALM)),
+           Socket('hip_L', 'SwordSwing', tuple(SWORD_PATH[0]), tuple(SWORD_HILT_DIR), (1.0, 0.0, 0.0)),
+           Socket('back', 'ShieldBounce', tuple(SHIELD_C), tuple(SHIELD_UP), tuple(SHIELD_N))]
 SPEAR_BUTT = 1.0 * k               # grip-to-butt of assets/props/spear (= grip height when planted)
 
 def _hold(tip_dir, palm_dir=(1.0, 0.0, 0.0)):
     """Hand orientation hold: the spear points along tip_dir, palm toward palm_dir."""
     return {'orient': 'RightHand', 'rest': (tuple(FWD), tuple(PALM)), 'world': (tuple(tip_dir), palm_dir)}
+
+
+def _hold_keys(keys, palm_dir=(1.0, 0.0, 0.0)):
+    """Keyed hand aim over a cycle: keys = [(phase, tip_dir)] (periodic: the cycle wraps to the first key)."""
+    return {'orient': 'RightHand', 'rest': (tuple(FWD), tuple(PALM)), 'keys': keys, 'palm': palm_dir}
 
 
 def _wrist_for(grip_target, tip_dir, palm_dir=(1.0, 0.0, 0.0)):
@@ -187,7 +201,7 @@ KNOT = H(0, 0.110, 0.012)
 TASSEL_KNOT = T(-0.075, -0.150, 0.925)
 
 dangles = [
-    Dangle('SwordSwing', 'Hips', ['sword'], pivot=tuple(SWORD_PATH[0]), tip=tuple(SWORD_PATH[-1]),
+    Dangle('SwordSwing', 'Hips', [], pivot=tuple(SWORD_PATH[0]), tip=tuple(SWORD_PATH[-1]),
            freq=2.0, damping=0.30, limit=22, colliders=[THIGHS[0]]),
     Dangle('ConchSwing', 'Hips', ['conch'], freq=1.6, damping=0.16, limit=40, colliders=[THIGHS[1]]),
     Dangle('FrontPanel', 'Hips', ['front_panel'], blend=(0.03 * k, 0.22 * k), freq=1.7, damping=0.30, limit=40,
@@ -196,7 +210,8 @@ dangles = [
            blend=(0.0, 0.08 * k), radius=0.07 * k, freq=1.5, damping=0.15, limit=45, colliders=[THIGHS[1]]),
     Dangle('BandTails', 'Head', ['headband'], pivot=tuple(KNOT), tip=tuple(KNOT + np.array([0, 0.02, -0.09]) * k),
            blend=(0.012 * k, 0.06 * k), radius=0.06 * k, freq=1.6, damping=0.20, limit=45),
-    Dangle('ShieldBounce', 'Spine2', ['shield'], freq=3.2, damping=0.40, limit=6),
+    Dangle('ShieldBounce', 'Spine2', [], pivot=tuple(SHIELD_C + SHIELD_UP * 0.20 * k), tip=tuple(SHIELD_C - SHIELD_UP * 0.20 * k),
+           freq=3.2, damping=0.40, limit=6),
 ]
 
 # idle: left hand resting on the sword hilt, right hand holding the spear upright, butt on the ground
@@ -211,15 +226,21 @@ grips = {
     'polearm': {
         'ik': {'idle': [('RightArm', 'RightForeArm', _wrist_for(SPEAR_IDLE, (0, 0, 1)), (-0.5, 0.85, -0.2)),
                         _hold((0, 0, 1))],
-               'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)]},
-        'motion': {'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
+               'walk': [_hold(WALK_TIP)], 'run': [_hold(RUN_TIP)], 'jump': [_hold(WALK_TIP)],
+               # thrust: spear levelled at the hip and driven forward one-handed; the left arm comes up in guard
+               'attack': [_hold_keys([(0.0, WALK_TIP), (0.30, (0, -1, 0.06)), (0.45, (0, -1, 0.0)), (0.72, (0, -0.95, 0.2))])]},
+        'motion': {'attack': {'cycle': 'attack_thrust'},
+                   'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
                    'run': {'arm_R': 0.45, 'elbow_R': 0.6, 'extra': [('RightForeArm', 'rot', 0, [(0, -30)], None, False)]}},
     },
     # one-handed weapon (mace, axe, sword): hangs head-down at rest, swings with the arm, raised at a run
     'one_hand': {
         'ik': {'idle': [_hold((0.0, -0.30, -0.95))], 'walk': [_hold((0.0, -0.45, -0.89))],
-               'run': [_hold((0.0, -0.55, 0.83))]},
-        'motion': {'walk': {'arm_R': 0.8}, 'run': {'extra': [('RightForeArm', 'rot', 0, [(0, -15)], None, False)]}},
+               'run': [_hold((0.0, -0.55, 0.83))], 'jump': [_hold((0.0, -0.55, 0.83))],
+               # chop: weapon raised up and back over the shoulder, brought down forward through the strike
+               'attack': [_hold_keys([(0.0, (0.0, -0.30, -0.95)), (0.30, (0.0, 0.55, 0.83)), (0.48, (0.0, -0.9, -0.4)),
+                                      (0.75, (0.0, -0.4, -0.9))])]},
+        'motion': {'attack': {'cycle': 'attack_swing'}, 'walk': {'arm_R': 0.8}, 'run': {'extra': [('RightForeArm', 'rot', 0, [(0, -15)], None, False)]}},
     },
 }
 
@@ -231,5 +252,5 @@ STYLE = {
 }
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
-                      sockets=sockets, grips=grips, loadout={'hand_R': 'spear'},
+                      sockets=sockets, grips=grips, anims=('idle', 'walk', 'run', 'attack', 'jump'), loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},
                       style=STYLE)

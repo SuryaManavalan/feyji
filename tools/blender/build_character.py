@@ -398,11 +398,13 @@ def resolve_dangles():
     """Dangle specs -> dicts with world pivot/tip (from the pieces' low meshes when not given)."""
     out = []
     for dg in CH.dangles:
-        co = np.concatenate([np.array([v.co[:] for v in bpy.data.objects[nm].data.vertices]) for nm in dg.pieces])
-        z0, z1 = co[:, 2].min(), co[:, 2].max()
-        h = z1 - z0
-        pivot = dg.pivot if dg.pivot is not None else co[co[:, 2] > z1 - 0.08 * h].mean(0)
-        tip = dg.tip if dg.tip is not None else co[co[:, 2] < z0 + 0.08 * h].mean(0)
+        pivot, tip = dg.pivot, dg.tip
+        if pivot is None or tip is None:     # auto from the pieces' extent (top = pivot, bottom = tip)
+            co = np.concatenate([np.array([v.co[:] for v in bpy.data.objects[nm].data.vertices]) for nm in dg.pieces])
+            z0, z1 = co[:, 2].min(), co[:, 2].max()
+            h = z1 - z0
+            pivot = pivot if pivot is not None else co[co[:, 2] > z1 - 0.08 * h].mean(0)
+            tip = tip if tip is not None else co[co[:, 2] < z0 + 0.08 * h].mean(0)
         out.append(dict(name=dg.name, parent=dg.parent, pivot=[float(x) for x in pivot], tip=[float(x) for x in tip],
                         freq=dg.freq, damping=dg.damping, limit=dg.limit,
                         colliders=[list(c) for c in dg.colliders]))
@@ -486,7 +488,7 @@ def stage_prop_export():
     path = os.path.join(dest, f"{NAME}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_animations=False,
                               export_image_format='WEBP', export_yup=True, export_apply=False)
-    meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'style': style_meta(), 'tris': kit.tri_count(ob)}
+    meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'holster': CH.holster, 'style': style_meta(), 'tris': kit.tri_count(ob)}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
@@ -515,9 +517,11 @@ def stage_export():
                               export_attributes=True)
     armob = bpy.data.objects[f"{NAME}_rig"]
     meta = {'name': NAME, 'height': BODY.height,
-            'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in CH.anims if a != 'idle'},
+            'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in ('walk', 'run') if a in CH.anims},
             'style': style_meta(),
-            'anims': list(CH.anims), 'grips': list(CH.grips), 'sockets': [s.name for s in CH.sockets],
+            'anims': list(CH.anims), 'grips': list(CH.grips),
+            'oneshots': [a for a in CH.anims if anim.CYCLES.get(a, {}).get('oneshot')],
+            'events': {k[7:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('events_')}, 'sockets': [s.name for s in CH.sockets],
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)

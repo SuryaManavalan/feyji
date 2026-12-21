@@ -89,10 +89,10 @@ controls.target.set(0, 1.0, 0);
 // ---------------------------------------------------------------- character + controller
 const keys = new Set();
 let shading = 'toon';
-const WEAPONS = ['spear', 'mace', null];
+const WEAPONS = ['spear', 'sword', 'mace', null];
 function updateHud() {
   const w = hero.equipped.hand_R?.name ?? 'unarmed';
-  hud.textContent = `${hero.meta.name} · ${hero.meta.tris} tris · ${w} · Q weapon · T shading · O outline`;
+  hud.textContent = `${hero.meta.name} · ${hero.meta.tris} tris · ${w} · Q weapon · F attack · Space jump · T shading · O outline`;
 }
 addEventListener('keydown', (e) => {
   keys.add(e.code);
@@ -104,6 +104,8 @@ addEventListener('keydown', (e) => {
     const i = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
     hero.equip('hand_R', WEAPONS[i]).then(() => updateHud());
   }
+  if (e.code === 'Space' && hero) hero.action('jump');      // Space: jump
+  if (e.code === 'KeyF' && hero) hero.action('attack');    // F: attack with whatever is held
   if (e.code === 'KeyO' && hero) {          // O: toggle ink outlines
     hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
   }
@@ -114,6 +116,7 @@ const hud = document.getElementById('state');
 let hero = null;
 loadCharacter(CHARACTER).then((c) => {
   hero = c;
+  window.__hero = c;          // debug handle (pose checks from the console / tests)
   scene.add(c.root);
   shading = c.meta.style?.shading ?? 'toon';
   updateHud();
@@ -138,7 +141,8 @@ function tick() {
       move.normalize();
       const gait = running ? 'run' : 'walk';
       hero.play(gait);
-      const step = move.clone().multiplyScalar(hero.speed(gait) * dt);
+      const slow = hero.busy?.startsWith('attack') ? 0.25 : 1;     // attacks root you mostly in place
+      const step = move.clone().multiplyScalar(hero.speed(gait) * dt * slow);
       hero.root.position.add(step);
       camera.position.add(step);
       controls.target.add(step);

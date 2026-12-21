@@ -81,3 +81,16 @@ Props live in `assets/props/<name>/spec.py` (a `Prop`) and go through the same p
 - **Runtime**: `character.equip('hand_R', 'mace')` loads/clones the prop, parents it to the socket and
   crossfades to the matching clip variant (phase-matched). `Character.loadout` sets the default.
   In the viewer, Q cycles spear / mace / unarmed.
+- **More sockets**: `hip_L` (rides the sword's spring bone) and `back` (rides the shield's) take worn props
+  (`sword_sheathed`, `scabbard`, `shield`). A held prop can declare `holster=(socket, prop)`: while the drawn
+  `sword` is in `hand_R`, `hip_L` shows the empty `scabbard`; otherwise the loadout default comes back.
+
+## One-shots (attack, jump)
+
+`anims` may list one-shot cycles (`oneshot=True` in `anim.CYCLES`): first pose = neutral so they blend from
+any loop. Grip variants can swap the cycle (`'motion': {'attack': {'cycle': 'attack_thrust'}}`) and key the
+weapon aim over it (`{'orient': ..., 'keys': [(phase, dir)], 'palm': ...}`). Jumps use
+`ground='windows'` (feet pinned only before takeoff / after landing). `events` (e.g. `hit`, `land`, as
+phases) are exported to the JSON; `character.eventTime('attack', 'hit')` gives seconds.
+Runtime: `character.action('attack' | 'jump')`; locomotion resumes when it finishes. Viewer: F / Space.
+Available: `attack` (punch, unarmed), `attack_swing` (one-hand chop), `attack_thrust` (spear lunge), `jump`.
