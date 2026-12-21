@@ -1,0 +1,15 @@
+# Wiki log
+
+Append-only. One entry per change: `## [YYYY-MM-DD] ingest|update|lint|decision | title`, then a few lines.
+Recent activity: `grep "^## \[" docs/wiki/log.md | tail -5`.
+
+## [2026-12-21] ingest | Wiki created from the strike-aim / combo / gait work
+Seeded the layout and conventions ([README](README.md)) from [the design brief](sources/agentic-wiki-conventions.md).
+Pages: concepts (animation layering, strike aim, melee combos, root motion), pipelines (anim clips, character
+export), runbooks (add an attack clip, KinemIQ intake, audit), 13 gotchas, ADRs 0001–0003, reference (clip spec
+options, combat tuning, art direction, animation sources). Art direction and animation sources migrated from agent
+memory. Tools added alongside: `tests/assets.mjs`, `tools/audit/{harness,strike-aim,filmstrip}.mjs`,
+`tools/blender/clip_trace.py`, `tools/kinemiq/kinemiq.mjs`, `tools/wiki/wiki.py`.
+
+## [2026-12-21] ingest | Production build: systemOf breaks
+[systemOf throws in production builds](gotchas/systemof-throws-in-production-build.md) (unfixed; reported by the environment session).

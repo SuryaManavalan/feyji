@@ -46,6 +46,11 @@ export class MovementSystem {
       if (m.sliding) {
         d = wrap(Math.atan2(m.sliding.dir.x, m.sliding.dir.z) - m.facing);
         m.facing += d * Math.min(1, h * 12);
+      } else if (ctx.attacking && combat.strikeAim) {
+        // strikes face whatever puts their contact point on the crosshair (CombatSystem), and get there fast
+        cancelTurn(ctx);
+        m.facing += wrap(combat.strikeAim.yaw - m.facing) * Math.min(1, h * t.strikeFaceRate);
+        m.turning = false;
       } else if (mag > 0 || m.aiming || ctx.attacking || !body.grounded) {
         cancelTurn(ctx);
         m.facing += d * Math.min(1, h * t.faceRate);

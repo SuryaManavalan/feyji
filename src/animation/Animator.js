@@ -39,9 +39,23 @@ export class Animator {
 
   // overlay opts: lower (0..1 share of the legs), upper (0..1 share of the upper body, default 1), fadeIn, fadeOut, from (start phase), end (phase), rate, weight,
   // loop, next (chain: name or opts, starts as this one fades), keepLegs:false (give the legs back once moving)
+  // when an overlay finishes (s, overlay time): its end phase, plus `tail` seconds holding the last pose (short
+  // strikes fade out after their clip instead of during it), or wherever release() cut it short
+  endOf(o) { return o.endAt ?? (o.end ?? 1) * o.dur + (o.tail ?? 0); }
+  // fade an overlay out over `sec` from now
+  release(o, sec) {
+    o.fadeOut = Math.min(o.fadeOut, sec);
+    o.endAt = Math.min(this.endOf(o), o.t + o.fadeOut);
+  }
   overlay(name, opts = {}) {
     const clip = this.clipFor(name);
     if (!this.has(clip)) return null;
+    // restarting an overlay that's still playing (a combo repeating a strike): opts.handover keeps the old one
+    // as a short fade-out so the new one blends from the current pose instead of snapping to its first frame
+    for (const o of this.overlays) if (o.name === name && opts.handover) {
+      o.name = `${name}#out`; o.handedOver = true;
+      this.release(o, opts.handover);
+    }
     this.overlays = this.overlays.filter((o) => o.name !== name);
     const dur = this.mixer.duration(clip);
     const o = { name, clip, dur, t: (opts.from ?? 0) * dur, lower: 1, fadeIn: 0.1, fadeOut: 0.25, rate: 1, weight: 1,
@@ -51,7 +65,7 @@ export class Animator {
   }
   // end an overlay early (fades out from now); a looping one stops looping
   stop(name) {
-    for (const o of this.overlays) if (o.name === name) { o.loop = false; o.next = null; o.end = Math.min(o.end ?? 1, (o.t + o.fadeOut) / o.dur); }
+    for (const o of this.overlays) if (o.name === name) { o.loop = false; o.next = null; this.release(o, o.fadeOut); }
   }
   // lead: seconds until the feet leave the ground (shows that much of the clip's anticipation)
   jumpStart(lead) {
@@ -140,7 +154,7 @@ export class Animator {
     for (const o of [...this.overlays]) {
       const t0 = o.t;
       o.t += dt * o.rate;
-      const end = (o.end ?? 1) * o.dur;
+      const end = this.endOf(o);
       for (const [ev, ph] of Object.entries(o.events)) {
         if (t0 < ph * o.dur && o.t >= ph * o.dur) this.handlers[ev]?.(o.name, ev);
       }
@@ -152,6 +166,7 @@ export class Animator {
       }
       if (!o.loop && o.t >= end) { this.overlays.splice(this.overlays.indexOf(o), 1); continue; }
       const env = (o.looped ? 1 : smooth(o.t / o.fadeIn)) * (o.loop ? 1 : smooth((end - o.t) / o.fadeOut)) * o.weight;
+      o.env = env;
       if (o.keepLegs === false && s.speed > 0.6) o.lower = Math.max(0, o.lower - dt * 5);
       for (const [layer, w] of [['up', env * (o.upper ?? 1)], ['lo', env * o.lower]]) {
         if (w <= 1e-3) continue;
@@ -167,7 +182,15 @@ export class Animator {
     const moving = THREE.MathUtils.clamp(s.speed / 0.5, 0, 1) * (1 - A.w) * (this.overlays.some((o) => o.lower > 0.5) ? 0 : 1);
     this.warp += (THREE.MathUtils.clamp(residual, -1.2, 1.2) * moving - this.warp) * Math.min(1, dt * 10);
     this.guard.restore();
-    postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimYawOffset: s.aimYawOffset });
+    // overlays authored standing (frame: true, i.e. strikes): their upper body goes back on the clip's own hips
+    let frame = null;
+    const fo = this.overlays.filter((o) => o.frame && o.env > 1e-3).pop();
+    if (fo && this.model.bones.Hips && this.mixer.sampleQuat(fo.clip, 'Hips', Math.min(fo.t, fo.dur), this._fq ??= new THREE.Quaternion())) {
+      this.model.bones.Hips.parent.getWorldQuaternion(this._fp ??= new THREE.Quaternion());
+      frame = { q: this._fp.multiply(this._fq), w: fo.env * (1 - Math.min(1, fo.lower)) };
+    }
+    postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimPitchWeight: s.aimPitchWeight,
+      aimYawOffset: s.aimYawOffset, strikePitch: s.strikePitch, frame });
     this.guard.commit();
   }
 }

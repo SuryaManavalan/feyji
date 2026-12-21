@@ -8,6 +8,8 @@ export const Intent = () => ({
   move: new THREE.Vector2(),       // x right, y forward, camera/aim-relative, length <= 1
   aimYaw: 0,                       // rad (three.js yaw, 0 = +Z)
   aimPitch: 0,                     // deg (negative = looking down)
+  aimOrigin: null,                 // Vector3: where the aim ray starts (the camera for players; null = the head)
+  aimDir: null,                    // Vector3: the aim ray direction (null = from aimYaw / aimPitch)
   held: new Set(),                 // 'sprint' | 'crouch' | 'aim' | 'fire' | ...
   pressed: new Set(),              // edge-triggered this step
   equip: undefined,                // item id | null (empty hands) | undefined (no request)
@@ -31,7 +33,10 @@ export const Mover = (tuning) => ({
 // Energy for sprinting (and later: melee specials, climbing...). 0..1; regenerates after a delay (StaminaSystem)
 export const Stamina = () => ({ value: 1, regenIn: 0 });
 
-export const Combat = () => ({ attack: null });   // {name, t, dur, lower, hitAt, hit, root, root0}
+// attack: the current strike {name, t, dur, lower, hitAt, hit, track, last, combo, queued, chainAt}
+// combo: index of the next strike in the held item's combo; strikeAim: {yaw, pitch} body pose so the strike
+// connects on the crosshair (MovementSystem faces it, presentation pitches the spine by it)
+export const Combat = () => ({ attack: null, combo: 0, comboUntil: 0, strikeAim: null });
 
 export const Equipment = (def) => ({
   worn: { ...(def.worn ?? {}) },   // socket -> prop

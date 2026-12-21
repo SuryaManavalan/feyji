@@ -11,7 +11,25 @@ export class AnimationSystem {
     E.on('jump.start', ({ id, lead }) => A(id)?.jumpStart(lead));
     E.on('jump.takeoff', ({ id, vy0 }) => A(id)?.takeoff(vy0));
     E.on('land', ({ id, speed }) => A(id)?.land(speed));
-    E.on('attack.start', ({ id, name, lower }) => A(id)?.overlay(name, { lower, fadeIn: 0.08, fadeOut: 0.3, keepLegs: false }));
+    // strikes: a chained strike takes over from the one still playing with a short crossfade (handover), and
+    // may enter its clip partway (from: e.g. the forehand from its wind-up apex after a backhand)
+    E.on('attack.cancel', ({ id }) => {
+      for (const o of A(id)?.overlays ?? []) if (o.name.startsWith('attack') && !o.handedOver) {
+        o.handedOver = true; A(id).release(o, 0.12);
+      }
+    });
+    E.on('attack.start', ({ id, name, lower, from = 0, chained }) => {
+      const a = A(id);
+      if (!a) return;
+      const hand = 0.1;
+      if (chained) for (const o of a.overlays) if (o.name.startsWith('attack') && o.name !== name && !o.handedOver) {
+        o.handedOver = true; a.release(o, hand);
+      }
+      // the fade-out never eats into the strike: short clips hold their last pose and fade after it (tail)
+      const ov = a.overlay(name, { lower, from, fadeIn: chained ? hand : 0.06, fadeOut: 0.3, keepLegs: false, frame: true, handover: hand });
+      const hitAt = a.motion.eventTime?.(name, 'hit', a.grip);
+      if (ov && hitAt != null) ov.tail = Math.max(0, ov.fadeOut - (ov.dur - hitAt - 0.1));
+    });
     E.on('slide.start', ({ id, resume }) => {
       const a = A(id); if (!a) return;
       if (resume) a.overlay('slide', { lower: 1, loop: true, fadeIn: 0.12, fadeOut: 0.15 });   // landed from a slide off a ledge
@@ -36,7 +54,7 @@ export class AnimationSystem {
     E.on('turn.end', ({ id, cancelled }) => { if (cancelled) { A(id)?.stop('turn_l'); A(id)?.stop('turn_r'); } });
     E.on('hit.react', ({ id, name, lower }) => {
       const a = A(id); if (!a) return;
-      if (name === 'hit_knockback') { a.stop('attack'); a.overlay(name, { lower: 1, fadeIn: 0.04, fadeOut: 0.25 }); }
+      if (name === 'hit_knockback') { a.stop('attack'); a.stop('attack2'); a.overlay(name, { lower: 1, fadeIn: 0.04, fadeOut: 0.25 }); }
       else a.overlay(name, { lower, weight: 0.85, fadeIn: 0.03, fadeOut: 0.15, keepLegs: false });
     });
     E.on('mantle.start', ({ id, name }) => name && A(id)?.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 }));
@@ -52,10 +70,19 @@ export class AnimationSystem {
       const hv = Math.hypot(body.velocity.x, body.velocity.z);
       const grounded = body.grounded || m.takeoffIn >= 0 || !!m.mantling;
       const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+      // a strike is posed by its own aim (CombatSystem.strikeAim: yaw is the facing, pitch bends the spine)
+      const cb = W.get(id, 'combat'), sa = cb?.attack && cb.strikeAim;
+      const at = cb?.attack, after = at ? at.t - (at.hitAt ?? at.dur * 0.5) - 0.1 : 0;   // full through the hit, then ease off
+      const sw = sa ? Math.min(1, at.t / 0.08, Math.max(0, 1 - after / 0.35)) : 0;
+      this.strikeW ??= new Map();
+      const w = THREE.MathUtils.damp(this.strikeW.get(id) ?? 0, sw, 20, dt); this.strikeW.set(id, w);
+      const freeYaw = m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing), freePitch = m.mantling ? 0 : (I?.aimPitch ?? 0) * 0.8;
+      const strikePitch = sa ? THREE.MathUtils.radToDeg(sa.pitch) : (this.lastPitch?.get(id) ?? 0);
+      (this.lastPitch ??= new Map()).set(id, strikePitch);
       anim.update(dt, {
         speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
         vy: m.mantling ? 0 : body.velocity.y, grounded, airTime: grounded ? 0 : body.airTime, crouched: m.crouched, moveAngle: m.moveAngle,
-        aimPitch: m.mantling ? 0 : I?.aimPitch ?? 0, aimYawOffset: m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing),
+        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w,
       });
     }
   }

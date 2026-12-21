@@ -7,6 +7,8 @@ export class MotionData {
     this.durations = meta.durations ?? {};
     this.events = meta.events ?? {};
     this.rootMotion = meta.root_motion ?? {};
+    this.contacts = meta.contacts ?? {};             // attack clip -> {pos, dir, kind} at its hit frame
+    this.upperOnly = new Set(meta.upper_only ?? []); // clips played on the upper body only (legs keep their stance)
     // directional gait sets: {set: [{clip, angle (rad, 0 fwd, +left), speed}]}, sorted by angle
     this.sets = {};
     for (const [clip, g] of Object.entries(meta.locomotion ?? {})) {
@@ -27,6 +29,8 @@ export class MotionData {
   eventTime(name, ev, grip) { const ph = this.event(name, ev, grip); return ph == null ? null : ph * this.duration(name, grip); }
   gaitSpeed(name) { return this.meta.speeds?.[name] ?? (name === 'run' ? 5 : 1.2); }
   root(name, grip) { return this.rootMotion[this.clipFor(name, grip)] ?? null; }
+  isUpperOnly(name, grip) { return this.upperOnly.has(this.clipFor(name, grip)); }
+  contact(name, grip) { return this.contacts[this.clipFor(name, grip)] ?? null; }
   // jump: when the feet leave the ground in the take-off clip, and how much anticipation to show before it
   jumpTiming(grip) {
     const take = (this.event('jump_up', 'takeoff', grip) ?? 0.1) * this.duration('jump_up', grip);

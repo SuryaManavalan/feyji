@@ -12,7 +12,8 @@ export const TUNING = {
   stamina: { duration: 4.5, regenDelay: 1.0, refill: 2.5, minStart: 0.2, stopGrace: 0.25 },
   crouchMode: 'toggle',          // 'hold' | 'toggle'
   jumpHeight: 1.1,               // m
-  faceRate: 20,                  // 1/s: how hard the body tracks the aim yaw while moving / aiming
+  faceRate: 20,
+  strikeFaceRate: 30,            // 1/s: snapping to a strike's aim yaw                  // 1/s: how hard the body tracks the aim yaw while moving / aiming
   turnInPlace: 90,               // idle: feet stay planted until the aim is this far off (Lyra ~90; 50 aiming)
   turnInPlaceRate: 8,            // fallback turn speed (1/s) when the character has no turn clips
   turn: { rate: 1.5, minScale: 0.6, maxScale: 2.0 },   // turn clips: playback rate, warp range of their 90 deg
@@ -23,7 +24,13 @@ export const TUNING = {
   anim: { walk: 1.5, run: 5.5 }, // speeds at which the walk / run clips are fully weighted
   slide: { minSpeed: 4.0, sprintGrace: 0.25, flatDecel: 1.2, slopeAccel: 0.6, endSpeed: 2.2, maxTime: 2.5, steerRate: 1.5, traction: 0.08 },
   mantle: { min: 0.5, max: 2.2, reach: 0.55, vaultMax: 1.1, vaultDepth: 0.9, reachPerSpeed: 0.12 },   // vaultDepth: probe past the ledge for far ground; reach grows with speed (s)
-  attack: { chainAfter: 0.7, standStill: 0.4, unarmed: { reach: 0.8, arc: 70, damage: 20, knockback: false } },
+  attack: {
+    standStill: 0.4,             // below this speed an attack takes the legs (and its lunge)
+    chainAfterHit: 0.1,          // default recover: a queued / held follow-up starts this long after the hit (s)
+    comboReset: 0.45,            // the combo restarts if the next press comes later than this after a strike ends (s)
+    pivot: 1.0, maxPitch: 55,    // strike aim: spine pitch pivot (m: mean height of the spine joints) and limit (deg)
+    unarmed: { reach: 0.8, arc: 70, damage: 20, knockback: false, combo: ['attack', 'attack2'], tolerance: 0.25, recover: 0.08 },
+  },
 };
 
 export function tuningFor(overrides = {}) {

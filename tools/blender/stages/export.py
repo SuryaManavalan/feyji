@@ -30,14 +30,92 @@ def stage_prop_export():
     path = os.path.join(dest, f"{NAME}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_animations=False,
                               export_image_format='WEBP', export_yup=True, export_apply=False)
-    meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'holster': CH.holster, 'style': style_meta(), 'tris': kit.tri_count(ob)}
+    # length: how far the business end reaches along socket +Y from the grip (runtime contact points)
+    length = max((ob.matrix_world @ v.co).y for v in ob.data.vertices)
+    meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'holster': CH.holster, 'length': round(float(length), 4),
+            'style': style_meta(), 'tris': kit.tri_count(ob)}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
 
 
+# source reach bone (clip spec) -> our hand bone; unarmed strikes make contact with the fist
+REACH_BONE = {'hand_r': 'RightHand', 'hand_l': 'LeftHand'}
+
+
+def _three(v):
+    """Blender (Z up, character facing -Y) -> three.js character space (Y up, +Z forward, +X the character's left)."""
+    return [round(float(v[0]), 4), round(float(v[2]), 4), round(float(-v[1]), 4)]
+
+
+def contact_points(armob, events):
+    """Where each attack connects, at its 'hit' event, in character space (root motion excluded, like the clip):
+    armed variants (`clip@grip`): the hand_R socket and the weapon's business-end direction (socket +Y), so the
+    runtime adds the held item's contact distance; unarmed clips: the striking fist (the clip's reach bone)."""
+    out = {}
+    ad = armob.animation_data
+    sock = bpy.data.objects.get('socket_hand_R')
+    fps = anim.DEFAULTS['fps']
+    saved = ad.action
+    def hips_at(act, f):
+        ad.action = act
+        bpy.context.scene.frame_set(int(f), subframe=f - int(f))
+        bpy.context.view_layer.update()
+        return armob.matrix_world @ armob.pose.bones['Hips'].head
+    for t2 in ad.nla_tracks:
+        t2.mute = True
+    for tr in ad.nla_tracks:
+        clip = tr.name
+        hit = (events.get(clip) or {}).get('hit')
+        base = clip.split('@')[0]
+        if hit is None or not base.startswith('attack'):
+            continue
+        act = tr.strips[0].action
+        ad.action = act
+        for t2 in ad.nla_tracks:
+            t2.mute = True
+        f = 1 + hit * (act.frame_range[1] - 1)
+        bpy.context.scene.frame_set(int(f), subframe=f - int(f))
+        bpy.context.view_layer.update()
+        reach = REACH_BONE.get(armob.get(f"reach_{clip}") or anim.CYCLES.get(base, {}).get('reach', ''))
+        c = None
+        if '@' in clip and sock is not None:
+            m = sock.matrix_world
+            c = {'pos': m.translation.copy(), 'dir': _three(m.col[1].xyz.normalized()), 'kind': 'weapon'}
+        elif reach:
+            pb = armob.pose.bones[reach]
+            head, tail = armob.matrix_world @ pb.head, armob.matrix_world @ pb.tail
+            c = {'pos': tail.copy(), 'dir': _three((tail - head).normalized()), 'kind': 'fist'}
+        if c is None:
+            continue
+        # the spine joints the runtime bends to pitch a strike onto the crosshair (its aim solve rotates through them)
+        spine = [armob.matrix_world @ armob.pose.bones[b].head for b in ('Spine', 'Spine1', 'Spine2')]
+        # the same strike on moving legs (or an upper-body-only clip): the upper body rides the stance's hips
+        # instead of the clip's, so the contact shifts by their offset (rotation is restored at runtime)
+        hips_clip = hips_at(act, f)
+        idle = ad.nla_tracks.get('idle@' + clip.split('@')[1]) if '@' in clip else None
+        idle = idle or ad.nla_tracks.get('idle')
+        shift = hips_at(idle.strips[0].action, 1.0) - hips_clip
+        upper = c['pos'] + shift
+        c['upper'] = _three(upper)
+        c['spine'] = [_three(v) for v in spine]
+        c['spine_upper'] = [_three(v + shift) for v in spine]
+        if armob.get(f"upper_{clip}"):
+            c['pos'], c['spine'] = upper, c['spine_upper']
+        c['pos'] = _three(c['pos'])
+        out[clip] = c
+    for t2 in ad.nla_tracks:
+        t2.mute = False
+    ad.action = saved
+    return out
+
+
 def stage_export():
     bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "rigged.blend"))
+    # the glTF exporter turns frames into seconds at the scene rate: it must be the rate the clips were keyed at
+    # (a 24 fps scene made every clip play 25% slow against the meta durations the simulation uses)
+    sc = bpy.context.scene
+    sc.render.fps, sc.render.fps_base = anim.DEFAULTS['fps'], 1.0
     dest = os.path.join(ROOT, "public", "models")
     os.makedirs(dest, exist_ok=True)
     path = os.path.join(dest, f"{NAME}.glb")
@@ -54,12 +132,14 @@ def stage_export():
             'durations': {tr.name: round((tr.strips[0].action.frame_range[1] - 1) / anim.DEFAULTS['fps'], 4)
                           for tr in armob.animation_data.nla_tracks},
             'root_motion': {k[5:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('root_')},
+            'upper_only': [k[6:] for k in armob.keys() if k.startswith('upper_')],
             # looping gaits: travel direction (deg, 0 fwd, +left), ground speed and set (walk/run/crouch) per clip
             'locomotion': {tr.name: {'angle': float(armob[f"angle_{tr.name}"]), 'speed': round(float(armob.get(f"speed_{tr.name}", 0)), 3),
                                      'set': anim.CYCLES.get(tr.name.split('@')[0], {}).get('set')}
                            for tr in armob.animation_data.nla_tracks if f"angle_{tr.name}" in armob},
             'events': {k[7:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('events_')}, 'sockets': [s.name for s in CH.sockets],
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
+    meta['contacts'] = contact_points(armob, meta['events'])
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)

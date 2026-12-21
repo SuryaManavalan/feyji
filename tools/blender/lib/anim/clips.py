@@ -14,6 +14,12 @@ CLIP_JUMP_UP = dict(source='Jump_-_take-off', ground='offset', oneshot=True, det
 CLIP_JUMP_LAND = dict(source='Jump_-_landing', ground='offset', oneshot=True, events={'recovered': 0.55})
 CLIP_SLASH = dict(source='Sword_-_slash', ground='offset', oneshot=True, track=True, root_motion=True)
 CLIP_PUNCH = dict(source='Punch_-_cross_right_2', ground='offset', oneshot=True, root_motion=True, reach='hand_r')
+# combo follow-ups: the other hand's punch; the backhand: the rising cut from the slash combo - the blade starts
+# low on the left where the forehand finishes and sweeps up across the front to the right, in a lunge. Its hit is
+# where the blade is furthest in front (the hand peaks while the blade still trails).
+CLIP_JAB_L = dict(source='Punch_-_jab_left_2', ground='offset', oneshot=True, root_motion=True, reach='hand_l')
+CLIP_BACKSLASH = dict(source='Sword_-_slash_combo', trim=(0.54, 1.0), ground='offset', oneshot=True, track=True, root_motion=True,
+                      hit='front')
 CLIP_DRAW = dict(source='Sword_Enter', ground='offset', oneshot=True, track=True)
 
 # directional gait sets (8-way where the library has it); the runtime picks the two nearest by measured angle
@@ -62,6 +68,8 @@ def sample_source(src, p, spec, n, loop, damp):
     t0, t1 = spec.get('trim', (0.0, src.duration))
     cnt = n if loop else n + 1
     ts = [t0 + (t1 - t0) * i / n for i in range(cnt)]
+    if spec.get('reverse'):            # play the source backwards (e.g. a backhand from a forehand's cut)
+        ts = ts[::-1]
     raw, disps, axes, feet = [], [], [], []
     for t in ts:
         rot, disp, _ = retarget.sample(src, p, t, C, k)
@@ -139,7 +147,16 @@ def sample_source(src, p, spec, n, loop, damp):
         info['events']['hit'] = round(float(np.argmin(fw) / n), 3)
     elif not loop and spec.get('track') and all(a is not None for a in axes):
         L = np.array([a[0][:] for a in axes])
-        sp = np.linalg.norm(np.diff(L, axis=0), axis=1)
-        info['events']['hit'] = round(float((np.argmax(sp) + 0.5) / n), 3)
+        if spec.get('hit') == 'front':
+            # strike = the blade's point furthest in front of the pelvis (cuts whose hand peaks while the blade
+            # still trails); 'reach' along the blade ~ a sword's length
+            fw = []
+            for t, (o, y) in zip(ts, axes):
+                pel = src.evaluate(t)['pelvis'].translation
+                fw.append(-((o[1] + y[1] * spec.get('blade', 0.6)) - pel.y))
+            info['events']['hit'] = round(float(np.argmax(fw) / n), 3)
+        else:                          # strike = the hand's fastest moment
+            sp = np.linalg.norm(np.diff(L, axis=0), axis=1)
+            info['events']['hit'] = round(float((np.argmax(sp) + 0.5) / n), 3)
     frames = [(raw[i], {'Hips': Vector(D[i])}, axes[i]) for i in range(cnt)]
     return frames, rm, info

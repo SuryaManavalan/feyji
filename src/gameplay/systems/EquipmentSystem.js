@@ -9,7 +9,11 @@ export class EquipmentSystem {
       const want = I.equip;
       I.equip = undefined;
       if (want === eq.held) continue;
-      if (game.world.get(id, 'combat')?.attack) continue;          // finish the swing first
+      const cb = game.world.get(id, 'combat');
+      if (cb?.attack) {                                              // swapping cancels the swing (and its combo)
+        cb.attack = null; cb.strikeAim = null; cb.combo = 0; cb.comboUntil = 0;
+        game.events.emit('attack.cancel', { id });
+      }
       this.set(game, id, want);
     }
   }

@@ -120,6 +120,10 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
         arm_ob[f"events_{clip}"] = json.dumps(events)
     if root_motion is not None:
         arm_ob[f"root_{clip}"] = json.dumps(root_motion)
+    if spec.get('reach'):                  # striking bone of the cycle really played (a character may swap cycles)
+        arm_ob[f"reach_{clip}"] = spec['reach']
+    if spec.get('upper'):                  # played on the upper body only (the legs keep their own stance)
+        arm_ob[f"upper_{clip}"] = 1
     if src is not None and 'angle' in info:
         arm_ob[f"angle_{clip}"] = info['angle']
     if src is not None:

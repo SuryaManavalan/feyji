@@ -1,0 +1,76 @@
+// Asset contract checks (npm run test:assets): what the runtime assumes about pipeline output, checked straight
+// from the files in public/models. Each check guards a bug we actually shipped once (see docs/wiki/gotchas/).
+//   - every GLB clip spans exactly its meta duration and starts at t=0       (glb-clips-play-slow)
+//   - meta lists match the GLB (anims, oneshots, events, root motion, contacts) (no silent fallbacks)
+//   - attack contacts: unit dir, sane height/reach, spine joints, upper variant (strike-aim)
+//   - held props export a positive length                                      (strike-aim)
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PUBLIC = new URL('../public/models', import.meta.url).pathname;
+const results = [];
+const check = (name, ok, info = '', warnOnly = false) => results.push([ok ? 'PASS' : warnOnly ? 'WARN' : 'FAIL', name, info]);
+
+function glbJson(file) {
+  const b = fs.readFileSync(file);
+  if (b.readUInt32LE(0) !== 0x46546c67) throw new Error(`${file}: not a GLB`);
+  return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
+}
+
+for (const f of fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.json'))) {
+  const name = f.slice(0, -5), glbPath = path.join(PUBLIC, name + '.glb');
+  if (!fs.existsSync(glbPath)) continue;
+  const meta = JSON.parse(fs.readFileSync(path.join(PUBLIC, f), 'utf8'));
+  if (!meta.durations) continue;                         // not a character
+  const g = glbJson(glbPath), acc = g.accessors;
+  const clips = new Map((g.animations ?? []).map((a) => {
+    const mins = a.samplers.map((s) => acc[s.input].min[0]), maxs = a.samplers.map((s) => acc[s.input].max[0]);
+    return [a.name, { t0: Math.min(...mins), t1: Math.max(...maxs) }];
+  }));
+  // durations: GLB keyed span == meta (the simulation times clips from meta, the mixer from the GLB)
+  const bad = [];
+  for (const [clip, d] of Object.entries(meta.durations)) {
+    const c = clips.get(clip);
+    if (!c) { bad.push(`${clip}: missing in GLB`); continue; }
+    if (Math.abs(c.t1 - c.t0 - d) > 0.002) bad.push(`${clip}: GLB ${(c.t1 - c.t0).toFixed(3)} s vs meta ${d}`);
+  }
+  check(`${name}: GLB clip spans match meta durations`, !bad.length, bad.slice(0, 4).join('; '));
+  // the exporter starts every clip at frame 1 (t = 1/fps); CharacterModel.normalizeClip shifts them to 0. Fine as
+  // long as it's at most one frame and the same for all clips.
+  const t0s = [...new Set([...clips.values()].map((c) => c.t0.toFixed(4)))];
+  check(`${name}: clips share one start offset of at most a frame`, t0s.length === 1 && +t0s[0] <= 1 / 24 + 1e-4, `starts ${t0s.join(', ')}`);
+  const missing = (meta.anims ?? []).filter((a) => !clips.has(a));
+  check(`${name}: every meta anim is in the GLB`, !missing.length, missing.join(' '));
+  for (const key of ['events', 'root_motion', 'contacts']) {
+    const orphan = Object.keys(meta[key] ?? {}).filter((k) => !clips.has(k));
+    check(`${name}: ${key} only name real clips`, !orphan.length, orphan.join(' '));
+  }
+  // contacts: every attack clip with a hit has one, and it's physically sane
+  const hits = Object.entries(meta.events ?? {}).filter(([k, e]) => k.split('@')[0].startsWith('attack') && e.hit != null).map(([k]) => k);
+  const noContact = hits.filter((k) => !meta.contacts?.[k]);
+  check(`${name}: every attack with a hit has a contact`, !noContact.length, noContact.join(' '));
+  for (const [clip, c] of Object.entries(meta.contacts ?? {})) {
+    const len = Math.hypot(...c.dir), [x, y, z] = c.pos;
+    const errs = [];
+    if (Math.abs(len - 1) > 0.01) errs.push(`dir length ${len.toFixed(3)}`);
+    if (!(y > 0.2 && y < 2.2)) errs.push(`height ${y}`);
+    if (Math.hypot(x, z) > 1.6) errs.push(`reach ${Math.hypot(x, z).toFixed(2)}`);
+    if (!c.upper) errs.push('no upper variant');
+    const ev = meta.events[clip]?.hit;
+    if (!(ev > 0 && ev < 1)) errs.push(`hit phase ${ev}`);
+    check(`${name}: contact ${clip}`, !errs.length, errs.join(', '));
+    // without spine joints the aim solve pitches about one assumed pivot (a few degrees off in deep stances)
+    check(`${name}: contact ${clip} has spine joints`, c.spine?.length === 3, 're-export the character', true);
+  }
+}
+// props: held items need a length (strike aim adds it along the business-end axis)
+const PROPS = path.join(PUBLIC, 'props');
+for (const f of fs.readdirSync(PROPS).filter((f) => f.endsWith('.json'))) {
+  const m = JSON.parse(fs.readFileSync(path.join(PROPS, f), 'utf8'));
+  if (m.socket === 'hand_R') check(`prop ${m.name}: exported length`, m.length > 0, `length ${m.length}`);
+}
+
+for (const r of results) console.log(r[0], r[1].padEnd(58), r[2]);
+const fails = results.filter((r) => r[0] === 'FAIL').length;
+console.log(`${fails} failures of ${results.length}`);
+process.exit(fails ? 1 : 0);

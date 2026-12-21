@@ -11,7 +11,7 @@ export class CharacterModel {
   }
   constructor(gltf, meta) {
     this.root = gltf.scene;
-    this.clips = gltf.animations;
+    this.clips = gltf.animations.map(normalizeClip);
     this.meta = meta;
     applyLook(this.root, meta.style ?? {});
     this.bones = {};
@@ -40,4 +40,21 @@ export class CharacterModel {
     } else delete this.attached[socket];
     return prop;
   }
+}
+
+// clips start at t = 0 and last exactly their keyed span (glTF exporters may start them a frame in); the
+// simulation times clips from the pipeline's meta, so the two must agree
+export function normalizeClip(clip) {
+  let t0 = Infinity;
+  for (const tr of clip.tracks) if (tr.times.length) t0 = Math.min(t0, tr.times[0]);
+  if (t0 > 0 && t0 < Infinity) {
+    const done = new Set();          // GLTFLoader shares one times array between tracks of the same sampler input
+    for (const tr of clip.tracks) {
+      if (done.has(tr.times)) continue;
+      done.add(tr.times);
+      for (let i = 0; i < tr.times.length; i++) tr.times[i] -= t0;
+    }
+  }
+  clip.resetDuration();
+  return clip;
 }

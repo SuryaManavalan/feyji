@@ -186,6 +186,77 @@ const T = (await setup({ defaults: true })).m.tuning, ST = T.stamina;
 { const S = await setup({ defaults: true }); const st = S.W.get(S.id, 'stamina'); fwd(S); S.press('sprint'); S.run(0.6); S.press('crouch'); S.run(0.05); const v = st.value; S.run(1.0);
   check('no stamina drain while sliding', st.value >= v - 1e-6, `${v.toFixed(3)} -> ${st.value.toFixed(3)}`); }
 
+// ---- melee: combos, click spam, aim at the crosshair (the hit tests use the simulation's own contact point)
+import { contactLocal, pitchLocal, toWorld } from '../src/gameplay/combat/aim.js';
+import { ThirdPersonCamera } from '../src/camera/ThirdPersonCamera.js';
+const atk = (S) => S.W.get(S.id, 'combat');
+async function armed(item) { const S = await setup(); S.I.equip = item; S.run(0.6); return S; }
+// 39 spam clicks: strikes alternate, never start before the previous one landed, the buffer holds one press
+for (const item of [null, 'sword', 'mace', 'spear']) {
+  const S = await armed(item); const starts = []; const hits = [];
+  S.game.events.on('attack.start', (p) => starts.push([S.game.t ?? 0, p.name]));
+  let t = 0; S.game.events.on('attack.hit', (p) => hits.push([t, p.name]));
+  const log = [];
+  S.game.events.on('attack.start', (p) => log.push(['start', t, p.name]));
+  for (let i = 0; i < 180; i++) { if (i % 4 === 0) S.I.pressed.add('fire'); S.run(1 / 60); t += 1 / 60; }   // 15 clicks/s for 3 s
+  const seq = log.map((x) => x[2]);
+  const spec = S.game.systemOf('CombatSystem').melee(S.game, S.id);
+  const names = spec.combo.map((c) => (typeof c === 'string' ? c : c.clip));
+  const alternates = seq.every((n, i) => n === names[i % names.length]);
+  // every start after the first comes after a hit of the previous strike
+  const ordered = log.slice(1).every((x, i) => hits.some(([ht]) => ht <= x[1] && ht > log[i][1] - 1e-6));
+  check(`spam ${item ?? 'fists'}: ${seq.length} strikes, combo order, each lands before the next`, seq.length >= 3 && alternates && ordered && hits.length >= seq.length - 1,
+    `${seq.join(' ')} | hits ${hits.length} | cadence ${(3 / seq.length).toFixed(2)} s`);
+}
+// 43 one buffered press: two clicks during a strike = exactly one follow-up
+{ const S = await armed('sword'); let n = 0; S.game.events.on('attack.start', () => n++);
+  S.press('fire'); S.run(0.05); S.press('fire'); S.run(0.05); S.press('fire'); S.run(3);
+  check('two clicks during a strike queue one follow-up', n === 2, `strikes ${n}`); }
+// 44 holding fire keeps chaining
+{ const S = await armed(null); let n = 0; S.game.events.on('attack.start', () => n++); S.held.add('fire'); S.press('fire'); S.run(2.5);
+  check('holding fire chains strikes', n >= 3, `strikes ${n}`); }
+// 45 the combo restarts after a pause
+{ const S = await armed('sword'); const seq = []; S.game.events.on('attack.start', (p) => seq.push(p.name));
+  S.press('fire'); S.run(2.5); S.press('fire'); S.run(2.5);
+  check('combo restarts after a pause', seq.join() === 'attack,attack', seq.join()); }
+// 46 strike aim: the contact lands on the aim ray at the hit (still and running, looking level / down / up)
+// (the real third-person camera rig, hip profile; up to +15° is reachable, higher looks over the target's head)
+for (const [item, moving] of [[null, false], [null, true], ['spear', false], ['sword', false], ['sword', true], ['spear', true], ['mace', true]]) {
+  for (const pitch of [0, -20, 15]) {
+    const S = await armed(item); let err = null;
+    const I = S.I; I.aimPitch = pitch; const P = S.b.position;
+    const cam = new ThirdPersonCamera(new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 500), S.game.service('physics'));
+    cam.pitch = pitch;
+    const setRay = () => { cam.yaw = THREE.MathUtils.radToDeg(I.aimYaw); cam.update(1 / 60, P);
+      I.aimOrigin = cam.camera.position.clone(); I.aimDir = cam.camera.getWorldDirection(new THREE.Vector3()); };
+    for (let i = 0; i < 30; i++) setRay();
+    if (moving) { fwd(S); S.run(0.6); }
+    S.game.events.on('attack.hit', () => {
+      const cb = atk(S), a = cb.attack, m = S.m;
+      const c = toWorld(pitchLocal(a.contact, cb.strikeAim.pitch, m.tuning.attack.pivot), P, m.facing);
+      const v = c.clone().sub(I.aimOrigin); err = Math.acos(Math.min(1, v.dot(I.aimDir) / v.length())) * 57.3;
+    });
+    setRay(); S.press('fire'); S.run(1.0, () => setRay());
+    check(`strike lands on the crosshair: ${item ?? 'fists'} ${moving ? 'running' : 'still'} pitch ${pitch}`, err != null && err < 2.5, `off ${err?.toFixed(2)}°`);
+  }
+}
+// 51 hit detection follows the crosshair: target under the crosshair is hit, one 1.5 m to the side is not
+for (const [item, dist] of [[null, 1.05], ['sword', 1.6], ['spear', 2.0], ['mace', 1.4]]) {
+  const S = await armed(item);
+  const cam = new ThirdPersonCamera(new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 500), S.game.service('physics')); cam.pitch = -8;
+  const ray = () => { cam.yaw = THREE.MathUtils.radToDeg(S.I.aimYaw); cam.update(1 / 60, S.b.position);
+    S.I.aimOrigin = cam.camera.position.clone(); S.I.aimDir = cam.camera.getWorldDirection(new THREE.Vector3()); };
+  for (let i = 0; i < 30; i++) ray();
+  // the target stands under the crosshair (the over-shoulder ray runs right of the character's centre line) at
+  // `dist` from the attacker; the decoy stands 1.5 m to its side
+  const O = S.I.aimOrigin, D = S.I.aimDir, a = D.x * D.x + D.z * D.z, bq = 2 * (O.x * D.x + O.z * D.z), c = O.x * O.x + O.z * O.z - dist * dist;
+  const at = O.clone().addScaledVector(D, (-bq + Math.sqrt(bq * bq - 4 * a * c)) / (2 * a)); at.y = 0;
+  const npc = await S.spawn({ position: at, facing: Math.PI });
+  const side = await S.spawn({ position: at.clone().add(new THREE.Vector3(-1.5, 0, 0)), facing: Math.PI });
+  const got = new Set(); S.game.events.on('damage', (p) => got.add(p.id));
+  globalThis.__strikeDebug = !!process.env.STRIKE_DEBUG; S.press('fire'); S.run(1.2, ray); globalThis.__strikeDebug = false;
+  check(`melee hits the target under the crosshair only: ${item ?? 'fists'}`, got.has(npc) && !got.has(side), `hit ${[...got].join(',')} (target ${npc}, side ${side})`); }
+
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);
 process.exit(results.some((r) => r[0] === 'FAIL') ? 1 : 0);

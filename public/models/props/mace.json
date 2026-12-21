@@ -2,6 +2,8 @@
   "name": "mace",
   "grip": "one_hand",
   "socket": "hand_R",
+  "holster": null,
+  "length": 0.488,
   "style": {
     "pixel": true,
     "outline": {

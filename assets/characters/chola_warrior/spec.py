@@ -229,6 +229,7 @@ def _track():
 # Base motion comes from the retargeted clips (anim.CYCLES: idle/walk/run/jump_*/attack_slash/draw); grips layer
 # hand holds and damping on top, and may swap a cycle (unarmed attack = procedural punch, armed = clip slash).
 SLASH = {'cycle': 'attack_slash'}
+BACKSLASH = {'cycle': 'attack_backslash'}
 grips = {
     # spear: planted upright in idle, trail-carried on the move; the spear arm swings less
     'polearm': {
@@ -244,10 +245,10 @@ grips = {
     },
     # one-handed weapon (sword, mace): the clips' own sword work where they have it, a hang / raised carry otherwise
     'one_hand': {
-        'ik': {'idle': [_track()], 'attack': [_track()], 'draw': [_track()],
+        'ik': {'idle': [_track()], 'attack': [_track()], 'attack2': [_track()], 'draw': [_track()],
                'walk': [_hold((0.0, -0.45, -0.89))], 'run': [_hold((0.0, -0.55, 0.83))],
                'jump_up': [_hold((0.0, -0.55, 0.83))], 'jump_land': [_hold((0.0, -0.45, -0.89))]},
-        'motion': {'attack': SLASH},
+        'motion': {'attack': SLASH, 'attack2': BACKSLASH},      # combo: forehand, backhand
     },
 }
 
@@ -258,7 +259,7 @@ STYLE = {
                     pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
 }
 
-ANIMS = ('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw',
+ANIMS = ('idle', 'walk', 'run', 'attack', 'attack2', 'jump_up', 'jump_land', 'draw',
          'walk_b', 'walk_l', 'walk_r',
          'run_b', 'run_l', 'run_r',
          'crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit',

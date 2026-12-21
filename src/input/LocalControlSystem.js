@@ -19,6 +19,9 @@ export class LocalControlSystem {
     if (I.move.lengthSq() > 1) I.move.normalize();
     I.aimYaw = THREE.MathUtils.degToRad(cam.yaw);
     I.aimPitch = cam.pitch;
+    // the crosshair ray (screen centre): melee strikes are posed to connect on it
+    (I.aimOrigin ??= new THREE.Vector3()).copy(cam.camera.position);
+    cam.camera.getWorldDirection(I.aimDir ??= new THREE.Vector3());
     I.held.clear();
     for (const a of ACTIONS) {
       if (input.down(a)) I.held.add(a);

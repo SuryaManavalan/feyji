@@ -2,6 +2,8 @@
   "name": "spear",
   "grip": "polearm",
   "socket": "hand_R",
+  "holster": null,
+  "length": 1.1607,
   "style": {
     "pixel": true,
     "outline": {

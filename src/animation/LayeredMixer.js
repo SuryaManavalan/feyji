@@ -19,6 +19,19 @@ export class LayeredMixer {
     this.live = new Set();          // actions given weight last frame
   }
   has(clip) { return !!this.clips[clip]; }
+  // a bone's local rotation in a clip at time t (out: Quaternion), without touching the mixer; null if untracked
+  sampleQuat(clip, bone, t, out) {
+    const key = `${clip}|${bone}`;
+    this._interp ??= new Map();
+    if (!this._interp.has(key)) {
+      const tr = this.clips[clip]?.tracks.find((k) => k.name === `${bone}.quaternion`);
+      this._interp.set(key, tr ? tr.createInterpolant() : null);
+    }
+    const ip = this._interp.get(key);
+    if (!ip) return null;
+    const v = ip.evaluate(Math.max(0, Math.min(t, this.clips[clip].duration)));
+    return out.set(v[0], v[1], v[2], v[3]);
+  }
   duration(clip) { return this.clips[clip]?.duration ?? 0; }
   // samples: [{clip, t (s), w, layer: 'lo' | 'up' | 'both'}]
   apply(samples) {
