@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { loadCharacter } from './character.js';
+import { loadCharacter, setShading, updateOutline } from './character.js';
 
 const CHARACTER = new URLSearchParams(location.search).get('c') || 'chola_warrior';
 
@@ -88,7 +88,17 @@ controls.target.set(0, 1.0, 0);
 
 // ---------------------------------------------------------------- character + controller
 const keys = new Set();
-addEventListener('keydown', (e) => keys.add(e.code));
+let shading = 'toon';
+addEventListener('keydown', (e) => {
+  keys.add(e.code);
+  if (e.code === 'KeyT' && hero) {          // T: compare toon (pixel-art look) vs PBR shading
+    shading = shading === 'toon' ? 'pbr' : 'toon';
+    setShading(hero.root, shading);
+  }
+  if (e.code === 'KeyO' && hero) {          // O: toggle ink outlines
+    hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
+  }
+});
 addEventListener('keyup', (e) => keys.delete(e.code));
 const hud = document.getElementById('state');
 
@@ -96,7 +106,8 @@ let hero = null;
 loadCharacter(CHARACTER).then((c) => {
   hero = c;
   scene.add(c.root);
-  hud.textContent = `${c.meta.name} · ${c.meta.tris} tris`;
+  shading = c.meta.style?.shading ?? 'toon';
+  hud.textContent = `${c.meta.name} · ${c.meta.tris} tris · T shading · O outline`;
 }).catch((e) => { hud.textContent = `failed to load ${CHARACTER}: ${e.message}`; console.error(e); });
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
@@ -137,6 +148,7 @@ function tick() {
   // MMO-style camera: the look-at point rises from the chest to the face as you zoom in
   if (hero) {
     const dist = camera.position.distanceTo(controls.target);
+    updateOutline(dist);
     const want = THREE.MathUtils.lerp(1.0, 1.58, THREE.MathUtils.clamp((4.0 - dist) / 2.8, 0, 1));
     const dy = (hero.root.position.y + want) - controls.target.y;
     controls.target.y += dy * Math.min(1, dt * 8);

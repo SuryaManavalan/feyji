@@ -1,59 +1,221 @@
 """Procedural animation library for the charkit humanoid rig (in-place loops, Mixamo bone names).
-Rotations are given as (armature-space axis, degrees) relative to the rest pose:
-  X axis: negative = swing forward for down-pointing limbs; positive = lean forward for upward bones.
-  Y axis (0, s, 0) positive = bring an A-posed arm down toward the body.
-  Z axis = twist about vertical.
-Every cycle is a function of phase so speed/stride/amplitudes are just parameters."""
+
+Cycles are data: per-bone channels of key poses at gait phases, interpolated with periodic splines
+(hand-keyed timing instead of sine waves). Side channels are written for the LEFT side; the right side
+plays half a cycle later with lateral axes mirrored. Then three passes add weight and life:
+  ground  - pins the lowest heel/ball/toe to the floor on stance frames (bounce comes from the legs)
+  ik      - 2-bone IK targets (e.g. a hand resting on a sword hilt)
+  dangles - spring-simulated secondary bones (scabbards, panels, tassels) driven by the animated parent
+
+Rotation conventions (armature-space axes at the bone's rest frame; character faces -Y, left = +X):
+  X  down-pointing limb: - forward / + back; up-pointing bones: + lean forward; knee (Leg): + flex;
+     foot: + toe down, - toe up; ForeArm: - flex elbow
+  Y  pelvis/spine roll: + drops the character's left (+X) side; left arm (pointing out): + brings it down
+  Z  twist: + turns the left side backward
+Motion parameters (Character.motion) scale channel groups, e.g. {'walk': {'stride': 0.9, 'arm': 1.3}}."""
 import math
+import json
 import bpy
-from mathutils import Quaternion, Vector
+import numpy as np
+from mathutils import Quaternion, Vector, Matrix
 
-DEFAULTS = {
-    'fps': 30,
-    'arms_down': 22.0,           # degrees to bring A-pose arms toward the body
-    'idle': dict(seconds=3.0, breath=1.4, sway=0.008, arm_sway=2.0, head_look=4.0),
-    'walk': dict(seconds=1.05, hip=24.0, knee_swing=58.0, knee_load=12.0, foot=20.0, bounce=0.022,
-                 sway=0.014, twist=5.0, arm=18.0, elbow=14.0, elbow_swing=18.0, lean=3.0),
-    'run': dict(seconds=0.68, hip=38.0, knee_swing=100.0, knee_load=22.0, foot=30.0, bounce=0.045,
-                sway=0.010, twist=8.0, arm=34.0, elbow=70.0, elbow_swing=25.0, lean=11.0),
-}
+X, Y, Z = 0, 1, 2
+AXES = (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
 
-X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+
+# ------------------------------------------------------------------ periodic spline
+def cyc(keys, t, period=1.0):
+    """Periodic Catmull-Rom (non-uniform) through (phase, value) keys; phase in [0, period)."""
+    ks = sorted(keys)
+    if len(ks) == 1:
+        return ks[0][1]
+    t = t % period
+    ts = [k[0] for k in ks]
+    n = len(ks)
+    i = max(j for j in range(n) if ts[j] <= t) if t >= ts[0] else n - 1
+    def key(j):
+        q, r = divmod(j, n)
+        return ks[r][0] + q * period, ks[r][1]
+    j0 = i if t >= ts[0] else i - n
+    (t0, v0), (t1, v1) = key(j0), key(j0 + 1)
+    (tm, vm), (t2, v2) = key(j0 - 1), key(j0 + 2)
+    tt = t if t >= t0 else t + period
+    h = t1 - t0
+    u = (tt - t0) / h
+    m0 = (v1 - vm) / (t1 - tm) * h
+    m1 = (v2 - v0) / (t2 - t0) * h
+    u2, u3 = u * u, u * u * u
+    return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * m1
+
+
+# ------------------------------------------------------------------ cycle data
+# (bone, kind, axis, keys, group, side[, period])   kind: 'rot' degrees | 'loc' metres
+WALK = dict(seconds=1.1, ground='always', channels=[
+    ('UpLeg', 'rot', X, [(0, -24), (0.10, -20), (0.30, -3), (0.50, 14), (0.58, 10), (0.70, -10), (0.85, -27), (0.95, -26)], 'stride', True),
+    ('UpLeg', 'rot', Y, [(0, 1.0), (0.25, 2.5), (0.55, 0.5), (0.8, -0.5)], 'sway', True),
+    ('Leg', 'rot', X, [(0, 4), (0.08, 15), (0.20, 9), (0.40, 6), (0.52, 22), (0.62, 50), (0.72, 63), (0.84, 30), (0.94, 5)], 'knee', True),
+    ('Foot', 'rot', X, [(0, -16), (0.07, 0), (0.20, 4), (0.42, 10), (0.55, 26), (0.63, 14), (0.75, -6), (0.90, -12)], 'foot', True),
+    ('ToeBase', 'rot', X, [(0, 0), (0.35, 0), (0.48, -24), (0.56, -34), (0.62, -6), (0.70, 0)], 'foot', True),
+    ('Shoulder', 'rot', Z, [(0.04, 4), (0.54, -4)], 'arm', True),
+    ('Arm', 'rot', X, [(0.04, 17), (0.30, 2), (0.54, -19), (0.80, -2)], 'arm', True),
+    ('Arm', 'rot', Y, [(0.0, 2.0), (0.5, 0.0)], 'arm', True),
+    ('ForeArm', 'rot', X, [(0.06, -10), (0.40, -22), (0.60, -32), (0.82, -15)], 'elbow', True),
+    ('Hand', 'rot', X, [(0.14, 7), (0.64, -9)], 'arm', True),
+    ('Hips', 'loc', X, [(0.0, 0.0), (0.25, 0.017), (0.5, 0.0), (0.75, -0.017)], 'sway', False),
+    ('Hips', 'rot', Y, [(0.06, 0.0), (0.25, -3.5), (0.44, 0.0), (0.56, 0.0), (0.75, 3.5), (0.94, 0.0)], 'sway', False),
+    ('Hips', 'rot', Z, [(0, -5), (0.5, 5)], 'twist', False),
+    ('Spine', 'rot', X, [(0, 2.5)], 'lean', False),
+    ('Spine1', 'rot', X, [(0.05, 2.5), (0.30, 0.5)], 'lean', False, 0.5),
+    ('Spine', 'rot', Y, [(0.25, 1.8), (0.75, -1.8)], 'sway', False),
+    ('Spine', 'rot', Z, [(0, 2), (0.5, -2)], 'twist', False),
+    ('Spine1', 'rot', Z, [(0.01, 3), (0.51, -3)], 'twist', False),
+    ('Spine2', 'rot', Z, [(0.03, 4), (0.53, -4)], 'twist', False),
+    ('Neck', 'rot', Z, [(0.03, -2.5), (0.53, 2.5)], 'twist', False),
+    ('Head', 'rot', Z, [(0.04, -3.5), (0.54, 3.5)], 'twist', False),
+    ('Head', 'rot', Y, [(0.25, -1.2), (0.75, 1.2)], 'sway', False),
+    ('Head', 'rot', X, [(0.07, 1.8), (0.32, -0.6)], 'bounce', False, 0.5),
+])
+
+RUN = dict(seconds=0.70, ground='stance', stance=(0.0, 0.32), channels=[
+    ('UpLeg', 'rot', X, [(0, -28), (0.12, -8), (0.30, 20), (0.40, 12), (0.55, -20), (0.72, -50), (0.85, -45), (0.95, -34)], 'stride', True),
+    ('UpLeg', 'rot', Y, [(0, 1.5), (0.3, 3.0), (0.7, -1.0)], 'sway', True),
+    ('Leg', 'rot', X, [(0, 22), (0.10, 40), (0.30, 20), (0.42, 70), (0.58, 118), (0.72, 95), (0.85, 40), (0.95, 22)], 'knee', True),
+    ('Foot', 'rot', X, [(0, -6), (0.10, 10), (0.28, 32), (0.40, 30), (0.55, 8), (0.72, -10), (0.90, -12)], 'foot', True),
+    ('ToeBase', 'rot', X, [(0, 0), (0.20, 0), (0.29, -30), (0.36, -10), (0.45, 0)], 'foot', True),
+    ('Shoulder', 'rot', Z, [(0.03, 7), (0.53, -7)], 'arm', True),
+    ('Arm', 'rot', X, [(0.03, 38), (0.53, -36)], 'arm', True),
+    ('Arm', 'rot', Y, [(0.0, -4.0), (0.5, -2.0)], 'arm', True),
+    ('ForeArm', 'rot', X, [(0.0, -72), (0.30, -88), (0.55, -100), (0.80, -80)], 'elbow', True),
+    ('Hand', 'rot', X, [(0.10, 9), (0.60, -11)], 'arm', True),
+    ('Hips', 'loc', X, [(0.0, 0.0), (0.16, 0.012), (0.5, 0.0), (0.66, -0.012)], 'sway', False),
+    ('Hips', 'loc', Z, [(0.0, -0.012), (0.15, -0.035), (0.33, 0.0), (0.42, 0.028)], 'bounce', False, 0.5),
+    ('Hips', 'rot', Y, [(0.16, -3.0), (0.66, 3.0)], 'sway', False),
+    ('Hips', 'rot', Z, [(0, -8), (0.5, 8)], 'twist', False),
+    ('Spine', 'rot', X, [(0, 6)], 'lean', False),
+    ('Spine1', 'rot', X, [(0.10, 5.5), (0.35, 2.5)], 'lean', False, 0.5),
+    ('Spine2', 'rot', X, [(0, 2)], 'lean', False),
+    ('Spine', 'rot', Z, [(0, 3), (0.5, -3)], 'twist', False),
+    ('Spine2', 'rot', Z, [(0.02, 8), (0.52, -8)], 'twist', False),
+    ('Neck', 'rot', Z, [(0.03, -4), (0.53, 4)], 'twist', False),
+    ('Head', 'rot', Z, [(0.04, -4), (0.54, 4)], 'twist', False),
+    ('Head', 'rot', X, [(0, -7)], 'lean', False),
+])
+
+# Idle: a soldier at ease. Weight on the right leg (contrapposto), breathing, a slow weight sway and a
+# look to the left and back; left hand resting on the sword hilt when an IK target is given.
+IDLE = dict(seconds=7.0, ground='always', channels=[
+    ('Hips', 'loc', X, [(0.0, -0.022), (0.5, -0.016)], 'sway', False),
+    ('Hips', 'rot', Y, [(0.0, 3.5), (0.5, 2.6)], 'sway', False),
+    ('Hips', 'rot', Z, [(0.0, 4.0), (0.5, 3.0)], 'twist', False),
+    ('LeftUpLeg', 'rot', X, [(0, -5)], 'stance', False),
+    ('LeftUpLeg', 'rot', Y, [(0, -1.5)], 'stance', False),
+    ('LeftLeg', 'rot', X, [(0, 11), (0.5, 9)], 'stance', False),
+    ('LeftFoot', 'rot', X, [(0, -3)], 'stance', False),
+    ('RightUpLeg', 'rot', X, [(0, 1.5)], 'stance', False),
+    ('RightUpLeg', 'rot', Y, [(0, 2.5)], 'stance', False),
+    ('RightLeg', 'rot', X, [(0, 1.5)], 'stance', False),
+    ('Spine', 'rot', Y, [(0, -2.4), (0.5, -1.8)], 'sway', False),
+    ('Spine1', 'rot', Y, [(0, -1.6)], 'sway', False),
+    ('Spine2', 'rot', Y, [(0, -1.0)], 'sway', False),
+    ('Spine', 'rot', Z, [(0, -2.5)], 'twist', False),
+    ('Spine1', 'rot', Z, [(0, -1.5)], 'twist', False),
+    ('Spine1', 'rot', X, [(0.0, 0.0), (0.12, -0.9), (0.25, 0.0)], 'breath', False, 0.25),
+    ('Spine2', 'rot', X, [(0.0, 0.0), (0.12, -1.4), (0.25, 0.0)], 'breath', False, 0.25),
+    ('LeftShoulder', 'rot', Y, [(0.0, 0.0), (0.12, -1.3), (0.25, 0.0)], 'breath', False, 0.25),
+    ('RightShoulder', 'rot', Y, [(0.0, 0.0), (0.12, 1.3), (0.25, 0.0)], 'breath', False, 0.25),
+    ('Neck', 'rot', X, [(0.0, 0.0), (0.12, 0.6), (0.25, 0.0)], 'breath', False, 0.25),
+    ('Head', 'rot', Y, [(0, 1.5)], 'sway', False),
+    ('Neck', 'rot', Z, [(0.0, 0), (0.30, 0), (0.36, 8), (0.52, 8), (0.58, -3), (0.68, -3), (0.76, 0)], 'look', False),
+    ('Head', 'rot', Z, [(0.0, 0), (0.29, 0), (0.34, 12), (0.52, 12), (0.57, -4), (0.68, -4), (0.75, 0)], 'look', False),
+    ('Head', 'rot', X, [(0.0, 0), (0.34, -2), (0.52, -2), (0.57, 1), (0.75, 0)], 'look', False),
+    ('RightArm', 'rot', X, [(0, -2), (0.5, 1)], 'arm', False),
+    ('RightForeArm', 'rot', X, [(0, -14)], 'arm', False),
+    ('RightHand', 'rot', X, [(0, -6)], 'arm', False),
+    ('LeftArm', 'rot', X, [(0, -2)], 'arm', False),
+    ('LeftForeArm', 'rot', X, [(0, -12)], 'arm', False),
+])
+
+CYCLES = {'walk': WALK, 'run': RUN, 'idle': IDLE}
+DEFAULTS = {'fps': 30, 'arms_down': 22.0}
 
 
 def merge(params):
-    out = {k: (dict(v) if isinstance(v, dict) else v) for k, v in DEFAULTS.items()}
+    out = dict(DEFAULTS)
     for k, v in (params or {}).items():
-        if isinstance(v, dict):
-            out[k].update(v)
-        else:
-            out[k] = v
+        out[k] = dict(v) if isinstance(v, dict) else v
     return out
 
 
+# ------------------------------------------------------------------ pose builder + FK/IK
 class Poser:
+    """Collects armature-space rotations / root translation for one frame, does FK, and keys the pose."""
     def __init__(self, arm_ob):
         self.ob = arm_ob
-        self.rest = {b.name: b.matrix_local.to_quaternion() for b in arm_ob.data.bones}
+        self.bones = arm_ob.data.bones
+        self.rest = {b.name: b.matrix_local.to_quaternion() for b in self.bones}
+        self.head = {b.name: b.head_local.copy() for b in self.bones}
+        self.tail = {b.name: b.tail_local.copy() for b in self.bones}
+        self.parent = {b.name: (b.parent.name if b.parent else None) for b in self.bones}
         for pb in arm_ob.pose.bones:
             pb.rotation_mode = 'QUATERNION'
+        self.clear()
 
     def clear(self):
-        self.rot = {}
-        self.loc = {}
+        self.rot, self.loc = {}, {}
 
     def r(self, bone, axis, deg):
-        q = Quaternion(axis, math.radians(deg))
+        if bone not in self.rest or abs(deg) < 1e-9:
+            return
+        q = Quaternion(AXES[axis] if isinstance(axis, int) else axis, math.radians(deg))
         self.rot[bone] = q @ self.rot.get(bone, Quaternion())
 
     def t(self, bone, vec):
         self.loc[bone] = self.loc.get(bone, Vector()) + Vector(vec)
 
+    def fk(self):
+        """World delta rotation and posed head/tail for every bone (rot composes down the chain)."""
+        W, Hd, Tl = {}, {}, {}
+        for b in self.bones:      # bones are ordered parents-first
+            n, p = b.name, self.parent[b.name]
+            q = self.rot.get(n, Quaternion())
+            if p is None:
+                W[n] = q
+                Hd[n] = self.head[n] + self.loc.get(n, Vector())
+            else:
+                W[n] = W[p] @ q
+                Hd[n] = Hd[p] + W[p] @ (self.head[n] - self.head[p])
+            Tl[n] = Hd[n] + W[n] @ (self.tail[n] - self.head[n])
+        return W, Hd, Tl
+
+    def ik2(self, upper, lower, target, pole):
+        """Aim a 2-bone chain (e.g. LeftArm, LeftForeArm) so the lower bone's tail reaches `target`;
+        the elbow/knee bends toward `pole` (world direction)."""
+        W, Hd, Tl = self.fk()
+        par = self.parent[upper]
+        Qp = W[par] if par else Quaternion()
+        S = Hd[upper]
+        a = (self.tail[upper] - self.head[upper]).length
+        b = (self.tail[lower] - self.head[lower]).length
+        T = Vector(target)
+        d = T - S
+        L = min(d.length, (a + b) * 0.999)
+        dn = d.normalized()
+        pol = (Vector(pole) - dn * Vector(pole).dot(dn)).normalized()
+        cos_a = (a * a + L * L - b * b) / (2 * a * L)
+        ang = math.acos(max(-1.0, min(1.0, cos_a)))
+        E = S + (dn * math.cos(ang) + pol * math.sin(ang)) * a
+        u_rest = Qp @ (self.tail[upper] - self.head[upper])
+        q1 = Qp.inverted() @ u_rest.rotation_difference(E - S) @ Qp
+        self.rot[upper] = q1 @ Quaternion()
+        Q1 = Qp @ q1
+        l_rest = Q1 @ (self.tail[lower] - self.head[lower])
+        q2 = Q1.inverted() @ l_rest.rotation_difference(T - E) @ Q1
+        self.rot[lower] = q2
+
     def key(self, frame):
         for pb in self.ob.pose.bones:
             R = self.rest[pb.name]
-            q = self.rot.get(pb.name, Quaternion())
-            pb.rotation_quaternion = R.inverted() @ q @ R
+            pb.rotation_quaternion = R.inverted() @ self.rot.get(pb.name, Quaternion()) @ R
             pb.location = R.inverted() @ self.loc.get(pb.name, Vector())
             pb.keyframe_insert("rotation_quaternion", frame=frame)
             pb.keyframe_insert("location", frame=frame)
@@ -63,82 +225,109 @@ def base_pose(p, prm):
     for s, sd in ((1, 'Left'), (-1, 'Right')):
         p.r(f'{sd}Arm', Vector((0, s, 0)), prm['arms_down'])
         p.r(f'{sd}ForeArm', X, -8)
-        p.r(f'{sd}HandFingers', X, 0)
 
 
-def idle(p, prm, ph):
-    q = prm['idle']
-    br = math.sin(ph)
-    base_pose(p, prm)
-    p.r('Spine1', X, -q['breath'] * br * 0.5)
-    p.r('Spine2', X, -q['breath'] * br)
-    p.t('Hips', (q['sway'] * math.sin(ph * 0.5), 0, -0.002 * br))
-    p.r('Hips', Y, 1.0 * math.sin(ph * 0.5))
-    p.r('Spine', Y, -1.0 * math.sin(ph * 0.5))
+def apply_channels(p, spec, t, scale):
+    for ch in spec['channels']:
+        bone, kind, axis, keys, group, side = ch[:6]
+        period = ch[6] if len(ch) > 6 else 1.0
+        g = scale.get(group, 1.0) if group else 1.0
+        for s, sd, off in (((1, 'Left', 0.0), (-1, 'Right', 0.5)) if side else ((1, '', 0.0),)):
+            v = cyc(keys, (t + off) % 1.0 if side else t, period) * g
+            mirror = -1 if (side and s < 0 and axis != X) else 1
+            name = sd + bone
+            if kind == 'rot':
+                p.r(name, axis, v * mirror)
+            else:
+                vec = [0.0, 0.0, 0.0]
+                vec[axis] = v * (mirror if axis == X else 1)
+                p.t(name, vec)
+
+
+# ------------------------------------------------------------------ grounding
+def contact_points(body):
+    """Sole contact points per foot bone (rest, armature space): heel+ball on Foot, toe on ToeBase."""
+    pts = []
     for s, sd in ((1, 'Left'), (-1, 'Right')):
-        p.r(f'{sd}Arm', X, q['arm_sway'] * math.sin(ph + s))
-        p.r(f'{sd}Shoulder', X, -0.6 * br)
-    p.r('Head', Z, q['head_look'] * math.sin(ph * 0.5 + 1.0))
-    p.r('Neck', X, 0.8 * br)
+        pts += [(f'{sd}Foot', Vector(tuple(body.L('heel', s)))), (f'{sd}Foot', Vector(tuple(body.L('ball', s)))),
+                (f'{sd}ToeBase', Vector(tuple(body.L('toe', s))))]
+    return pts
 
 
-def _gait(p, prm, ph, q):
-    base_pose(p, prm)
-    c = math.cos(ph)
-    p.t('Hips', (q['sway'] * math.sin(ph), 0, -q['bounce'] * math.cos(2 * ph) - q['bounce'] * 0.6))
-    p.r('Hips', Z, q['twist'] * c)
-    p.r('Spine', Z, -q['twist'] * c * 0.8)
-    p.r('Spine1', X, q['lean'])
-    p.r('Spine2', Z, -q['twist'] * c * 0.6)
-    p.r('Head', X, -q['lean'] * 0.6)
-    for s, sd, off in ((1, 'Left', 0.0), (-1, 'Right', math.pi)):
-        f = ph + off
-        p.r(f'{sd}UpLeg', X, -q['hip'] * math.cos(f) - q['lean'] * 0.5)
-        swing = max(0.0, math.sin(f - math.pi * 0.95)) ** 1.4
-        load = max(0.0, math.sin(f * 2)) * (1 if math.cos(f) > 0 else 0)
-        p.r(f'{sd}Leg', X, 4 + q['knee_swing'] * swing + q['knee_load'] * load)
-        toe_off = math.exp(-((math.atan2(math.sin(f - 0.85 * math.pi), math.cos(f - 0.85 * math.pi))) ** 2) / 0.12)
-        p.r(f'{sd}Foot', X, -q['foot'] * 0.6 * max(0.0, math.cos(f)) ** 3 + q['foot'] * toe_off - q['foot'] * 0.3 * swing)
-        # arms counter-swing (left arm back when left leg forward)
-        p.r(f'{sd}Arm', X, q['arm'] * math.cos(f))
-        p.r(f'{sd}ForeArm', X, -(q['elbow'] + q['elbow_swing'] * max(0.0, -math.cos(f))))
+def lowest_contact(p, pts):
+    W, Hd, _ = p.fk()
+    return min((Hd[b] + W[b] @ (pt - p.head[b])).z for b, pt in pts)
 
 
-def walk(p, prm, ph):
-    _gait(p, prm, ph, prm['walk'])
+# ------------------------------------------------------------------ dangles
+def simulate_dangles(arm_ob, dangles, frames, fps, poser_frames, loops=4, substeps=8):
+    """Spring-simulate each dangle bone over the cycle and key its rotation.
+    poser_frames: list of (W, Hd, Tl) FK results per frame (parents already animated)."""
+    n = len(poser_frames)            # frames has one extra (the closing frame)
+    dt = 1.0 / fps / substeps
+    bones = arm_ob.data.bones
+    for dg in dangles:
+        name, parent = dg['name'], dg['parent']
+        pivot_r, tip_r = Vector(dg['pivot']), Vector(dg['tip'])
+        Lr = (tip_r - pivot_r).length
+        w = 2 * math.pi * dg.get('freq', 1.8)
+        c = 2 * dg.get('damping', 0.25) * w
+        limit = math.radians(dg.get('limit', 35.0))
+        par_head_r = bones[parent].head_local
+        def targets(i):
+            W, Hd, Tl = poser_frames[i % n]
+            P = Hd[parent] + W[parent] @ (pivot_r - par_head_r)
+            T = Hd[parent] + W[parent] @ (tip_r - par_head_r)
+            caps = [(Hd[b], Tl[b], r) for b, r in dg.get('colliders', [])]
+            return P, T, caps
+        P0, T0, _ = targets(0)
+        x, v = T0.copy(), Vector()
+        out = []
+        for it in range(n * loops):
+            Pa, Ta, caps = targets(it)
+            Pb, Tb, _ = targets(it + 1)
+            for sstep in range(substeps):
+                f = (sstep + 1) / substeps
+                P, T = Pa.lerp(Pb, f), Ta.lerp(Tb, f)
+                acc = (T - x) * (w * w) - v * c
+                v += acc * dt
+                x += v * dt
+                r = x - P
+                x = P + r.normalized() * Lr                      # rigid length
+                rn = (x - P).normalized()
+                v -= rn * v.dot(rn)
+                tgt = (T - P).normalized()
+                ang = rn.angle(tgt) if rn.length > 0 else 0.0
+                if ang > limit:                                   # swing limit
+                    x = P + tgt.slerp(rn, limit / ang) * Lr if hasattr(tgt, 'slerp') else P + tgt * Lr
+                    v *= 0.5
+                for a, b, rad in caps:                             # capsule colliders
+                    ab = b - a
+                    tt = max(0.0, min(1.0, (x - a).dot(ab) / ab.length_squared))
+                    q = a + ab * tt
+                    d = x - q
+                    if d.length < rad:
+                        nrm = d.normalized() if d.length > 1e-6 else Vector((0, -1, 0))
+                        x = q + nrm * rad
+                        x = P + (x - P).normalized() * Lr
+                        v -= nrm * min(0.0, v.dot(nrm))
+            if it >= n * (loops - 1):
+                out.append((x.copy(), Pb, Tb))
+        # key: rotation taking the parent-carried rest direction to the simulated direction.
+        # out[i] is the state after stepping into frame index (i + 1) % n of the final loop.
+        pb = arm_ob.pose.bones[name]
+        pb.rotation_mode = 'QUATERNION'
+        B_rest = bones[name].matrix_local.to_quaternion()
+        for j in range(n + 1):
+            x, P, T = out[(j - 1) % n]
+            W = poser_frames[j % n][0]
+            M0 = W[parent] @ B_rest
+            delta = (T - P).normalized().rotation_difference((x - P).normalized())
+            pb.rotation_quaternion = M0.inverted() @ delta @ M0
+            pb.keyframe_insert("rotation_quaternion", frame=frames[j])
 
 
-def run(p, prm, ph):
-    _gait(p, prm, ph, prm['run'])
-
-
-CYCLES = {'idle': idle, 'walk': walk, 'run': run}
-
-
-def bake_cycle(arm_ob, name, params=None):
-    prm = merge(params)
-    q = prm[name] if name in prm else {}
-    frames = max(2, int(round(q.get('seconds', 1.0) * prm['fps'])))
-    act = bpy.data.actions.new(name)
-    act.use_fake_user = True
-    arm_ob.animation_data_create()
-    arm_ob.animation_data.action = act
-    p = Poser(arm_ob)
-    for i in range(frames + 1):
-        p.clear()
-        CYCLES[name](p, prm, 2 * math.pi * i / frames)
-        p.key(i + 1)
-    for fc in _fcurves(act):
-        for kp in fc.keyframe_points:
-            kp.interpolation = 'LINEAR'
-    act.frame_range = (1, frames + 1)
-    arm_ob.animation_data.action = None
-    track = arm_ob.animation_data.nla_tracks.new()
-    track.name = name
-    track.strips.new(name, 1, act)
-    return act
-
-
+# ------------------------------------------------------------------ baking
 def _fcurves(act):
     if hasattr(act, "fcurves") and len(getattr(act, "fcurves", [])):
         return act.fcurves
@@ -150,13 +339,81 @@ def _fcurves(act):
     return out
 
 
-def speeds(body, params=None):
-    """Approximate ground speed (m/s) for in-place gait loops, for the game to match."""
+def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
+    """Bake one looping cycle into an action (pushed to an NLA track named after it).
+    ik: {cycle: [(upper, lower, target_world, pole_world)]}. Returns measured ground speed (m/s)."""
     prm = merge(params)
-    leg = (body.P['hip'][2] - body.P['ankle'][2])
-    out = {}
-    for g in ('walk', 'run'):
-        q = prm[g]
-        stride = 2 * 2 * leg * math.sin(math.radians(q['hip'])) * 0.95
-        out[g] = stride / q['seconds']
-    return out
+    spec = dict(CYCLES[name])
+    over = prm.get(name, {})
+    seconds = over.get('seconds', spec['seconds'])
+    scale = {k: v for k, v in over.items() if k != 'seconds'}
+    fps = prm['fps']
+    n = max(2, int(round(seconds * fps)))
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    arm_ob.animation_data_create()
+    arm_ob.animation_data.action = act
+    p = Poser(arm_ob)
+    pts = contact_points(body)
+    p.clear()
+    rest_min = lowest_contact(p, pts)
+    poses = []
+    for i in range(n):
+        t = i / n
+        p.clear()
+        base_pose(p, prm)
+        apply_channels(p, spec, t, scale)
+        for upper, lower, target, pole in (ik or {}).get(name, []):
+            p.ik2(upper, lower, target, pole)
+        poses.append((dict(p.rot), dict(p.loc)))
+    # ground pass
+    mode = spec.get('ground')
+    corr = np.zeros(n)
+    if mode:
+        low = np.zeros(n)
+        for i, (rot, loc) in enumerate(poses):
+            p.rot, p.loc = rot, loc
+            low[i] = lowest_contact(p, pts)
+        corr = rest_min - low
+        if mode == 'stance':
+            s0, s1 = spec['stance']
+            stance = np.array([any(s0 <= (i / n + off) % 1.0 <= s1 for off in (0.0, 0.5)) for i in range(n)])
+            idx = np.nonzero(stance)[0]
+            if len(idx):
+                ext = np.concatenate([idx - n, idx, idx + n])
+                corr = np.interp(np.arange(n), ext, np.tile(corr[idx], 3))
+    fk_frames = []
+    for i, (rot, loc) in enumerate(poses):
+        p.rot, p.loc = rot, dict(loc)
+        p.loc['Hips'] = p.loc.get('Hips', Vector()) + Vector((0, 0, float(corr[i])))
+        p.key(i + 1)
+        fk_frames.append(p.fk())
+    p.rot, p.loc = poses[0][0], dict(poses[0][1])
+    p.loc['Hips'] = p.loc.get('Hips', Vector()) + Vector((0, 0, float(corr[0])))
+    p.key(n + 1)                                  # closing key = first pose (seamless loop)
+    if dangles:
+        simulate_dangles(arm_ob, dangles, list(range(1, n + 2)), fps, fk_frames)
+    for fc in _fcurves(act):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
+    act.frame_range = (1, n + 1)
+    # measured ground speed: how fast the planted foot travels backward in the in-place loop
+    speed = 0.0
+    if name != 'idle':
+        ys = []
+        for side in ('Left', 'Right'):
+            sp = [(b, pt) for b, pt in pts if b.startswith(side)]
+            def low(i):
+                W, Hd, _ = fk_frames[i]
+                return min(((Hd[b] + W[b] @ (pt - p.head[b])) for b, pt in sp), key=lambda v: v.z)
+            for i in range(n):
+                a0, a1 = low(i), low((i + 1) % n)
+                if a0.z < rest_min + 0.008 and a1.z < rest_min + 0.008:
+                    ys.append((a1.y - a0.y) * fps)
+        speed = float(np.median(ys)) if ys else 0.0
+    arm_ob.animation_data.action = None
+    track = arm_ob.animation_data.nla_tracks.new()
+    track.name = name
+    track.strips.new(name, 1, act)
+    arm_ob[f"speed_{name}"] = speed
+    return speed

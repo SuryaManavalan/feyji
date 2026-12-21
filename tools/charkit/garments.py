@@ -19,6 +19,9 @@ def take_tags():
     return t
 
 
+from .sdf import folds as _sdf_folds
+
+
 def zband(z0, z1, k=0.0):
     """Region between heights z0..z1."""
     return INT(plane((0, 0, -1), -z0), plane((0, 0, 1), z1), k=k)
@@ -29,14 +32,23 @@ def ang(p, cx=0.0, cy=0.0):
 
 
 # ================================================================== generic cloth/leather builders
-def shell_garment(base, out=0.004, thick=0.012, region=None, cuts=(), folds=None, k=0.004):
-    """Garment = shell offset from `base`, clipped to `region`, minus `cuts`, with optional fold displacement."""
-    g = shell(base if folds is None else displace(base, folds), out, thick)
+def shell_garment(base, out=0.004, thick=0.012, region=None, cuts=(), folds=None, k=0.004, hem=None, surface=None):
+    """Garment = shell offset from `base` (displaced by `folds`), clipped to `region`, minus `cuts`.
+    hem=(width, height): a rolled hem / edge binding, thicker by `height` within `width` of every edge.
+    surface: extra displacement of the finished shell (e.g. quilting), applied to both faces."""
+    b = base if folds is None else displace(base, folds)
+    g = shell(b, out, thick)
+    edges = ([region] if region is not None else []) + list(cuts)
+    if hem is not None and edges:
+        w, h = hem
+        rim = shell(b, out - h * 0.5, thick + h)
+        near = lambda p: np.min(np.stack([np.abs(e(p)) for e in edges]), axis=0) - w
+        g = U(g, INT(rim, near, k=w * 0.5), k=h)
     if region is not None:
         g = INT(g, region, k=k)
     for c in cuts:
         g = SUB(g, c, k=k * 1.5)
-    return g
+    return g if surface is None else displace(g, surface)
 
 
 def strap(base, a, b, width, out=0.014, thick=0.0055, region=None, perp=(0, 1, 0)):
@@ -45,21 +57,27 @@ def strap(base, a, b, width, out=0.014, thick=0.0055, region=None, perp=(0, 1, 0
     return INT(s, region, k=0.002) if region is not None else s
 
 
-def tapered_drape(base, a, b, widths, zs, out=0.022, thick=0.010, zmin=None, folds=0.0022):
-    """Wide cloth band (shawl/sash-over-shoulder) from a to b, width varying with height."""
-    n = nrm(np.cross(np.asarray(b) - np.asarray(a), A(0, 1, 0)))
+def tapered_drape(base, a, b, widths, zs, out=0.022, thick=0.010, zmin=None, folds=0.0050, fray=0.008, seed=11):
+    """Wide cloth band (shawl/sash-over-shoulder) from a to b, width varying with height: irregular folds
+    running along the band, slightly ragged edges and a frayed lower end."""
+    e = nrm(np.asarray(b) - np.asarray(a))
+    n = nrm(np.cross(e, A(0, 1, 0)))
     a = np.asarray(a, dtype=np.float64)
-    band = lambda p: np.abs((p - a) @ n) - np.interp(p[:, 2], zs, widths)
-    s = INT(shell(base, out, thick), band, k=0.004)
+    rag = lambda p: 0.003 * fbm(p * 45.0, 2, seed=seed)
+    band = lambda p: np.abs((p - a) @ n) - np.interp(p[:, 2], zs, widths) - rag(p)
+    surf = displace(base, _sdf_folds(26.0, folds, along=e, stretch=4.0, seed=seed))
+    s = INT(shell(surf, out, thick), band, k=0.004)
     if zmin is not None:
-        s = INT(s, plane((0, 0, -1), -zmin), k=0.004)
-    return displace(s, lambda p: folds * np.sin(((p - a) @ n) * 260) + 0.5 * folds * np.sin(p[:, 2] * 70))
+        s = INT(s, lambda p: (zmin + fray * fbm(p * 60.0, 2, seed=seed + 1)) - p[:, 2], k=0.002)
+    return s
 
 
-def wrap_band(base, z0, z1, out=0.006, thick=0.02, folds=0.0016):
-    """Wrapped cloth band (sash, waistcloth)."""
+def wrap_band(base, z0, z1, out=0.006, thick=0.02, folds=0.0024, seed=5):
+    """Wrapped cloth band (sash, waistcloth): horizontal compression folds plus twisted bunching."""
+    comp = _sdf_folds(70.0, folds, across=(0, 0, 1), stretch=4.0, seed=seed)
+    bunch = _sdf_folds(18.0, folds * 1.3, along=(0, 0, 1), stretch=1.6, sharp=False, seed=seed + 1)
     s = INT(shell(base, out, thick), zband(z0, z1), k=0.006)
-    return displace(s, lambda p: folds * np.sin(p[:, 2] * 190) + 0.6 * folds * np.sin(ang(p) * 11 + p[:, 2] * 40))
+    return displace(s, lambda p: comp(p) + bunch(p))
 
 
 def belt(base, z0, z1, out=0.024, thick=0.008, buckle=True, studs=16, stud_r=0.0045):
@@ -149,23 +167,31 @@ def limb_cuff(limb, a, b, t0, t1, out=0.003, thick=0.010, rings=(), ring_out=0.0
     d = nrm(b - a)
     L = np.linalg.norm(b - a)
     mid = a + d * L * (t0 + t1) / 2
-    c = INT(shell(limb, out, thick), slab(mid, d, L * (t1 - t0) / 2), k=0.003)
+    crease = _sdf_folds(90.0, 0.0009, across=d, stretch=3.0, seed=21)
+    c = INT(shell(displace(limb, crease), out, thick), slab(mid, d, L * (t1 - t0) / 2), k=0.003)
     parts = [c]
     for t in rings:
         parts.append(INT(shell(limb, ring_out, ring_thick), slab(a + d * L * t, d, ring_w), k=0.001))
     return U(*parts)
 
 
-def baggy_shorts(body, hem_z, waist_z=1.02, flare=1.0, seat_pad=0.022, folds=1.0, thick=0.0065):
-    """Dhoti / baggy shorts: gathered at the waist, two flared legs, vertical folds, open hem."""
+def baggy_shorts(body, hem_z, waist_z=1.02, flare=1.0, seat_pad=0.022, folds=1.0, thick=0.0065,
+                 hem_roll=(0.010, 0.0030), hem_wave=0.006, seed=3):
+    """Dhoti / baggy shorts: gathered at the waist (dense short folds), heavy irregular pipe folds that
+    grow below the waist, diagonal drag folds toward the crotch, a rolled and slightly uneven hem."""
+    k = body.k
     vol = baggy_volume(body, waist_z, flare, seat_pad)
-    def fold(p):
-        s = np.sign(p[:, 0])
-        a = np.arctan2(p[:, 1], p[:, 0] - s * body.P['hip'][0])
-        t = np.clip((waist_z - p[:, 2]) / 0.4, 0, 1)
-        return folds * (0.0055 * np.sin(a * 7 + p[:, 2] * 9) + 0.003 * np.sin(a * 15 - p[:, 2] * 25)) * t
-    d = shell(displace(vol, fold), 0.0, thick)
-    return INT(d, zband(hem_z, waist_z - 0.02), k=0.004)
+    fall = lambda p: smooth01((waist_z - p[:, 2]) / (0.12 * k))
+    gath = lambda p: smooth01(1 - (waist_z - p[:, 2]) / (0.08 * k)) * (p[:, 2] < waist_z)
+    pipe = _sdf_folds(20.0 / k, 0.0060 * k * folds, along=(0, 0, 1), stretch=4.5, mask=fall, seed=seed)
+    gather = _sdf_folds(70.0 / k, 0.0022 * k * folds, along=(0, 0, 1), stretch=2.5, mask=gath, seed=seed + 1)
+    drags = [_sdf_folds(28.0 / k, 0.0030 * k * folds, along=(0.45 * s, 0, 1), stretch=3.5, seed=seed + 2 + i,
+                        mask=lambda p, s=s: (p[:, 0] * s > 0) * smooth01(1 - np.abs(p[:, 0]) / (0.12 * k)) * fall(p))
+             for i, s in enumerate((1, -1))]
+    base = displace(vol, lambda p: pipe(p) + gather(p) + drags[0](p) + drags[1](p))
+    hz = lambda p: hem_z + hem_wave * k * fbm(p * (14.0 / k), 2, seed=seed + 7)
+    region = lambda p: np.maximum(hz(p) - p[:, 2], p[:, 2] - (waist_z - 0.02))
+    return shell_garment(base, 0.0, thick, region=region, hem=(hem_roll[0] * k, hem_roll[1] * k))
 
 
 def baggy_volume(body, waist_z=1.02, flare=1.0, seat_pad=0.022):
@@ -191,8 +217,10 @@ def hanging_panel(surface, x, top_z, length, width_top, width_bottom, side_sign=
         q[:, 1] += curve * q[:, 0] ** 2 / 0.05 - 0.04 * (q[:, 2] + length / 2 + 0.01)
         width = width_top + (width_bottom - width_top) * np.clip((length / 2 - q[:, 2]) / length, 0, 1)
         dx = np.abs(q[:, 0]) - width
-        dy = np.abs(q[:, 1] + pleats * np.sin(q[:, 0] * pleat_freq)) - thick
-        dz = np.abs(q[:, 2]) - length / 2
+        pl = pleats * (np.sin(q[:, 0] * pleat_freq + 2.0 * fbm(p * 30.0, 2, seed=9)) +
+                       0.5 * fbm(p * np.array([90.0, 90.0, 18.0]), 2, seed=10))
+        dy = np.abs(q[:, 1] + pl) - thick
+        dz = np.abs(q[:, 2] + 0.005 * fbm(p * 35.0, 2, seed=12) * (q[:, 2] < 0)) - length / 2
         dd = np.stack([dx, dy, dz], 1)
         return np.linalg.norm(np.maximum(dd, 0), axis=1) + np.minimum(dd.max(1), 0)
     return f
@@ -213,7 +241,7 @@ def hair_cap(body, thick=0.012, strand_amp=0.0005, back_volume=(0.062, 0.040, 0.
     head = body.face.sdf()
     H, k = body.face.H, body.k
     cap = INT(shell(head, -0.002 * k, thick * k), hairline(body, **line), k=0.004)
-    cap = displace(cap, lambda p: strand_amp * np.sin(ang(p) * 60 + (p[:, 2] - body.face.c[2]) * 40))
+    cap = displace(cap, _sdf_folds(110.0, max(strand_amp, 0.0009), along=(0, 0.8, 0.6), stretch=6.0, seed=41))
     parts = [cap]
     if back_volume:
         back = INT(ellipsoid(H(0, 0.070, -0.070), A(*back_volume) * k), offset(head, (thick + 0.001) * k), k=0.005)
@@ -239,7 +267,7 @@ def headband(body, front=(0, -0.09, 0.060), normal=(0, 0.254, 0.967), width=0.03
     H, k = body.face.H, body.k
     n = nrm(A(*normal))
     band = INT(shell(head, out * k, thick * k), slab(H(*front), n, width * k / 2), k=0.003)
-    band = displace(band, lambda p: 0.0012 * np.sin((p - body.face.c) @ n * 520))
+    band = displace(band, _sdf_folds(120.0, 0.0013, across=n, stretch=4.0, seed=31))
     parts = [band]
     if knot is not None:
         kc = H(*knot)
@@ -304,8 +332,33 @@ def brows(body, thickness=1.0, height=1.0):
 
 
 # ================================================================== torso armour
+def plate_grid(centre_y=0.0, radius=0.16, cell=0.030, groove=(0.0022, 0.0013), stud=(0.0042, 0.0022), z0=0.0):
+    """Studded plate grid for armour (displacement + a stud SDF for tagging): grid lines in
+    (arc length around the torso, height); grooves sink, studs rise at the line crossings."""
+    def uv(p):
+        u = np.arctan2(p[:, 0], -(p[:, 1] - centre_y)) * radius
+        return u, p[:, 2] - z0
+    def lines(p):
+        u, z = uv(p)
+        gu = np.abs((u / cell) % 1.0 - 0.5) * cell
+        gz = np.abs((z / cell) % 1.0 - 0.5) * cell
+        return gu, gz
+    def disp(p):
+        gu, gz = lines(p)
+        gl = np.minimum(cell / 2 - gu, cell / 2 - gz)
+        d = groove[1] * smooth01(1 - gl / groove[0])
+        dc = np.hypot(cell / 2 - gu, cell / 2 - gz)
+        bump = stud[1] * np.sqrt(np.clip(1 - (dc / stud[0]) ** 2, 0, 1))
+        return d - bump - 0.0004 * fbm(p * 140.0, 2, seed=51)
+    def studs(p):
+        gu, gz = lines(p)
+        return np.hypot(cell / 2 - gu, cell / 2 - gz) - stud[0] * 0.7     # tag only the stud crowns
+    return disp, studs
+
+
 def cuirass(body, bottom=1.005, armhole=(0.215, 0.010, 1.330, 0.070, 0.115, 0.125), neck_r=0.074,
-            neckline=(0, -0.10, 1.475, 0.070, 0.07, 0.050), out=0.003, thick=0.013):
+            neckline=(0, -0.10, 1.475, 0.070, 0.07, 0.050), out=0.003, thick=0.013, grid=True,
+            binding=(0.010, 0.0035)):
     """Sleeveless torso armour / vest (reference-height coordinates mapped through body.T)."""
     base = body.torso_sdf()
     T, k = body.T, body.k
@@ -316,4 +369,12 @@ def cuirass(body, bottom=1.005, armhole=(0.215, 0.010, 1.330, 0.070, 0.115, 0.12
     cuts.append(cylinder(T(0, 0.020, 1.56), neck_r * k * body.neck_girth, 0.09 * k))
     nx, ny, nz, nrx, nry, nrz = neckline
     cuts.append(ellipsoid(T(nx, ny, nz), A(nrx, nry, nrz) * k))
-    return shell_garment(base, out * k, thick * k, region=plane((0, 0, -1), -body.T(0, 0, bottom)[2]), cuts=cuts)
+    surf = None
+    if grid:
+        disp, studs = plate_grid(centre_y=0.01 * k, radius=0.16 * k, cell=0.030 * k, z0=body.T(0, 0, bottom)[2])
+        tag('brass', studs)
+        surf = disp
+    wr = _sdf_folds(50.0, 0.0012, across=(0, 0, 1), stretch=3.0, seed=55,
+                    mask=lambda p: smooth01(1 - (p[:, 2] - body.T(0, 0, bottom)[2]) / (0.08 * k)))
+    return shell_garment(base, out * k, thick * k, region=plane((0, 0, -1), -body.T(0, 0, bottom)[2]), cuts=cuts,
+                         hem=(binding[0] * k, binding[1] * k), surface=(lambda p: surf(p) + wr(p)) if surf else wr)

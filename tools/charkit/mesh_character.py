@@ -64,6 +64,10 @@ def main():
             v, fc = drop_islands(*mesh(f, lo, hi, pc.lo_step))
             save(os.path.join(out, f"{nm}.npz"), v, fc, tags)
             print(f"MESH {nm:12s} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
+        if pc.hi_step:
+            v, fc = drop_islands(*mesh(f, lo, hi, pc.hi_step))
+            save(os.path.join(out, f"{nm}.hi.npz"), v, fc, tags)
+            print(f"MESH {nm}.hi  {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
         for i, (rlo, rhi, step) in enumerate(pc.hi_regions):
             v, fc = drop_islands(*mesh(f, rlo, rhi, step))
             save(os.path.join(out, f"{nm}.hi{i}.npz"), v, fc, tags)

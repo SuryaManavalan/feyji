@@ -134,12 +134,13 @@ def surface_along(f, origin, direction, tmax=0.6, step=0.0005):
 
 
 def project(f, pts, direction=(0, 1, 0), back=0.06, tmax=0.2, step=0.0002):
-    """Project points onto the surface of f by marching along `direction` from `back` before each point.
-    Points that never hit keep their position."""
-    d = A(direction) / np.linalg.norm(direction)
+    """Project points onto the surface of f by marching along `direction` (one vector, or one per point)
+    from `back` before each point. Points that never hit keep their position."""
     P = np.atleast_2d(A(pts))
+    d = np.broadcast_to(A(direction), P.shape)
+    d = d / np.linalg.norm(d, axis=1, keepdims=True)
     ts = np.arange(0, tmax, step)
-    Q = (P - d * back)[:, None, :] + ts[None, :, None] * d
+    Q = (P - d * back)[:, None, :] + ts[None, :, None] * d[:, None, :]
     v = f(Q.reshape(-1, 3)).reshape(len(P), len(ts))
     inside = v < 0
     hit = inside.any(1)
@@ -153,12 +154,30 @@ def stroke(f, pts, radii, depth, direction=(0, 1, 0), mode='carve'):
     """Sculpting brush stroke on the surface of f: a tapered tube laid along pts (projected onto f along
     `direction`). mode 'carve' sinks it `depth` into the surface (use with SUB), 'add' raises it `depth`
     above (use with U). radii: one per point or a scalar."""
-    d = A(direction) / np.linalg.norm(direction)
-    S = project(f, pts, d)
+    P = np.atleast_2d(A(pts))
+    d = np.broadcast_to(A(direction), P.shape)
+    d = d / np.linalg.norm(d, axis=1, keepdims=True)
+    S = project(f, P, d)
     r = np.broadcast_to(A(radii), (len(S),))
     # carve: innermost point of the tube sits `depth` below the surface; add: outermost `depth` above it
-    C = S + d[None] * ((depth - r) if mode == 'carve' else (r - depth))[:, None]
+    C = S + d * ((depth - r) if mode == 'carve' else (r - depth))[:, None]
     return chain(list(C), list(r)) if len(C) > 1 else sphere(C[0], r[0])
+
+
+def toward_axis(pts, a, b):
+    """Per-point directions from each point toward its closest point on segment a-b (for limb strokes)."""
+    P, a, b = np.atleast_2d(A(pts)), A(a), A(b)
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+    return (a + t[:, None] * ab) - P
+
+
+def limb_stroke(f, pts, radii, depth, a, b, mode='carve'):
+    """Stroke on a limb: points are projected toward the limb axis a-b (muscle separations, tendons)."""
+    P = np.atleast_2d(A(pts))
+    d = toward_axis(P, a, b)
+    d = d / np.linalg.norm(d, axis=1, keepdims=True)
+    return stroke(f, P - d * 0.06, radii, depth, d, mode)
 
 
 def lens2(u, w, half_width, up, down, peak_up=0.0, peak_down=0.0):
@@ -169,6 +188,74 @@ def lens2(u, w, half_width, up, down, peak_up=0.0, peak_down=0.0):
     du = np.hypot(u - peak_up, w - (up - Ru)) - Ru
     dd = np.hypot(u - peak_down, w - (Rd - down)) - Rd
     return np.maximum(du, dd)
+
+
+# ------------------------------------------------------------- noise
+def _hash3(ix, iy, iz, seed):
+    h = (ix * 374761393 + iy * 668265263 + iz * 1440662683 + seed * 974634583) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    h = h ^ (h >> 16)
+    return (h & 0xFFFF) / 32767.5 - 1.0
+
+
+def vnoise(p, seed=0):
+    """Smooth 3D value noise in [-1, 1] at unit frequency (scale p before calling)."""
+    q = np.asarray(p, dtype=np.float64)
+    i = np.floor(q).astype(np.int64)
+    f = q - i
+    u = f * f * (3 - 2 * f)
+    out = 0.0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = ((u[:, 0] if dx else 1 - u[:, 0]) * (u[:, 1] if dy else 1 - u[:, 1]) *
+                     (u[:, 2] if dz else 1 - u[:, 2]))
+                out = out + w * _hash3(i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz, seed)
+    return out
+
+
+def fbm(p, octaves=3, gain=0.5, lacunarity=2.03, seed=0):
+    out, amp, norm = 0.0, 1.0, 0.0
+    q = np.asarray(p, dtype=np.float64)
+    for o in range(octaves):
+        out = out + amp * vnoise(q, seed + o * 17)
+        norm += amp
+        amp *= gain
+        q = q * lacunarity
+    return out / norm
+
+
+def _frame(axis):
+    a = A(axis) / np.linalg.norm(axis)
+    t = np.cross(a, (1, 0, 0) if abs(a[0]) < 0.9 else (0, 1, 0))
+    t /= np.linalg.norm(t)
+    return np.stack([np.cross(t, a), t, a], 1)        # columns: two perpendiculars, then axis
+
+
+def folds(freq=30.0, amp=0.004, along=None, across=None, stretch=5.0, octaves=2, sharp=True, seed=0, mask=None):
+    """Cloth/leather fold displacement (add to an SDF with displace). Irregular, not sinusoidal.
+    along: folds run along this direction (hanging pipe folds: along=z). across: folds run around it
+    (creases ringing a limb: across=limb axis). sharp: rounded ridges with crisp creases between.
+    mask(p) -> 0..1 scales the amplitude (e.g. growing with distance below a waistband)."""
+    if along is not None:
+        R = _frame(along)
+        sc = A((freq, freq, freq / stretch))
+    elif across is not None:
+        R = _frame(across)
+        sc = A((freq / stretch, freq / stretch, freq))
+    else:
+        R, sc = np.eye(3), A((freq, freq, freq))
+    def g(p):
+        q = (p @ R) * sc
+        n = fbm(q, octaves, seed=seed)
+        d = amp * (1.0 - 2.0 * np.abs(n)) if sharp else amp * n   # >0 = inward (crease), <0 = outward
+        return d * (mask(p) if mask is not None else 1.0)
+    return g
+
+
+def smooth01(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 # ------------------------------------------------------------- operators

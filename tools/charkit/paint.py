@@ -225,5 +225,59 @@ class Paint:
             self.where(mine & (r < pupil_r), pupil)
         return self
 
+    def weather(self, grime='grime', wear=None, dust='dust', cavity=0.6, edge=0.35, dust_amt=0.35,
+                dust_z=(0.0, 0.45), radius=0.006, mottle=0.18, seed_scale=38.0, metal_keep=True):
+        """Generic use-and-age pass for any piece: grime in creases, worn/lightened ridges, dust that
+        thickens toward the ground, plus large-scale colour mottling so no surface is a flat fill.
+        wear: colour for worn edges (default: the current colour lightened)."""
+        n = len(self.v)
+        cav = self.cavity(radius) if self.faces is not None else np.zeros(n)
+        rid = self.ridge(radius * 2.0) if self.faces is not None else np.zeros(n)
+        mot = self.noise(seed_scale) * 0.6 + self.noise(seed_scale * 3.1) * 0.4      # ~[-1, 1]
+        self.col = self.col * (1.0 + mottle * mot[:, None])
+        self.col = self.col * (1 - cavity * cav[:, None]) + _c(grime) * (cavity * cav[:, None])
+        wc = np.clip(self.col * 1.35 + 0.04, 0, 1) if wear is None else _c(wear)
+        we = (edge * rid * (0.6 + 0.4 * (mot > -0.2)))[:, None]
+        if metal_keep:
+            we = we * (1 - 0.5 * self.metal[:, None])
+        self.col = self.col * (1 - we) + wc * we
+        self.rough = np.clip(self.rough + 0.15 * cav - 0.12 * rid * (self.metal > 0.5), 0.03, 1)
+        z0, z1 = dust_z
+        dz = np.clip((z1 - self.z) / max(z1 - z0, 1e-6), 0, 1) ** 1.5
+        dm = (dust_amt * dz * np.clip(0.6 + 0.6 * self.noise(90.0), 0, 1))[:, None]
+        self.col = self.col * (1 - dm) + _c(dust) * dm
+        self.col = np.clip(self.col, 0, 1)
+        return self
+
+    def tone(self, **kw):
+        """Megabonk-style painted value steps (see tone_colors)."""
+        if self.faces is not None:
+            self.col = tone_colors(self.col, self.v, self.faces, **kw)
+        return self
+
     def out(self):
         return self.col, self.rough, self.metal, self.aux
+
+
+def vertex_normals(v, f):
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    vn = np.zeros_like(v)
+    for i in range(3):
+        np.add.at(vn, f[:, i], fn)
+    return vn / np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]
+
+
+def tone_colors(col, v, faces, light=(-0.45, -0.55, 0.70), steps=3, strength=0.22, warm=0.06, top=0.10):
+    """Painted value steps: a soft key light from above-front-left is quantised into `steps` hard bands and
+    multiplied into the albedo (warm lights, cool shadows), plus a little top-down gradient, so forms read
+    as blocky hand-shaded pixel art before any real lighting. Character.style['tone'] holds the kwargs."""
+    v = np.asarray(v, dtype=np.float64)
+    vn = vertex_normals(v, np.asarray(faces))
+    L = np.asarray(light, dtype=np.float64)
+    L /= np.linalg.norm(L)
+    d = np.clip(vn @ L * 0.5 + 0.5, 0, 1)
+    q = np.round(d * steps) / steps
+    zt = (v[:, 2] - v[:, 2].min()) / max(np.ptp(v[:, 2]), 1e-6)
+    g = (1.0 + strength * (q - 0.5) * 2.0) * (1.0 + top * (zt - 0.5) * (np.ptp(v[:, 2]) > 0.5))
+    tint = np.stack([1 + warm * (q - 0.5), np.ones_like(q), 1 - warm * (q - 0.5)], 1)
+    return np.clip(np.asarray(col) * g[:, None] * tint, 0, 1)

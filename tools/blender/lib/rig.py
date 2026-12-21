@@ -38,7 +38,9 @@ def bone_layout(body):
     return B
 
 
-def build_armature(body, name="Armature"):
+def build_armature(body, name="Armature", dangles=()):
+    """Humanoid armature from the body's landmarks, plus one bone per resolved dangle
+    (dict with name, parent, pivot, tip)."""
     arm = bpy.data.armatures.new(name)
     ob = kit.link(bpy.data.objects.new(name, arm))
     kit.activate(ob)
@@ -48,6 +50,11 @@ def build_armature(body, name="Armature"):
         eb = arm.edit_bones.new(n)
         eb.head, eb.tail = Vector(tuple(h)), Vector(tuple(t))
         eb.align_roll(Vector((0, -1, 0)) if abs((eb.tail - eb.head).normalized().y) < 0.9 else Vector((0, 0, 1)))
+    for dg in dangles:
+        eb = arm.edit_bones.new(dg['name'])
+        eb.head, eb.tail = Vector(dg['pivot']), Vector(dg['tip'])
+        eb.align_roll(Vector((0, -1, 0)))
+        lay[dg['name']] = (dg['pivot'], dg['tip'], dg['parent'])
     for n, (h, t, par) in lay.items():
         if par:
             eb = arm.edit_bones[n]
@@ -153,6 +160,30 @@ def _arm_mod(mesh, arm):
     m = mesh.modifiers.get("Armature") or mesh.modifiers.new("Armature", 'ARMATURE')
     m.object = arm
     mesh.parent = arm
+
+
+def dangle_weights(mesh, dg, blend=None, radius=None):
+    """Hand a piece (or its far part) to a dangle bone. blend=(d0, d1): weight ramps from 0 to 1 between
+    those distances along pivot->tip, scaling down the piece's existing weights; None = fully rigid."""
+    P, Tp = Vector(dg['pivot']), Vector(dg['tip'])
+    ax = (Tp - P).normalized()
+    g = mesh.vertex_groups.get(dg['name']) or mesh.vertex_groups.new(name=dg['name'])
+    for v in mesh.data.vertices:
+        rel = v.co - P
+        along = rel.dot(ax)
+        if blend is None:
+            w = 1.0
+        else:
+            u = max(0.0, min(1.0, (along - blend[0]) / (blend[1] - blend[0])))
+            w = u * u * (3 - 2 * u)
+        if radius is not None and (rel - ax * along).length > radius:
+            w = 0.0
+        if w <= 0:
+            continue
+        for ge in v.groups:
+            if ge.group != g.index:
+                mesh.vertex_groups[ge.group].add([v.index], ge.weight * (1 - w), 'REPLACE')
+        g.add([v.index], w, 'REPLACE')
 
 
 def bind(mesh, arm):

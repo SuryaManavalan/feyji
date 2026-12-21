@@ -14,7 +14,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path[:0] = [os.path.join(HERE, "lib"), os.path.join(ROOT, "tools")]
 import bpy, bmesh
 import numpy as np
-import kit, shade, matlib, rig, anim
+import kit, shade, matlib, rig, anim, pixel
 from mathutils import Vector
 
 NAME, STAGE = (kit.args() + ["chola_warrior", "low"])[:2]
@@ -234,6 +234,10 @@ def set_paint(ob, pc, v, tags, faces=None):
     col, rough, metal, aux = (pc.paint(v.astype(np.float64), tags, faces=faces) if wants_faces
                               else pc.paint(v.astype(np.float64), tags))
     col = np.asarray(col)
+    tone = CH.style.get('tone')
+    if tone and faces is not None and len(v) > 0:
+        from charkit.paint import tone_colors
+        col = tone_colors(col, v, faces, **tone)
     lin = np.where(col <= 0.04045, col / 12.92, ((col + 0.055) / 1.055) ** 2.4)
     me = ob.data
     ca = me.color_attributes.new("pc", 'FLOAT_COLOR', 'POINT')
@@ -248,7 +252,7 @@ def load_hi(nm, pc):
         o.name = "hi_" + nm
         set_paint(o, pc, np.array([vv.co[:] for vv in o.data.vertices]), None)
         return [o]
-    v, f, tags = npz(os.path.join(SDF, f"{nm}.npz"))
+    v, f, tags = npz(os.path.join(SDF, f"{nm}.hi.npz" if pc.hi_step else f"{nm}.npz"))
     if pc.hi_regions:     # drop coarse faces where a finer region mesh takes over
         cen = v[f].mean(1)
         keep = np.ones(len(f), bool)
@@ -285,7 +289,7 @@ def stage_bake():
         tgts.append(m)
     shade.set_target_image(tgts, imgs['ao'])
     for nm, lo in los.items():
-        shade.bake('AO', lo, samples=48)
+        shade.bake('AO', lo, samples=48, margin=16)
     print("BAKE ao")
     for nm, lo in los.items():
         pc = CH.pieces[nm]
@@ -296,7 +300,7 @@ def stage_bake():
         for mode, key, kind in (('bsdf', 'normal', 'NORMAL'), ('color', 'color', 'EMIT'), ('rm', 'rm', 'EMIT')):
             shade.set_mode([bm], mode)
             shade.set_target_image(tgts, imgs[key])
-            shade.bake(kind, lo, his, extrusion=0.010, ray=0.03, samples=1 if kind == 'EMIT' else 4)
+            shade.bake(kind, lo, his, extrusion=0.010, ray=0.03, samples=1 if kind == 'EMIT' else 4, margin=16)
         for h in his:
             me = h.data
             bpy.data.objects.remove(h)
@@ -315,15 +319,40 @@ def stage_bake():
     print("BAKE saved textures")
 
 
+def stage_pixel():
+    """Pixel-art versions of the baked maps (tex/px_*.png), per Character.style['pixel']."""
+    px = CH.style.get('pixel')
+    if not px:
+        return
+    def load(nm, non_color):
+        im = bpy.data.images.load(os.path.join(TEX, f"{nm}.png"), check_existing=False)
+        im.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
+        return im, shade.image_np(im)
+    res = px.get('res', 512)
+    for nm, fn in (('color', lambda a: pixel.pixelate_color(a, **px)),
+                   ('rm', lambda a: pixel.pixelate_data(a, res)),
+                   ('normal', lambda a: pixel.pixelate_data(a, res, normal=True))):
+        im, a = load(nm, nm != 'color')
+        out = shade.new_image(f"px_{nm}", res, non_color=(nm != 'color'))
+        shade.np_image(out, fn(a))
+        out.filepath_raw = os.path.join(TEX, f"px_{nm}.png")
+        out.file_format = 'PNG'
+        out.save()
+    print(f"PIXEL {res}px, {px.get('colors')} colours")
+
+
 # ================================================================== rig
 def final_material():
     m = bpy.data.materials.new(f"M_{NAME}")
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]
+    pre = "px_" if CH.style.get('pixel') else ""
     def tex(nm, non_color, loc):
         t = nt.nodes.new('ShaderNodeTexImage')
-        t.image = bpy.data.images.load(os.path.join(TEX, f"{nm}.png"), check_existing=True)
+        t.image = bpy.data.images.load(os.path.join(TEX, f"{pre}{nm}.png"), check_existing=True)
+        if pre:
+            t.interpolation = 'Closest'         # exported as a NEAREST glTF sampler
         t.image.colorspace_settings.name = 'Non-Color' if non_color else 'sRGB'
         t.location = loc
         return t
@@ -342,13 +371,30 @@ def final_material():
     return m
 
 
+def resolve_dangles():
+    """Dangle specs -> dicts with world pivot/tip (from the pieces' low meshes when not given)."""
+    out = []
+    for dg in CH.dangles:
+        co = np.concatenate([np.array([v.co[:] for v in bpy.data.objects[nm].data.vertices]) for nm in dg.pieces])
+        z0, z1 = co[:, 2].min(), co[:, 2].max()
+        h = z1 - z0
+        pivot = dg.pivot if dg.pivot is not None else co[co[:, 2] > z1 - 0.08 * h].mean(0)
+        tip = dg.tip if dg.tip is not None else co[co[:, 2] < z0 + 0.08 * h].mean(0)
+        out.append(dict(name=dg.name, parent=dg.parent, pivot=[float(x) for x in pivot], tip=[float(x) for x in tip],
+                        freq=dg.freq, damping=dg.damping, limit=dg.limit,
+                        colliders=[list(c) for c in dg.colliders]))
+    return out
+
+
 def stage_rig():
     bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "low.blend"))
     for o in list(bpy.data.objects):
         if o.type != 'MESH':
             bpy.data.objects.remove(o)
     mat = final_material()
-    arm = rig.build_armature(BODY, f"{NAME}_rig")
+    dangles = resolve_dangles()
+    arm = rig.build_armature(BODY, f"{NAME}_rig", dangles)
+    arm["dangles"] = json.dumps(dangles)
     # 'skin' pieces (body, head, ...) get their own heat weights; 'transfer' pieces copy from CH.transfer_from
     for nm, pc in CH.pieces.items():
         if pc.rig != 'skin':
@@ -363,6 +409,13 @@ def stage_rig():
             rig.transfer_weights(o, src)
         else:
             rig.rigid(o, pc.rig)
+    for dg, spec_dg in zip(dangles, CH.dangles):
+        for nm in spec_dg.pieces:
+            o = bpy.data.objects[nm]
+            if spec_dg.blend is None:
+                o.vertex_groups.clear()
+            rig.dangle_weights(o, dg, spec_dg.blend, spec_dg.radius)
+        print(f"RIG dangle {dg['name']} <- {spec_dg.pieces}")
     objs = [bpy.data.objects[nm] for nm in CH.pieces]
     for o in objs:
         o.modifiers.clear()
@@ -370,8 +423,8 @@ def stage_rig():
     char = kit.join(objs, NAME)
     rig.bind(char, arm)
     for a in CH.anims:
-        anim.bake_cycle(arm, a, CH.motion)
-        print("ANIM", a)
+        sp = anim.bake_cycle(arm, a, BODY, CH.motion, dangles, CH.ik)
+        print(f"ANIM {a}" + (f"  ground speed {sp:.2f} m/s" if sp else ""))
     kit.save(os.path.join(OUT, "rigged.blend"))
 
 
@@ -383,7 +436,11 @@ def stage_export():
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_animations=True,
                               export_animation_mode='ACTIONS', export_image_format='WEBP',
                               export_skins=True, export_yup=True, export_apply=False)
-    meta = {'name': NAME, 'height': BODY.height, 'speeds': anim.speeds(BODY, CH.motion),
+    armob = bpy.data.objects[f"{NAME}_rig"]
+    meta = {'name': NAME, 'height': BODY.height,
+            'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in CH.anims if a != 'idle'},
+            'style': {'pixel': bool(CH.style.get('pixel')), 'outline': CH.style.get('outline'),
+                      'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3)},
             'anims': list(CH.anims), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
@@ -406,14 +463,15 @@ def stage_review():
         act = bpy.data.actions[a]
         for tr in arm.animation_data.nla_tracks:
             tr.mute = tr.name != a
-        n = int(act.frame_range[1])
-        for i, fr in enumerate((1, n // 4 + 1, n // 2 + 1, 3 * n // 4 + 1)):
-            sc.frame_set(fr)
-            kit.render_views(R, f"anim_{a}{i}", views=('q34',), center_z=h * 0.52, ortho=h * 1.15,
-                             res=(380, 560), engine='EEVEE')
+        n = int(act.frame_range[1]) - 1
+        for i in range(8):
+            sc.frame_set(1 + round(i * n / 8))
+            kit.render_views(R, f"anim_{a}{i}", views=('side',) if a != 'idle' else ('q34',),
+                             center_z=h * 0.52, ortho=h * 1.15, res=(300, 520), engine='EEVEE')
 
 
-STAGES = {'low': stage_low, 'bake': stage_bake, 'rig': stage_rig, 'export': stage_export, 'review': stage_review}
-for st in (['low', 'bake', 'rig', 'export', 'review'] if STAGE == 'all' else [STAGE] if STAGE in STAGES else []):
+STAGES = {'low': stage_low, 'bake': stage_bake, 'pixel': stage_pixel, 'rig': stage_rig, 'export': stage_export,
+          'review': stage_review}
+for st in (['low', 'bake', 'pixel', 'rig', 'export', 'review'] if STAGE == 'all' else [STAGE] if STAGE in STAGES else []):
     print("=== STAGE", st, flush=True)
     STAGES[st]()

@@ -15,10 +15,10 @@ HEM_Z = T(0, 0, 0.565)[2]
 
 PALETTE = {
     'skin': (0.42, 0.245, 0.155), 'skin_dark': (0.28, 0.15, 0.10), 'lips': (0.32, 0.15, 0.12),
-    'ash': (0.86, 0.83, 0.77), 'stubble': (0.23, 0.15, 0.11), 'dust': (0.45, 0.33, 0.24),
+    'ash': (0.86, 0.83, 0.77), 'stubble': (0.23, 0.15, 0.11), 'dust': (0.45, 0.33, 0.24), 'grime': (0.10, 0.07, 0.05),
     'hair': (0.055, 0.045, 0.04), 'indigo': (0.17, 0.21, 0.36), 'indigo_dk': (0.12, 0.15, 0.27),
-    'gold': (0.72, 0.53, 0.24), 'leather': (0.36, 0.20, 0.10), 'leather_dk': (0.25, 0.13, 0.07),
-    'brass': (0.80, 0.62, 0.30), 'brass_dk': (0.62, 0.46, 0.21), 'linen': (0.66, 0.60, 0.47),
+    'gold': (0.72, 0.53, 0.24), 'leather': (0.27, 0.18, 0.12), 'leather_dk': (0.17, 0.11, 0.075),
+    'brass': (0.80, 0.62, 0.30), 'brass_dk': (0.62, 0.46, 0.21), 'stud': (0.50, 0.37, 0.18), 'linen': (0.66, 0.60, 0.47),
     'rope': (0.60, 0.50, 0.34), 'bead': (0.38, 0.14, 0.07), 'conch': (0.92, 0.86, 0.76),
     'conch_lip': (0.93, 0.70, 0.58), 'grip': (0.36, 0.10, 0.07), 'sclera': (0.80, 0.74, 0.67),
     'iris': (0.16, 0.08, 0.04), 'pupil': (0.02, 0.02, 0.02),
@@ -46,6 +46,11 @@ def paint_skin(v, tags, faces=None):
         width = 0.0019 * (0.75 + 0.25 * np.sin(q[:, 0] * 610 + i * 2.1) + 0.15 * np.sin(q[:, 0] * 1730 + i))
         reach = 0.031 - 0.003 * i * np.sign(q[:, 0])
         pt.where((abs(q[:, 2] - bow) < width) & (abs(q[:, 0]) < reach) & (q[:, 1] < -0.07), 'ash', rough=0.9, aux=1)
+    # muscle definition below the neck: creases darkened, crests lit (reads as painted anatomy)
+    torso_m = (pt.z < T(0, 0, 1.47)[2])[:, None]
+    cav, rid = pt.cavity(0.010), pt.ridge(0.030)
+    pt.col = np.where(torso_m, pt.col * (1 - 0.40 * cav[:, None]) + PALETTE['skin_crease'] * (0.40 * cav[:, None]), pt.col)
+    pt.col = np.where(torso_m, pt.col * (1 - 0.22 * rid[:, None]) + PALETTE['skin_light'] * (0.22 * rid[:, None]), pt.col)
     pt.blend(((0.12 - pt.z) / 0.12) * 0.3, 'dust')
     return pt.out()
 
@@ -54,32 +59,40 @@ def paint_eyes(v, tags):
     return Paint(v, tags).eyes(body.face).out()
 
 
-def solid(col, rough, metal=0.0, **tagged):
-    """Paint rule: one colour, plus tag -> (colour, rough, metal) overrides."""
-    def f(v, tags):
-        pt = Paint(v, tags).fill(col, rough=rough, metal=metal)
+WEATHER = dict(cavity=0.55, edge=0.30, dust_amt=0.40, dust_z=(0.0, 0.50))
+
+
+def finish(pt, weather=None):
+    """Every piece ends with the same weathering pass (per-piece tweaks via `weather`)."""
+    return pt.weather(**{**WEATHER, **(weather or {})}).out()
+
+
+def solid(col, rough, metal=0.0, weather=None, **tagged):
+    """Paint rule: one colour, plus tag -> (colour, rough, metal) overrides, then weathering."""
+    def f(v, tags, faces=None):
+        pt = Paint(v, tags, faces).fill(col, rough=rough, metal=metal)
         for t, (c, r, m) in tagged.items():
             pt.where(pt.tag(t), c, rough=r, metal=m)
-        return pt.out()
+        return finish(pt, weather)
     return f
 
 
 BRASS = ('brass', 0.32, 1.0)
 
 
-def paint_dhoti(v, tags):
-    pt = Paint(v, tags).fill('indigo', rough=0.8)
+def paint_dhoti(v, tags, faces=None):
+    pt = Paint(v, tags, faces).fill('indigo', rough=0.8)
     pt.where(pt.zbelow(HEM_Z + 0.026), 'gold', rough=0.55, aux=1)
     pt.where(pt.zband(HEM_Z + 0.026, HEM_Z + 0.031), 'indigo_dk')
-    return pt.out()
+    return finish(pt, dict(cavity=0.7))
 
 
 def paint_panel(cx, width_top, width_bottom, top_z, length, border=0.011):
-    def f(v, tags):
-        pt = Paint(v, tags).fill('indigo', rough=0.8)
+    def f(v, tags, faces=None):
+        pt = Paint(v, tags, faces).fill('indigo', rough=0.8)
         w = width_top + (width_bottom - width_top) * ((top_z - pt.z) / length).clip(0, 1)
         pt.where((abs(pt.x - cx) > w - border) | (pt.z < top_z - length + 0.022), 'gold', rough=0.55, aux=1)
-        return pt.out()
+        return finish(pt, dict(cavity=0.7))
     return f
 
 
@@ -107,7 +120,8 @@ pieces = {
     'brows': Piece(lambda: brows(body), 60, 'hair', solid('hair', 0.75), rig='Head', lo_step=0.0008, density=1.4),
     'necklace': Piece(lambda: U(bead_ring(torso(), T(0, 0.010, 1.452), 0.088 * k), pendant(torso(), T(0, 0, 1.392)[2])),
                       420, 'bead', solid('bead', 0.5, brass=BRASS), lo_step=0.0018, density=1.2),
-    'cuirass': Piece(lambda: cuirass(body), 1100, 'leather_grid', solid('leather', 0.6), density=0.95),
+    'cuirass': Piece(lambda: cuirass(body), 1100, 'leather', solid('leather', 0.6, brass=('stud', 0.4, 1.0)), density=0.95,
+                     hi_step=0.0011),
     'straps': Piece(lambda: U(INT(U(strap(torso(), T(0.13, 0, 1.47), T(-0.13, 0, 1.02), 0.026),
                                     strap(torso(), T(-0.13, 0, 1.47), T(0.13, 0, 1.02), 0.026)),
                                   SUB(zband(T(0, 0, 1.01)[2], T(0, 0, 1.47)[2]),
@@ -125,7 +139,8 @@ pieces = {
     'rope_sling': Piece(lambda: rope_twist(strap(torso(), T(0.085, 0, 1.49), T(-0.175, 0, 0.98), 0.009, out=0.020,
                                                  thick=0.0085, region=plane((0, 0, -1), -T(0, 0, 0.95)[2]))),
                         160, 'rope', solid('rope', 0.9), lo_step=0.0024),
-    'sash': Piece(lambda: wrap_band(torso(), T(0, 0, 0.965)[2], T(0, 0, 1.07)[2]), 340, 'cloth', solid('indigo_dk', 0.8)),
+    'sash': Piece(lambda: wrap_band(torso(), T(0, 0, 0.965)[2], T(0, 0, 1.07)[2]), 340, 'cloth', solid('indigo_dk', 0.8),
+                  hi_step=0.0014),
     'belt': Piece(lambda: belt(torso(), T(0, 0, 1.012)[2], T(0, 0, 1.050)[2]), 380, 'leather',
                   solid('leather_dk', 0.55, brass=BRASS), lo_step=0.0025),
     'rope_belt': Piece(lambda: U(rope_loop(baggy_volume(body), T(0, 0, 0.945)[2]),
@@ -133,7 +148,7 @@ pieces = {
                                                [([(0, 0, 0), (0.006, -0.012, -0.08), (0.012, -0.010, -0.16)], [0.006, 0.0055, 0.005]),
                                                 ([(0, 0, 0), (-0.008, -0.006, -0.07), (-0.010, -0.004, -0.13)], [0.0055, 0.005, 0.0045])])),
                        320, 'rope', solid('rope', 0.9), rig='Hips', lo_step=0.0022),
-    'dhoti': Piece(lambda: baggy_shorts(body, HEM_Z), 1300, 'cloth', paint_dhoti, density=0.85),
+    'dhoti': Piece(lambda: baggy_shorts(body, HEM_Z, hem_wave=0.004), 1300, 'cloth', paint_dhoti, density=0.85, hi_step=0.0016),
     'front_panel': Piece(lambda: hanging_panel(baggy_volume(body), 0.015, T(0, 0, 0.97)[2], 0.34, 0.050, 0.080, -1),
                          260, 'cloth', paint_panel(0.015, 0.050, 0.080, T(0, 0, 0.97)[2], 0.34), rig='Hips', lo_step=0.002),
     'back_tuck': Piece(lambda: hanging_panel(baggy_volume(body), 0.0, T(0, 0, 0.99)[2], 0.26, 0.034, 0.034, +1,
@@ -141,7 +156,7 @@ pieces = {
                        80, 'cloth', paint_panel(0.0, 0.034, 0.034, T(0, 0, 0.99)[2], 0.26), rig='Hips', lo_step=0.002),
     'bracers': Piece(lambda: U(*[limb_cuff(body.forearm_sdf(s), body.L('elbow', s), body.L('wrist', s), 0.32, 0.92,
                                            rings=(0.40, 0.84)) for s in (1, -1)]),
-                     520, 'leather', solid('leather', 0.55)),
+                     520, 'leather', solid('leather', 0.55), hi_step=0.0012),
     'anklets': Piece(lambda: U(*[INT(shell(body.shin_sdf(s), 0.002, 0.008),
                                      slab(body.L('ankle', s) + A(0, 0, 0.040 * k), (0, 0, 1), 0.013), k=0.002)
                                  for s in (1, -1)]),
@@ -155,4 +170,36 @@ pieces = {
                     650, 'brass', solid('brass_dk', 0.4, 1.0, brass_hi=('brass', 0.28, 1.0)), rig='Spine2', density=0.65),
 }
 
-CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE)
+# ------------------------------------------------------------------ motion
+THIGHS = [('LeftUpLeg', 0.115 * k), ('RightUpLeg', 0.115 * k)]
+_hd = np.array([-0.02, -0.55, 0.83]); _hd /= np.linalg.norm(_hd)
+GRIP = np.array(SWORD_PATH[0]) + _hd * 0.062 * k
+KNOT = H(0, 0.110, 0.012)
+TASSEL_KNOT = T(-0.075, -0.150, 0.925)
+
+dangles = [
+    Dangle('SwordSwing', 'Hips', ['sword'], pivot=tuple(SWORD_PATH[0]), tip=tuple(SWORD_PATH[-1]),
+           freq=2.0, damping=0.30, limit=22, colliders=[THIGHS[0]]),
+    Dangle('ConchSwing', 'Hips', ['conch'], freq=1.6, damping=0.16, limit=40, colliders=[THIGHS[1]]),
+    Dangle('FrontPanel', 'Hips', ['front_panel'], blend=(0.03 * k, 0.22 * k), freq=1.7, damping=0.30, limit=40,
+           colliders=THIGHS),
+    Dangle('BackTuck', 'Hips', ['back_tuck'], blend=(0.03 * k, 0.18 * k), freq=1.8, damping=0.30, limit=35,
+           colliders=THIGHS),
+    Dangle('Tassels', 'Hips', ['rope_belt'], pivot=tuple(TASSEL_KNOT), tip=tuple(TASSEL_KNOT + np.array([0.01, -0.01, -0.20]) * k),
+           blend=(0.0, 0.08 * k), radius=0.07 * k, freq=1.5, damping=0.15, limit=45, colliders=[THIGHS[1]]),
+    Dangle('BandTails', 'Head', ['headband'], pivot=tuple(KNOT), tip=tuple(KNOT + np.array([0, 0.02, -0.09]) * k),
+           blend=(0.012 * k, 0.06 * k), radius=0.06 * k, freq=1.6, damping=0.20, limit=45),
+    Dangle('ShieldBounce', 'Spine2', ['shield'], freq=3.2, damping=0.40, limit=6),
+]
+
+# idle: left hand resting on the sword hilt (wrist target just above/outside the grip, elbow out and back)
+ik = {'idle': [('LeftArm', 'LeftForeArm', tuple(GRIP + np.array([0.045, 0.035, 0.055]) * k), (0.55, 0.8, -0.1))]}
+
+STYLE = {
+    'tone': dict(steps=3, strength=0.16, warm=0.03),
+    'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
+    'outline': dict(width=0.011, color=(0.05, 0.035, 0.03)),
+}
+
+CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik,
+                      style=STYLE)
