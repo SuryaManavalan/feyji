@@ -20,6 +20,8 @@ export const Mover = (tuning) => ({
   sprinting: false, sprintLatched: false, crouched: false, wasCrouched: false, sprintAgo: 99, aiming: false, turning: false,
   sliding: null,                   // {t, dir, speed}
   slideQueued: null,               // {resume}: slide on landing (crouch in the air, or slid off a ledge)
+  turnAnim: null,                  // clip-driven turn in place {name, t, dur, from, scale, track}
+  stagger: null,                   // heavy-hit reaction owning the body {name, t, dur, track}
   mantling: null,                  // {name, t, dur, from, to, track, riseEnd, fwdEnd}
   jumpQueued: -1, takeoffIn: -1,
   rootMotion: new THREE.Vector3(), // world displacement requested by actions this step

@@ -51,13 +51,15 @@ Animator, mixer or anything in `render/`.
 1. **pre** (`input`): devices sampled, camera look applied, Intents written. Pressed actions accumulate until a
    fixed step has seen them.
 2. **fixed**, 0..n times at exactly 1/60 s:
-   - `sim`: Equipment -> Combat -> Movement (abilities run inside it in `abilities/index.js` order)
+   - `sim`: Equipment -> Combat (hit detection -> `damage`) -> HitReaction (event-driven) -> Movement
+     (abilities run inside it in `abilities/index.js` order, then facing / turn in place)
    - `physics`: root motion fed to controllers, world stepped, controller events -> game events
    - `postSim`: Intent one-shots cleared
 3. **frame** with interpolation `alpha`: `animate` (models placed at interpolated bodies, Animators driven),
    `camera`, `render`, `ui`.
 
-Systems are objects `{ phase, init?(game), update(game, dt, alpha?) }` registered with `game.addSystem`.
+Systems are objects `{ phase, init?(game), update?(game, dt, alpha?) }` registered with `game.addSystem`
+(event-driven systems subscribe in `init` and may omit `update`).
 Order within a phase is registration order (see `main.js`).
 
 ## Entities and components
@@ -68,9 +70,9 @@ Components are plain objects in `game.world` (`World.add(id, name, data)`; query
 | component | owner (writes) | notes |
 |---|---|---|
 | `intent` | controllers (local input, later AI / net) | consumed by sim systems |
-| `mover` | MovementSystem + abilities | stance, facing, slide/mantle state, requested root motion |
+| `mover` | MovementSystem + abilities | stance, facing, slide / mantle / turn-in-place / stagger state, requested root motion |
 | `body` | PhysicsWorld | `CharacterController`: position, velocity, grounded |
-| `combat` | CombatSystem | current attack timeline (timing from MotionData) |
+| `combat` | CombatSystem | current attack timeline (timing from MotionData); melee reach/arc/damage from item defs |
 | `equipment` | EquipmentSystem | held item, grip class, hotbar, worn props |
 | `motion` | spawn (read-only) | `MotionData` for the character's clips |
 | `model`, `animator` | spawn / presentation | absent on a headless sim |
@@ -82,7 +84,11 @@ Components are plain objects in `game.world` (`World.add(id, name, data)`; query
   (`npm run test:movement`, headless); then a module in `gameplay/abilities/` exporting
   `{name, update(ctx)}`, added to `ABILITIES`; emit events for its animation and subscribe to them in
   `AnimationSystem`. Its tuning goes in `gameplay/tuning.js`.
-- **New combat mechanics** (combos, specials, hitboxes, damage, health): extend `CombatSystem` or split into
+- **Root motion from clips**: the pipeline exports clip travel (`root_motion`) and turning (`root_yaw`) as tracks
+  in `meta.root_motion`; simulation code moves / turns the body along them (`sampleRoot`), and the clip plays in
+  place. Used by attacks, mantles, vaults, turn in place and knockback.
+- **New combat mechanics** (combos, specials, hitboxes, damage, health): `damage` events already flow
+  (CombatSystem -> HitReactionSystem -> `hit.react`); extend `CombatSystem` or split into
   `systems/` siblings (`HitDetectionSystem`, `DamageSystem`, `HealthSystem`) with new components
   (`health`, `hurtbox`, `faction`). Attack timing stays driven by `MotionData` events.
 - **Items / inventory / pickups / loot**: definitions in `content/items.js` (grow into `content/items/` when

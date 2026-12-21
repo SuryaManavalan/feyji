@@ -7,6 +7,7 @@ export const BINDINGS = {
     nextWeapon: ['KeyQ'], map: ['KeyM'], inventory: ['Tab', 'KeyI'], emote: ['KeyB'],
     freelook: ['AltLeft'], shoulder: ['KeyV'],
     debugShading: ['KeyT'], debugOutline: ['KeyO'],
+    debugSparring: ['KeyG'], debugHitLight: ['KeyH'], debugHitHeavy: ['KeyJ'],
   },
   mouse: { fire: [0], aim: [2] },               // 0 left, 1 middle, 2 right
   axes: { moveX: [['KeyA'], ['KeyD']], moveY: [['KeyS'], ['KeyW']] },

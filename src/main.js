@@ -12,6 +12,7 @@ import { MovementSystem } from './gameplay/systems/MovementSystem.js';
 import { CombatSystem } from './gameplay/systems/CombatSystem.js';
 import { EquipmentSystem } from './gameplay/systems/EquipmentSystem.js';
 import { IntentSystem } from './gameplay/systems/IntentSystem.js';
+import { HitReactionSystem } from './gameplay/systems/HitReactionSystem.js';
 import { AnimationSystem } from './animation/AnimationSystem.js';
 import { bindEquipmentView } from './render/EquipmentView.js';
 import { CharacterViews } from './render/CharacterViews.js';
@@ -42,6 +43,7 @@ game.addSystem(new LocalControlSystem());   // input
 game.addSystem(new DebugSystem());          // input
 game.addSystem(new EquipmentSystem());      // sim
 game.addSystem(new CombatSystem());         // sim
+game.addSystem(new HitReactionSystem());    // sim (reacts to damage events)
 game.addSystem(new MovementSystem());       // sim
 game.addSystem(new PhysicsSystem());        // physics
 game.addSystem(new IntentSystem());         // postSim

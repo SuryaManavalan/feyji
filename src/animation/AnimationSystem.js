@@ -28,6 +28,17 @@ export class AnimationSystem {
       a.stop(crouched ? 'crouch_exit' : 'crouch_enter');
       a.overlay(crouched ? 'crouch_enter' : 'crouch_exit', { lower: 1, fadeIn: 0.06, fadeOut: 0.18, keepLegs: false });
     });
+    // turn in place: legs / hips step (the body's rotation comes from the simulation); armed keep the grip's upper body
+    E.on('turn.start', ({ id, name, rate, end }) => {
+      const a = A(id); if (!a) return;
+      a.overlay(name, { lower: 1, upper: a.grip ? 0 : 1, rate, end, fadeIn: 0.12, fadeOut: 0.2, keepLegs: false });
+    });
+    E.on('turn.end', ({ id, cancelled }) => { if (cancelled) { A(id)?.stop('turn_l'); A(id)?.stop('turn_r'); } });
+    E.on('hit.react', ({ id, name, lower }) => {
+      const a = A(id); if (!a) return;
+      if (name === 'hit_knockback') { a.stop('attack'); a.overlay(name, { lower: 1, fadeIn: 0.04, fadeOut: 0.25 }); }
+      else a.overlay(name, { lower, weight: 0.85, fadeIn: 0.03, fadeOut: 0.15, keepLegs: false });
+    });
     E.on('mantle.start', ({ id, name }) => name && A(id)?.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 }));
   }
   update(game, dt, alpha) {

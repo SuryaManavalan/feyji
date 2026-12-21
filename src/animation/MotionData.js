@@ -34,10 +34,10 @@ export class MotionData {
   }
 }
 
-// sample a root-motion track at phase u (0..1): {x, y, z} character-local (x = left, z = forward)
+// sample a root-motion track at phase u (0..1): {x, y, z} character-local (x = left, z = forward), yaw (rad, + left)
 export function sampleRoot(track, u) {
-  if (!track) return { x: 0, y: 0, z: 0 };
+  if (!track) return { x: 0, y: 0, z: 0, yaw: 0 };
   const n = track.t.length, x = Math.min(Math.max(u, 0), 1) * (n - 1), i = Math.min(Math.floor(x), n - 2), f = x - i;
   const L = (k) => (track[k] ? track[k][i] + (track[k][i + 1] - track[k][i]) * f : 0);
-  return { x: L('x'), y: L('y'), z: L('z') };
+  return { x: L('x'), y: L('y'), z: L('z'), yaw: L('yaw') };
 }

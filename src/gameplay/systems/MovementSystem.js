@@ -3,6 +3,7 @@
 // and facing (locked to the aim while moving / aiming / attacking; turn-in-place past a threshold when idle).
 import * as THREE from 'three';
 import { ABILITIES, stance } from '../abilities/index.js';
+import { idleFacing, cancelTurn } from '../abilities/turnInPlace.js';
 import { wrapAngle as wrap } from '../../animation/locomotion.js';
 
 const _dir = new THREE.Vector3();
@@ -24,7 +25,7 @@ export class MovementSystem {
         aimYaw: I.aimYaw, attacking: !!combat?.attack, grip: equip?.grip ?? null };
 
       // speed: run by default, scaled by direction, stance and actions (abilities may override the wish)
-      stance.update(ctx);
+      if (!m.stagger) stance.update(ctx);
       const a = Math.abs(rel) / Math.PI;
       const dirMul = a <= 0.5 ? THREE.MathUtils.lerp(1, t.sideMul, a * 2) : THREE.MathUtils.lerp(t.sideMul, t.backMul, (a - 0.5) * 2);
       let speed = (m.sprinting ? t.sprint : mag < 0.5 ? t.walk : t.run) * dirMul;
@@ -45,16 +46,11 @@ export class MovementSystem {
       if (m.sliding) {
         d = wrap(Math.atan2(m.sliding.dir.x, m.sliding.dir.z) - m.facing);
         m.facing += d * Math.min(1, h * 12);
-      } else if (mag > 0 || m.aiming || ctx.attacking) {
+      } else if (mag > 0 || m.aiming || ctx.attacking || !body.grounded) {
+        cancelTurn(ctx);
         m.facing += d * Math.min(1, h * t.faceRate);
         m.turning = false;
-      } else {
-        if (Math.abs(d) > THREE.MathUtils.degToRad(t.turnInPlace)) m.turning = true;
-        if (m.turning) {
-          m.facing += d * Math.min(1, h * t.turnInPlaceRate);
-          if (Math.abs(d) < 0.05) m.turning = false;
-        }
-      }
+      } else idleFacing(ctx, d);
       m.facing = wrap(m.facing);
       stance.capsule(ctx);
       if (m.crouched !== m.wasCrouched) {

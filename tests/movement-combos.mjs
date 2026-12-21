@@ -9,6 +9,7 @@ import { MovementSystem } from '../src/gameplay/systems/MovementSystem.js';
 import { CombatSystem } from '../src/gameplay/systems/CombatSystem.js';
 import { EquipmentSystem } from '../src/gameplay/systems/EquipmentSystem.js';
 import { IntentSystem } from '../src/gameplay/systems/IntentSystem.js';
+import { HitReactionSystem } from '../src/gameplay/systems/HitReactionSystem.js';
 import { spawnCharacter } from '../src/gameplay/spawn.js';
 import items from '../src/content/items.js';
 import characters from '../src/content/characters.js';
@@ -22,8 +23,8 @@ async function setup({ ground = () => 0, boxes = [] } = {}) {
   physics.add(new HeightfieldCollider(ground));
   for (const [c, h] of boxes) physics.add(new BoxCollider(new THREE.Vector3(...c), new THREE.Vector3(...h)));
   await game.use(items); await game.use(characters);
-  for (const S of [EquipmentSystem, CombatSystem, MovementSystem, PhysicsSystem, IntentSystem]) game.addSystem(new S());
-  const ev = []; game.events.on('*', (t) => ev.push(t));
+  for (const S of [EquipmentSystem, CombatSystem, HitReactionSystem, MovementSystem, PhysicsSystem, IntentSystem]) game.addSystem(new S());
+  const ev = [], evp = []; game.events.on('*', (t, p) => { ev.push(t); evp.push([t, p]); });
   const id = await spawnCharacter(game, 'chola_warrior', { position: new THREE.Vector3(0, ground(0, 0), 0) });
   const W = game.world, I = W.get(id, 'intent'), m = W.get(id, 'mover'), b = W.get(id, 'body');
   const held = new Set();
@@ -31,7 +32,8 @@ async function setup({ ground = () => 0, boxes = [] } = {}) {
   const press = (a) => { I.pressed.add(a); run(1 / 60); };
   const hv = () => Math.hypot(b.velocity.x, b.velocity.z);
   const st = () => `z ${b.position.z.toFixed(2)} y ${b.position.y.toFixed(2)} v ${hv().toFixed(2)} g ${b.grounded ? 1 : 0} spr ${m.sprinting ? 1 : 0} cr ${m.crouched ? 1 : 0} sl ${m.sliding ? 1 : 0} q ${m.slideQueued ? 1 : 0} mt ${m.mantling?.name ?? '-'}`;
-  return { game, I, m, b, held, run, press, hv, st, ev };
+  const spawn = (opts) => spawnCharacter(game, 'chola_warrior', opts);
+  return { game, id, W, I, m, b, held, run, press, hv, st, ev, evp, spawn };
 }
 const results = [];
 function check(name, ok, info) { results.push([ok ? 'PASS' : 'FAIL', name, info]); }
@@ -119,6 +121,35 @@ async function sprintUp(S, sec = 1.0) { fwd(S); S.held.add('sprint'); S.run(sec)
 { const S = await setup(); await sprintUp(S); S.press('crouch'); S.held.delete('sprint'); S.run(0.4); let ok = true;
   for (let k = 0; k < 2; k++) { S.press('jump'); S.run(0.15); S.press('crouch'); S.run(0.6); ok &&= !!S.m.sliding; }
   check('slide-hop chain without sprint held', ok, S.st()); }
+
+const deg = (r) => Math.round(r * 180 / Math.PI);
+// 25 turn in place: aim 120 deg off while idle -> clip-driven turn, body ends facing the aim, feet planted
+{ const S = await setup(); S.I.aimYaw = 2.1; let started = false, moved = 0; const p0 = S.b.position.clone();
+  S.run(2.0, () => { started ||= !!S.m.turnAnim; moved = Math.max(moved, S.b.position.distanceTo(p0)); });
+  check('idle aim 120 deg -> turn clip, ends facing aim', started && Math.abs(deg(S.m.facing) - 120) < 6 && moved < 0.05, `facing ${deg(S.m.facing)} moved ${moved.toFixed(3)} events ${S.ev.filter((e) => e.startsWith('turn')).join(',')}`); }
+// 26 small aim offsets don't turn (aim offset twists the spine instead)
+{ const S = await setup(); S.I.aimYaw = 1.2; S.run(1.0);
+  check('idle aim 69 deg -> no turn', !S.ev.includes('turn.start') && deg(S.m.facing) === 0, `facing ${deg(S.m.facing)}`); }
+// 27 moving cancels a turn and faces the aim
+{ const S = await setup(); S.I.aimYaw = -2.1; S.run(0.2); const turning = !!S.m.turnAnim; fwd(S); S.run(0.4);
+  check('moving mid-turn cancels it, faces aim', turning && !S.m.turnAnim && Math.abs(deg(S.m.facing) + 120) < 6, `facing ${deg(S.m.facing)}`); }
+// 28 spear attack hits a target in reach -> flinch, no stagger
+{ const S = await setup(); const t = await S.spawn({ position: new THREE.Vector3(0, 0, 1.8), facing: Math.PI }); S.W.get(t, 'intent').aimYaw = Math.PI;
+  S.run(0.2); S.press('fire'); S.run(1.0); const hit = S.evp.find(([e, p]) => e === 'hit.react' && p.id === t);
+  check('spear hit in reach -> target flinches', hit?.[1].name === 'hit_chest' && !S.W.get(t, 'mover').stagger, JSON.stringify(hit?.[1] ?? null)); }
+// 29 out of reach -> no hit
+{ const S = await setup(); const t = await S.spawn({ position: new THREE.Vector3(0, 0, 3.5), facing: Math.PI });
+  S.run(0.2); S.press('fire'); S.run(1.0); check('target out of reach -> no hit', !S.ev.includes('damage'), ''); }
+// 30 mace (knockback) -> target staggers backward, turns to face the attacker, recovers
+{ const S = await setup(); S.I.equip = 'mace'; S.run(0.1); const t = await S.spawn({ position: new THREE.Vector3(0.6, 0, 1.2), facing: Math.PI / 2 });
+  const tb = S.W.get(t, 'body'), tm = S.W.get(t, 'mover'); S.W.get(t, 'intent').aimYaw = Math.PI / 2; const z0 = tb.position.clone();
+  S.run(0.2); S.press('fire'); let stag = false; S.run(1.6, () => { stag ||= !!tm.stagger; });
+  const push = tb.position.clone().sub(z0); const away = push.x * 0.6 + push.z * 1.2 > 0;
+  check('mace knockback staggers target away, then recovers', stag && away && push.length() > 0.6 && !tm.stagger, `push ${push.length().toFixed(2)} m away ${away} facing ${deg(tm.facing)}`); }
+// 31 staggered character ignores input, then control returns
+{ const S = await setup(); S.game.events.emit('damage', { id: S.id, knockback: true, dir: { x: 0, z: -1 } }); fwd(S); S.held.add('sprint'); S.run(0.3);
+  const locked = !!S.m.stagger && !S.m.sprinting; S.run(1.0);
+  check('stagger locks input, then sprint resumes', locked && !S.m.stagger && S.m.sprinting, S.st()); }
 
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);

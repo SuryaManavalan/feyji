@@ -37,7 +37,7 @@ export class Animator {
   // ---- commands
   setGrip(g) { if (g !== this.grip) { this.prevGrip = this.grip; this.grip = g; this.gripBlend = 0; } }
 
-  // overlay opts: lower (0..1 share of the legs), fadeIn, fadeOut, from (start phase), end (phase), rate, weight,
+  // overlay opts: lower (0..1 share of the legs), upper (0..1 share of the upper body, default 1), fadeIn, fadeOut, from (start phase), end (phase), rate, weight,
   // loop, next (chain: name or opts, starts as this one fades), keepLegs:false (give the legs back once moving)
   overlay(name, opts = {}) {
     const clip = this.clipFor(name);
@@ -153,7 +153,7 @@ export class Animator {
       if (!o.loop && o.t >= end) { this.overlays.splice(this.overlays.indexOf(o), 1); continue; }
       const env = (o.looped ? 1 : smooth(o.t / o.fadeIn)) * (o.loop ? 1 : smooth((end - o.t) / o.fadeOut)) * o.weight;
       if (o.keepLegs === false && s.speed > 0.6) o.lower = Math.max(0, o.lower - dt * 5);
-      for (const [layer, w] of [['up', env], ['lo', env * o.lower]]) {
+      for (const [layer, w] of [['up', env * (o.upper ?? 1)], ['lo', env * o.lower]]) {
         if (w <= 1e-3) continue;
         for (const x of S) if (x.layer === layer || x.layer === 'both') {
           if (x.layer === 'both') { S.push({ ...x, layer: 'up' }); x.layer = 'lo'; }

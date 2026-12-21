@@ -1,7 +1,7 @@
 """Pre-made clip cycle definitions and the source-clip sampler (retarget onto the Poser)."""
-import os
+import os, math
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Quaternion
 
 
 SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'assets', 'anims', 'src')
@@ -42,8 +42,8 @@ MOVES = {
     'wall_drop': dict(source='Move_-_get_off_a_wall_2_m', ground='offset', oneshot=True, root_motion='xyz'),
     'climb_idle': dict(source='Climb_Idle_Loop', gait=False),
     'fall': dict(source='Move_-_falling_in_the_air', gait=False),
-    'turn_l': dict(source='Turn90_L', ground='offset', oneshot=True),
-    'turn_r': dict(source='Turn90_R', ground='offset', oneshot=True),
+    'turn_l': dict(source='Turn90_L', ground='offset', oneshot=True, root_yaw=True),
+    'turn_r': dict(source='Turn90_R', ground='offset', oneshot=True, root_yaw=True),
     'hit_chest': dict(source='Hit_-_to_the_chest', ground='offset', oneshot=True),
     'hit_knockback': dict(source='Hit_-_knockback', ground='offset', oneshot=True, root_motion=True),
 }
@@ -52,7 +52,10 @@ MOVES = {
 def sample_source(src, p, spec, n, loop, damp):
     """Retarget a source clip onto the Poser at n (+1 for one-shots) evenly spaced times.
     Loops are made in place (linear drift removed; speed measured from it). One-shots with root_motion
-    have their horizontal pelvis travel removed and returned as a track (character-local three.js x/z)."""
+    have their horizontal pelvis travel removed and returned as a track (character-local three.js x/z).
+    root_yaw: the pelvis' turn about the vertical (relative to the first frame) is removed from the Hips and
+    returned as a 'yaw' track (radians, three.js convention: + = turning left), so the runtime turns the
+    character with it instead of the clip turning the body on top of the character's facing."""
     import retarget
     C = retarget.rest_alignment(src, p)
     k = retarget.leg_scale(src, p)
@@ -67,6 +70,17 @@ def sample_source(src, p, spec, n, loop, damp):
         a = src.prop_axes() if spec.get('track') else None
         axes.append((a[1], a[2]) if a else None)
         feet.append(retarget.foot_heights(src, t))
+    yaws = None
+    if spec.get('root_yaw'):
+        # twist of the Hips' world rotation about +Z (Blender up) relative to frame 0, unwrapped
+        q0 = raw[0]['Hips'].copy()
+        yaws, prev = [], 0.0
+        for r in raw:
+            d = r['Hips'] @ q0.inverted()
+            a = 2.0 * math.atan2(d.z, d.w)
+            a = prev + math.atan2(math.sin(a - prev), math.cos(a - prev))      # unwrap
+            yaws.append(a); prev = a
+            r['Hips'] = Quaternion((0.0, 0.0, 1.0), -a) @ r['Hips']
     # damp: pull a bone's rotation toward its clip average (e.g. a calmer weapon arm)
     for b, f in damp.items():
         qs = [r[b] for r in raw if b in r]
@@ -98,6 +112,9 @@ def sample_source(src, p, spec, n, loop, damp):
             if axes3 == 3:
                 rm['y'] = [round(float(v), 4) for v in travel[:, 2]]
             D[:, :axes3] = D[0, :axes3]
+        if yaws is not None:
+            rm = rm or {'t': [round(i / n, 4) for i in range(cnt)]}
+            rm['yaw'] = [round(float(a), 4) for a in yaws]
     # automatic events
     if loop and spec.get('gait', True) and float(np.hypot(*drift[:2])) > 0.1:
         # left mid-stance = left foot down while the right foot is highest: works for any travel direction,

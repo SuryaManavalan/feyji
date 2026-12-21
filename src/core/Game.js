@@ -34,7 +34,8 @@ export class Game {
     return s;
   }
   registry(kind) { return (this.registries[kind] ??= new Registry(kind)); }
-  // system: { phase, update(game, dt, alpha?) } - order within a phase is registration order
+  // system: { phase, init?(game), update?(game, dt, alpha?) } - order within a phase is registration order;
+  // event-driven systems (react in init-registered handlers) may omit update
   addSystem(system) {
     if (!this.systems[system.phase]) throw new Error(`unknown phase '${system.phase}'`);
     this.systems[system.phase].push(system);
@@ -49,13 +50,13 @@ export class Game {
   // module: a function (game) => void|Promise that registers services, systems, content
   async use(module) { await module(this); return this; }
 
-  pre(dt) { for (const p of PRE_PHASES) for (const s of this.systems[p]) s.update(this, dt); }
+  pre(dt) { for (const p of PRE_PHASES) for (const s of this.systems[p]) s.update?.(this, dt); }
   fixed(h) {
-    for (const p of FIXED_PHASES) for (const s of this.systems[p]) s.update(this, h);
+    for (const p of FIXED_PHASES) for (const s of this.systems[p]) s.update?.(this, h);
     this.time += h;
   }
   frame(dt, alpha) {
-    for (const p of FRAME_PHASES) for (const s of this.systems[p]) s.update(this, dt, alpha);
+    for (const p of FRAME_PHASES) for (const s of this.systems[p]) s.update?.(this, dt, alpha);
   }
   start() {
     this.loop.start((dt) => this.pre(dt), (h) => this.fixed(h), (dt, a) => this.frame(dt, a));
