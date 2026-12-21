@@ -47,7 +47,7 @@ export default {
       if (airborne) m.slideQueued = { resume: true };          // slid off a ledge: keep sliding on landing
       game.events.emit('slide.end', { id, recover: body.grounded && !jump, airborne });
       // getting up: jump / sprint press, or the slide ran out while sprint is held -> straight back to a sprint
-      if (sprint || jump || (!airborne && !I.pressed.has('crouch') && I.held.has('sprint'))) m.crouched = false;
+      if (sprint || jump || (!airborne && !I.pressed.has('crouch') && m.wantSprint)) m.crouched = false;
     } else m.crouched = true;
   },
 };

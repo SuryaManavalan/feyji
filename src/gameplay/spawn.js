@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CharacterController } from '../physics/index.js';
 import { MotionData } from '../animation/MotionData.js';
 import { loadJSON } from '../platform/assets.js';
-import { Intent, Mover, Combat, Equipment } from './components.js';
+import { Intent, Mover, Combat, Equipment, Stamina } from './components.js';
 import { tuningFor } from './tuning.js';
 
 export async function spawnCharacter(game, archetype, { position = new THREE.Vector3(), facing = 0, tags = {} } = {}) {
@@ -19,6 +19,7 @@ export async function spawnCharacter(game, archetype, { position = new THREE.Vec
   W.add(id, 'intent', Intent());
   W.add(id, 'mover', Mover(t)).facing = facing;
   W.add(id, 'body', game.service('physics').add(new CharacterController({ position: position.clone(), radius: t.capsule.radius, height: t.capsule.height })));
+  W.add(id, 'stamina', Stamina());
   W.add(id, 'combat', Combat());
   W.add(id, 'equipment', Equipment(def));
   for (const [tag, data] of Object.entries(tags)) W.add(id, tag, data);

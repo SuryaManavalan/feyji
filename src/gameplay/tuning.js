@@ -7,7 +7,9 @@ export const TUNING = {
   sideMul: 0.9, backMul: 0.75,   // multipliers for pure sideways / backwards input (estimates)
   sprintCone: 50,                // sprint only applies within this angle of forward
   crouchMul: 0.55, aimMul: 0.6, attackMul: 0.85,
-  sprintMode: 'hold',            // 'hold' | 'toggle' | 'auto'
+  sprintMode: 'toggle',          // 'toggle' (Shift latches, Fortnite default) | 'hold' | 'auto' (sprint unless Shift held)
+  // stamina bar (Fortnite's tactical-sprint energy; Epic publishes no numbers: estimates from the research notes)
+  stamina: { duration: 4.5, regenDelay: 1.0, refill: 2.5, minStart: 0.2, stopGrace: 0.25 },
   crouchMode: 'toggle',          // 'hold' | 'toggle'
   jumpHeight: 1.1,               // m
   faceRate: 20,                  // 1/s: how hard the body tracks the aim yaw while moving / aiming

@@ -21,7 +21,7 @@ export class MovementSystem {
       _dir.set(s * I.move.y - c * I.move.x, 0, c * I.move.y + s * I.move.x);
       if (mag > 0) _dir.normalize();
       const rel = mag > 0 ? wrap(Math.atan2(_dir.x, _dir.z) - I.aimYaw) : 0;   // 0 fwd, ±π/2 strafe, π back
-      const ctx = { game, id, intent: I, mover: m, body, motion: W.get(id, 'motion'), t, h, dir: _dir, mag, rel,
+      const ctx = { game, id, intent: I, mover: m, body, motion: W.get(id, 'motion'), stamina: W.get(id, 'stamina'), t, h, dir: _dir, mag, rel,
         aimYaw: I.aimYaw, attacking: !!combat?.attack, grip: equip?.grip ?? null };
 
       // speed: run by default, scaled by direction, stance and actions (abilities may override the wish)

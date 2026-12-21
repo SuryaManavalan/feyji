@@ -10,6 +10,7 @@ import { CombatSystem } from '../src/gameplay/systems/CombatSystem.js';
 import { EquipmentSystem } from '../src/gameplay/systems/EquipmentSystem.js';
 import { IntentSystem } from '../src/gameplay/systems/IntentSystem.js';
 import { HitReactionSystem } from '../src/gameplay/systems/HitReactionSystem.js';
+import { StaminaSystem } from '../src/gameplay/systems/StaminaSystem.js';
 import { spawnCharacter } from '../src/gameplay/spawn.js';
 import items from '../src/content/items.js';
 import characters from '../src/content/characters.js';
@@ -17,16 +18,19 @@ import fs from 'node:fs';
 const PUBLIC = new URL('../public', import.meta.url).pathname;
 globalThis.fetch = async (u) => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(PUBLIC + u, 'utf8')) });
 
-async function setup({ ground = () => 0, boxes = [] } = {}) {
+// sprintMode / stamina: the combination cases below use hold-to-sprint with unlimited stamina so they test the
+// movement itself; the sprint cases at the end use the shipped defaults (toggle + stamina)
+async function setup({ ground = () => 0, boxes = [], defaults = false } = {}) {
   const game = new Game();
   const physics = game.provide('physics', new PhysicsWorld({ gravity: -22 }));
   physics.add(new HeightfieldCollider(ground));
   for (const [c, h] of boxes) physics.add(new BoxCollider(new THREE.Vector3(...c), new THREE.Vector3(...h)));
   await game.use(items); await game.use(characters);
-  for (const S of [EquipmentSystem, CombatSystem, HitReactionSystem, MovementSystem, PhysicsSystem, IntentSystem]) game.addSystem(new S());
+  for (const S of [EquipmentSystem, CombatSystem, HitReactionSystem, MovementSystem, StaminaSystem, PhysicsSystem, IntentSystem]) game.addSystem(new S());
   const ev = [], evp = []; game.events.on('*', (t, p) => { ev.push(t); evp.push([t, p]); });
   const id = await spawnCharacter(game, 'chola_warrior', { position: new THREE.Vector3(0, ground(0, 0), 0) });
   const W = game.world, I = W.get(id, 'intent'), m = W.get(id, 'mover'), b = W.get(id, 'body');
+  if (!defaults) { m.tuning.sprintMode = 'hold'; m.tuning.stamina.duration = Infinity; }
   const held = new Set();
   const run = (sec, fn) => { for (let i = 0, n = Math.round(sec * 60); i < n; i++) { fn?.(i); I.held = new Set(held); game.fixed(1 / 60); } };
   const press = (a) => { I.pressed.add(a); run(1 / 60); };
@@ -150,6 +154,37 @@ const deg = (r) => Math.round(r * 180 / Math.PI);
 { const S = await setup(); S.game.events.emit('damage', { id: S.id, knockback: true, dir: { x: 0, z: -1 } }); fwd(S); S.held.add('sprint'); S.run(0.3);
   const locked = !!S.m.stagger && !S.m.sprinting; S.run(1.0);
   check('stagger locks input, then sprint resumes', locked && !S.m.stagger && S.m.sprinting, S.st()); }
+
+// ---- toggle sprint + stamina (shipped defaults)
+const T = (await setup({ defaults: true })).m.tuning, ST = T.stamina;
+// 32 Shift toggles sprint on (no holding), runs dry after `duration`, auto-off, back to run speed
+{ const S = await setup({ defaults: true }); const st = S.W.get(S.id, 'stamina'); fwd(S); S.run(0.3); S.press('sprint');
+  S.run(0.5); const on = S.m.sprinting && S.hv() > 6.3; let offAt = null;
+  S.run(ST.duration + 0.5, (i) => { if (offAt == null && !S.m.sprinting) offAt = 0.5 + i / 60; });
+  check('toggle sprint latches, stamina empties, auto-off', on && offAt != null && Math.abs(offAt - ST.duration) < 0.2 && S.hv() < 5.6 && !S.m.sprintLatched,
+    `on ${on} off after ${offAt?.toFixed(2)} s (bar ${ST.duration} s) v ${S.hv().toFixed(2)} stamina ${st.value.toFixed(2)}`); }
+// 33 can't restart until refilled to minStart; refill after delay
+{ const S = await setup({ defaults: true }); const st = S.W.get(S.id, 'stamina'); fwd(S); S.press('sprint'); S.run(ST.duration + 0.2);
+  S.press('sprint'); S.run(0.2); const blocked = !S.m.sprinting;
+  S.run(ST.regenDelay + ST.refill * ST.minStart + 0.2); S.press('sprint'); S.run(0.3);
+  check('empty: sprint blocked until bar refills to minStart', blocked && S.m.sprinting, `blocked ${blocked} now ${S.m.sprinting} stamina ${st.value.toFixed(2)}`); }
+// 34 regen: delay then full refill time
+{ const S = await setup({ defaults: true }); const st = S.W.get(S.id, 'stamina'); fwd(S); S.press('sprint'); S.run(2.0); S.I.move.set(0, 0); S.run(0.1);
+  const v1 = st.value; S.run(ST.regenDelay - 0.2); const held = Math.abs(st.value - v1) < 1e-6; S.run(ST.refill + 0.3);
+  check('stamina waits regenDelay, then refills', held && st.value === 1, `after stop ${v1.toFixed(2)} held ${held} -> ${st.value.toFixed(2)}`); }
+// 35 stopping ends a toggled sprint; pressing Shift again ends it too
+{ const S = await setup({ defaults: true }); fwd(S); S.press('sprint'); S.run(0.4); S.I.move.set(0, 0); S.run(0.5); fwd(S); S.run(0.3); const a = S.m.sprinting;
+  S.press('sprint'); S.run(0.3); S.press('sprint'); S.run(0.3);
+  check('toggled sprint ends on stop / second press', !a && !S.m.sprinting, S.st()); }
+// 36 aim / attack pause a toggled sprint, it resumes after
+{ const S = await setup({ defaults: true }); fwd(S); S.press('sprint'); S.run(0.3); S.held.add('aim'); S.run(0.3); const p = S.m.sprinting; S.held.delete('aim'); S.run(0.3);
+  check('aim pauses toggled sprint, resumes on release', !p && S.m.sprinting, S.st()); }
+// 37 toggle sprint -> slide -> slide ends -> sprinting again (latch kept); Shift during slide = get up and sprint
+{ const S = await setup({ defaults: true }); fwd(S); S.press('sprint'); S.run(0.6); S.press('crouch'); S.run(0.4); const sl = !!S.m.sliding; S.press('sprint'); S.run(0.3);
+  check('toggle sprint: slide, Shift mid-slide -> sprint', sl && !S.m.sliding && S.m.sprinting, S.st()); }
+// 38 stamina doesn't drain while sliding / walking
+{ const S = await setup({ defaults: true }); const st = S.W.get(S.id, 'stamina'); fwd(S); S.press('sprint'); S.run(0.6); S.press('crouch'); S.run(0.05); const v = st.value; S.run(1.0);
+  check('no stamina drain while sliding', st.value >= v - 1e-6, `${v.toFixed(3)} -> ${st.value.toFixed(3)}`); }
 
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);
