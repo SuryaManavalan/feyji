@@ -8,7 +8,7 @@ export class CameraSystem {
     if (!local) return;
     const [id, , model] = local;
     const m = W.get(id, 'mover');
-    if (m) cam.profile = m.aiming ? 'aim' : m.crouched ? 'crouch' : m.sprinting ? 'sprint' : 'hip';
+    if (m) cam.profile = m.sliding ? 'slide' : m.aiming ? 'aim' : m.crouched ? 'crouch' : m.sprinting ? 'sprint' : 'hip';
     cam.update(dt, model.root.position);
   }
 }
