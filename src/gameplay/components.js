@@ -1,0 +1,37 @@
+// Component shapes (plain data). Systems own the logic; components only hold state. Listed here so every
+// field has one documented home.
+import * as THREE from 'three';
+
+// What a controller wants this step. Written by a controller (local input, NPC brain, network), read by sim
+// systems. `pressed` holds one-shot actions until a fixed step consumes them.
+export const Intent = () => ({
+  move: new THREE.Vector2(),       // x right, y forward, camera/aim-relative, length <= 1
+  aimYaw: 0,                       // rad (three.js yaw, 0 = +Z)
+  aimPitch: 0,                     // deg (negative = looking down)
+  held: new Set(),                 // 'sprint' | 'crouch' | 'aim' | 'fire' | ...
+  pressed: new Set(),              // edge-triggered this step
+  equip: undefined,                // item id | null (empty hands) | undefined (no request)
+});
+
+// Locomotion state the MovementSystem owns
+export const Mover = (tuning) => ({
+  tuning,
+  facing: 0,                       // rad
+  sprinting: false, sprintLatched: false, crouched: false, aiming: false, turning: false,
+  sliding: null,                   // {t, dir, speed}
+  mantling: null,                  // {name, t, dur, from, to, track, riseEnd, fwdEnd}
+  jumpQueued: -1, takeoffIn: -1,
+  rootMotion: new THREE.Vector3(), // world displacement requested by actions this step
+  moveAngle: 0,                    // travel direction relative to facing (rad), for presentation
+});
+
+export const Combat = () => ({ attack: null });   // {name, t, dur, lower, hitAt, hit, root, root0}
+
+export const Equipment = (def) => ({
+  worn: { ...(def.worn ?? {}) },   // socket -> prop
+  hotbar: [...(def.hotbar ?? [null])],
+  held: def.held ?? null,          // item id in hand_R
+  grip: null,
+});
+
+// Tags: { localPlayer: {} } (receives this client's input, camera target), later { npc: {brain} }, { remote: {peer} }

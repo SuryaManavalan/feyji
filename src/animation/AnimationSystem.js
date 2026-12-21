@@ -1,0 +1,42 @@
+// Presentation of characters: places each model at its (interpolated) body, drives its Animator from simulation
+// state, and turns simulation events into animation (overlays, jump phases, landing, grip changes). Pure
+// read-only consumer of game state: removing this system leaves a working headless simulation.
+import * as THREE from 'three';
+
+export class AnimationSystem {
+  phase = 'animate';
+  init(game) {
+    const E = game.events, W = game.world;
+    const A = (id) => W.get(id, 'animator');
+    E.on('jump.start', ({ id }) => A(id)?.jumpStart());
+    E.on('jump.takeoff', ({ id, vy0 }) => A(id)?.takeoff(vy0));
+    E.on('land', ({ id, speed }) => A(id)?.land(speed));
+    E.on('attack.start', ({ id, name, lower }) => A(id)?.overlay(name, { lower, fadeIn: 0.08, fadeOut: 0.3, keepLegs: false }));
+    E.on('slide.start', ({ id }) => A(id)?.overlay('slide_start', { lower: 1, fadeIn: 0.08, fadeOut: 0.1,
+      next: { name: 'slide', loop: true, fadeIn: 0.1, fadeOut: 0.15 } }));
+    E.on('slide.end', ({ id, recover }) => {
+      const a = A(id); if (!a) return;
+      a.stop('slide'); a.stop('slide_start');
+      if (recover) a.overlay('slide_end', { lower: 1, fadeIn: 0.1, fadeOut: 0.2 });
+    });
+    E.on('mantle.start', ({ id, name }) => name && A(id)?.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 }));
+  }
+  update(game, dt, alpha) {
+    const W = game.world;
+    for (const [id, model, anim] of W.query('model', 'animator')) {
+      const body = W.get(id, 'body'), m = W.get(id, 'mover'), I = W.get(id, 'intent');
+      if (body) body.interpolated(model.root.position, body.kinematic ? 1 : alpha);
+      if (m) model.root.rotation.y = m.facing;
+      if (!body || !m) { anim.update(dt, { speed: 0, walk: 1, run: 5, vy: 0, grounded: true }); continue; }
+      const t = m.tuning;
+      const hv = Math.hypot(body.velocity.x, body.velocity.z);
+      const grounded = body.grounded || m.takeoffIn >= 0 || !!m.mantling;
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+      anim.update(dt, {
+        speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
+        vy: m.mantling ? 0 : body.velocity.y, grounded, crouched: m.crouched, moveAngle: m.moveAngle,
+        aimPitch: m.mantling ? 0 : I?.aimPitch ?? 0, aimYawOffset: m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing),
+      });
+    }
+  }
+}

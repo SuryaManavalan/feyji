@@ -1,0 +1,39 @@
+// Local player controller: devices -> camera look -> the local player's Intent. This is one of several possible
+// intent sources (NPC brains, network peers, replays) - the simulation can't tell them apart.
+// Pressed actions accumulate until a fixed step consumes them (IntentSystem clears them in postSim), so a tap
+// is never lost on a frame that runs no simulation step.
+import * as THREE from 'three';
+
+const ACTIONS = ['jump', 'sprint', 'crouch', 'aim', 'fire', 'reload', 'interact'];
+
+export class LocalControlSystem {
+  phase = 'input';
+  update(game, dt) {
+    const input = game.service('input'), cam = game.service('camera'), W = game.world;
+    const local = W.first('localPlayer', 'intent');
+    input.update(dt, local ? W.get(local[0], 'mover')?.aiming : false);
+    if (!local) return;
+    const [id, , I] = local;
+    cam.look(input.lookDelta.x, input.lookDelta.y);
+    I.move.set(input.axis('moveX'), input.axis('moveY'));
+    if (I.move.lengthSq() > 1) I.move.normalize();
+    I.aimYaw = THREE.MathUtils.degToRad(cam.yaw);
+    I.aimPitch = cam.pitch;
+    I.held.clear();
+    for (const a of ACTIONS) {
+      if (input.down(a)) I.held.add(a);
+      if (input.pressed(a)) I.pressed.add(a);
+    }
+    // hotbar: slot 1 = empty hands (harvest slot), 2.. = items; Q / prev cycle
+    const eq = W.get(id, 'equipment');
+    if (eq) {
+      const bar = eq.hotbar, cur = Math.max(0, bar.indexOf(eq.held));
+      const slot = [1, 2, 3, 4, 5, 6].find((i) => input.pressed('slot' + i) && i <= bar.length);
+      let next = slot ? slot - 1 : null;
+      if (input.pressed('nextWeapon')) next = (cur + 1) % bar.length;
+      if (input.pressed('prevWeapon')) next = (cur + bar.length - 1) % bar.length;
+      if (next != null) I.equip = bar[next];
+    }
+    if (input.pressed('shoulder')) cam.swapShoulder();
+  }
+}

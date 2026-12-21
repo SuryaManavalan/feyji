@@ -1,0 +1,26 @@
+// Props (weapons, worn items) are static GLBs built in socket space (grip at origin, +Y business end, +Z palm
+// normal) with a sidecar JSON (grip class, holster, style). Loaded once, cloned per use.
+import { loadGLB, loadJSON } from '../platform/assets.js';
+import { applyLook } from './look.js';
+
+const cache = new Map();
+export function loadProp(name) {
+  if (!cache.has(name)) {
+    cache.set(name, Promise.all([loadGLB(`/models/props/${name}.glb`), loadJSON(`/models/props/${name}.json`)])
+      .then(([gltf, meta]) => { applyLook(gltf.scene, meta.style ?? {}); return { scene: gltf.scene, meta }; }));
+  }
+  return cache.get(name).then(({ scene, meta }) => ({ object: cloneWithLook(scene), meta }));
+}
+
+// Object3D.clone() JSON-copies userData, which would turn the stored materials into plain objects:
+// clone, then re-link the material references from the source tree (shared, not duplicated)
+function cloneWithLook(src) {
+  const dst = src.clone(true);
+  const a = [], b = [];
+  src.traverse((o) => a.push(o));
+  dst.traverse((o) => b.push(o));
+  a.forEach((o, i) => {
+    for (const k of ['pbr', 'toon']) if (o.userData[k]) b[i].userData[k] = o.userData[k];
+  });
+  return dst;
+}

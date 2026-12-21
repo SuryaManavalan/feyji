@@ -22,12 +22,34 @@ tools/charkit/                       reusable sculpt kit (numpy SDFs, runs in .v
   spec.py        Piece(sdf, budget, mat, paint, rig, ...) / Character(...)
   mesh_character.py   meshes every SDF piece -> assets/out/<name>/sdf/*.npz
 tools/blender/
-  build_character.py  stages: low | bake | rig | export | review | all
+  build_character.py  thin CLI: <name> low | bake | pixel | rig | export | review | all (props skip rig)
+  lab_render.py       paint-as-vertex-colour + clay renders of one part (tools/lab.sh)
+  stages/             one module per pipeline stage
+    common.py         spec named on the command line (CH, BODY, NAME), output paths, npz/subdivide/mesh_from
+    primitives.py     non-SDF pieces built in Blender (eyes); register new kinds in PRIMITIVES
+    low.py            decimate to budgets (keep_regions), UV unwrap + density + pack     -> low.blend
+    bake.py           paint rules -> vertex attrs, hi -> lo bakes, AO composite          -> tex/*.png
+    pixel.py          pixel-art maps                                                     -> tex/px_*.png
+    material.py       final in-game material (shared by rig and prop export)
+    rig.py            armature, weights, dangles, sockets, animation + grip variants     -> rigged.blend
+    export.py         character GLB + json sidecar; prop GLB + json; style_meta
+    review.py         turnaround / animation renders (characters and props)
   lib/kit.py          mesh/scene helpers, review renders
   lib/shade.py        bake material plumbing, Cycles bake helpers
   lib/matlib.py       material classes (skin, hair, cloth, linen, leather, leather_grid, rope, bead, brass, ...)
+  lib/pixel.py        pixel-art palette / downsample helpers
   lib/rig.py          humanoid armature from landmarks (Mixamo names), heat/transfer/rigid weighting
-  lib/anim.py         procedural idle / walk / run cycles (parameters per character via Character.motion)
+  lib/retarget.py     retarget pre-made glTF clips onto the charkit rig (bone maps per source skeleton)
+  lib/anim/           animation library; `import anim` re-exports the flat API (anim.CYCLES, anim.bake_cycle, ...)
+    poser.py          Poser (FK, 2-bone IK, orient, keying), axes, base pose
+    channels.py       periodic spline (cyc) + per-bone channel evaluation
+    procedural.py     hand-keyed cycles (WALK, RUN, IDLE, ATTACK_*, JUMP); tuned per character via Character.motion
+    clips.py          pre-made clip definitions (CLIP_*, DIRECTIONAL, MOVES), SOURCES dir, sample_source
+    holds.py          IK / aim / follow-grip holds layered after the channels
+    ground.py         sole contact points for the ground pass
+    dangles.py        spring-simulated secondary bones
+    library.py        CYCLES registry (add new cycles here), DEFAULTS, merge, available
+    bake.py           bake_cycle: one cycle -> action + NLA track (events, root motion, speed)
 ```
 
 ## Build a character
@@ -111,14 +133,9 @@ rest alignment, and scaling pelvis travel by leg length. Then the usual layers a
 - jump take-off gets an automatic `takeoff` event (first frame the feet leave the floor)
 The procedural cycles stay available (`walk_proc`, `attack_thrust`, …) for characters without clips.
 
-## Runtime: physics + layered animation
+## Runtime
 
-- `src/physics.js`: fixed-step `World` with static colliders (heightfield, sphere, oriented box), dynamic sphere
-  `Body`s, and a kinematic capsule `CharacterController` (collide-and-slide, footprint ground probe, slope limit,
-  step-up, ground snap, coyote time, land/leave events).
-- `src/player.js`: input -> capsule; jump = anticipation from the clip, impulse at its `takeoff` event; root motion
-  from one-shots goes back into the capsule. Tuning in `TUNING`.
-- `src/character.js` `Character`: per-frame weighted samples on two layers (`lo` = hips + legs, `up` = spine
-  up). Locomotion is a speed blend-space (idle/walk/run, phase-locked by distance travelled); air scrubs the jump
-  clip by vertical velocity; one-shot overlays (`attack`, `draw`, `jump_land`) take the upper body and only take
-  the legs when standing still, so attacks work on the move.
+The game side is described in `ARCHITECTURE.md` (layers, frame schedule, where new features go). What the
+runtime reads from this pipeline: `<name>.glb` (mesh, rig, clips) and `<name>.json` (`durations`, `events`,
+`root_motion`, `locomotion` angles/speeds per directional clip, sockets, style), loaded by
+`src/render/CharacterModel.js` (visuals) and `src/animation/MotionData.js` (clip facts the simulation also uses).

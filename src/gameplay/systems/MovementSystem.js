@@ -1,0 +1,67 @@
+// Shooter locomotion for every entity with Intent + Mover + Body (players, NPCs, replicas alike):
+// aim-relative wish direction with forward / side / back speeds, movement abilities (gameplay/abilities),
+// and facing (locked to the aim while moving / aiming / attacking; turn-in-place past a threshold when idle).
+import * as THREE from 'three';
+import { ABILITIES, stance } from '../abilities/index.js';
+import { wrapAngle as wrap } from '../../animation/locomotion.js';
+
+const _dir = new THREE.Vector3();
+
+export class MovementSystem {
+  phase = 'sim';
+  update(game, h) {
+    const W = game.world;
+    for (const [id, I, m, body] of W.query('intent', 'mover', 'body')) {
+      const t = m.tuning;
+      const combat = W.get(id, 'combat'), equip = W.get(id, 'equipment');
+      const mag = Math.min(1, I.move.length());
+      // aim-relative wish: move.y forward, move.x right; three.js yaw 0 = +Z, right = -X rotated
+      const s = Math.sin(I.aimYaw), c = Math.cos(I.aimYaw);
+      _dir.set(s * I.move.y - c * I.move.x, 0, c * I.move.y + s * I.move.x);
+      if (mag > 0) _dir.normalize();
+      const rel = mag > 0 ? wrap(Math.atan2(_dir.x, _dir.z) - I.aimYaw) : 0;   // 0 fwd, ±π/2 strafe, π back
+      const ctx = { game, id, intent: I, mover: m, body, motion: W.get(id, 'motion'), t, h, dir: _dir, mag, rel,
+        aimYaw: I.aimYaw, attacking: !!combat?.attack, grip: equip?.grip ?? null };
+
+      // speed: run by default, scaled by direction, stance and actions (abilities may override the wish)
+      stance.update(ctx);
+      const a = Math.abs(rel) / Math.PI;
+      const dirMul = a <= 0.5 ? THREE.MathUtils.lerp(1, t.sideMul, a * 2) : THREE.MathUtils.lerp(t.sideMul, t.backMul, (a - 0.5) * 2);
+      let speed = (m.sprinting ? t.sprint : mag < 0.5 ? t.walk : t.run) * dirMul;
+      if (m.crouched) speed *= t.crouchMul;
+      if (m.aiming) speed *= t.aimMul;
+      if (ctx.attacking) speed *= t.attackMul;
+      body.wishVelocity.copy(_dir).multiplyScalar(speed * Math.min(1, mag * 1.5));
+
+      let exclusive = false;
+      for (const ab of ABILITIES) {
+        if (ab === stance) continue;
+        if (ab.update(ctx) === 'exclusive') { exclusive = true; break; }
+      }
+      if (exclusive) { m.moveAngle = 0; continue; }
+
+      // facing
+      let d = wrap(I.aimYaw - m.facing);
+      if (m.sliding) {
+        d = wrap(Math.atan2(m.sliding.dir.x, m.sliding.dir.z) - m.facing);
+        m.facing += d * Math.min(1, h * 12);
+      } else if (mag > 0 || m.aiming || ctx.attacking) {
+        m.facing += d * Math.min(1, h * t.faceRate);
+        m.turning = false;
+      } else {
+        if (Math.abs(d) > THREE.MathUtils.degToRad(t.turnInPlace)) m.turning = true;
+        if (m.turning) {
+          m.facing += d * Math.min(1, h * t.turnInPlaceRate);
+          if (Math.abs(d) < 0.05) m.turning = false;
+        }
+      }
+      m.facing = wrap(m.facing);
+      stance.capsule(ctx);
+
+      // travel direction relative to the body (directional clips / leg warping)
+      const hv = Math.hypot(body.velocity.x, body.velocity.z);
+      const velYaw = hv > 0.2 ? Math.atan2(body.velocity.x, body.velocity.z) : Math.atan2(_dir.x, _dir.z);
+      m.moveAngle = hv > 0.2 || mag > 0 ? wrap(velYaw - m.facing) : 0;
+    }
+  }
+}

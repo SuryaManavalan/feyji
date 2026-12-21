@@ -3,23 +3,7 @@
 // and blend with a time constant. A ray from the pivot pulls the camera in front of walls; the aim point is the
 // first hit along the camera's centre ray (third-person shooters fire along that ray, not along the gun barrel).
 import * as THREE from 'three';
-
-// Values from Epic's Lyra sample (the public reference for Fortnite's camera; see reports/Fortnite movement camera
-// and controls.md), boom scaled to Fortnite's tighter framing (~2.2 m, estimate). Offsets are keyed by pitch: looking down lengthens and raises the boom, looking up shortens it.
-export const CAMERA = {
-  hfov: 80,                       // horizontal FOV in degrees (converted to three's vertical fov per aspect)
-  pitchMin: -80, pitchMax: 80,    // degrees (negative = look down); Lyra clamps at ±89
-  blendIn: 0.22, blendOut: 0.5,   // seconds to blend toward a tighter (aim) / looser profile
-  collisionMargin: 0.05,          // Lyra's probe radius (m)
-  recoverTime: 0.15,              // ease back out after an occlusion clears (s)
-  profiles: {
-    // pivot: height above the feet; offset keys [pitch deg, back, right, up] in camera space
-    hip:    { pivot: 1.60, fov: 80, keys: [[-80, 2.75, 0.55, 0.45], [0, 2.2, 0.55, -0.1], [80, 1.85, 0.55, -0.1]] },
-    aim:    { pivot: 1.60, fov: 70, keys: [[-80, 0.9, 0.6, 0.2], [0, 0.75, 0.6, -0.05], [80, 0.7, 0.6, -0.05]] },
-    crouch: { pivot: 1.30, fov: 80, keys: [[-80, 2.75, 0.55, 0.45], [0, 2.2, 0.55, -0.1], [80, 1.85, 0.55, -0.1]] },
-    sprint: { pivot: 1.60, fov: 84, keys: [[-80, 2.85, 0.5, 0.45], [0, 2.3, 0.5, -0.1], [80, 1.95, 0.5, -0.1]] },
-  },
-};
+import { CAMERA } from './profiles.js';
 
 // profile at a pitch -> flat {pivot, fov, back, right, up}
 function sampleProfile(p, pitch) {

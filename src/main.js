@@ -1,173 +1,64 @@
-// Feyji: golden-hour island test scene for pipeline characters.
-import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { loadCharacter, setShading, updateOutline } from './character.js';
-import { World, HeightfieldCollider, SphereCollider, BoxCollider } from './physics.js';
-import { Player } from './player.js';
-import { Input } from './input.js';
-import { ThirdPersonCamera } from './camera.js';
+// Feyji entry point: compose the game from modules. Each line plugs one subsystem in; nothing here holds logic.
+// See ARCHITECTURE.md for the layers, the frame schedule and where new features go.
+import { Game } from './core/Game.js';
+import { Renderer, RenderSystem } from './render/Renderer.js';
+import { PhysicsWorld } from './physics/index.js';
+import { PhysicsSystem } from './physics/PhysicsSystem.js';
+import { Input } from './input/Input.js';
+import { LocalControlSystem } from './input/LocalControlSystem.js';
+import { ThirdPersonCamera } from './camera/ThirdPersonCamera.js';
+import { CameraSystem } from './camera/CameraSystem.js';
+import { MovementSystem } from './gameplay/systems/MovementSystem.js';
+import { CombatSystem } from './gameplay/systems/CombatSystem.js';
+import { EquipmentSystem } from './gameplay/systems/EquipmentSystem.js';
+import { IntentSystem } from './gameplay/systems/IntentSystem.js';
+import { AnimationSystem } from './animation/AnimationSystem.js';
+import { bindEquipmentView } from './render/EquipmentView.js';
+import { CharacterViews } from './render/CharacterViews.js';
+import { HudSystem } from './ui/Hud.js';
+import { DebugSystem } from './debug/DebugSystem.js';
+import { spawnCharacter } from './gameplay/spawn.js';
+import items from './content/items.js';
+import characters from './content/characters.js';
+import island from './world/island.js';
 
 const CHARACTER = new URLSearchParams(location.search).get('c') || 'chola_warrior';
 
-// ---------------------------------------------------------------- renderer / scene
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-document.body.appendChild(renderer.domElement);
+const game = new Game({ step: 1 / 60 });
 
-const scene = new THREE.Scene();
-const sky = new THREE.Color('#d98a4a');
-scene.background = sky;
-scene.fog = new THREE.Fog('#c98552', 18, 70);
+// services
+const renderer = game.provide('renderer', new Renderer());
+const physics = game.provide('physics', new PhysicsWorld({ gravity: -22 }));
+game.provide('input', new Input(renderer.canvas));
+game.provide('camera', new ThirdPersonCamera(renderer.camera, physics));
+game.provide('views', new CharacterViews(game));
 
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 300);
-camera.position.set(1.6, 1.7, 3.4);
+// content
+await game.use(items);
+await game.use(characters);
 
-// warm low sun + cool sky fill + rim light: the era-MMO lighting recipe
-const hemi = new THREE.HemisphereLight('#ffd9b0', '#4a3a30', 0.9);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight('#ffc48a', 3.2);  // key light, front-left of the start view
-sun.position.set(-4, 6, 6);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.5, far: 30 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
-scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight('#9fc0ff', 1.6);
-rim.position.set(4, 3, -6);
-scene.add(rim);
+// systems, in schedule order within each phase
+game.addSystem(new LocalControlSystem());   // input
+game.addSystem(new DebugSystem());          // input
+game.addSystem(new EquipmentSystem());      // sim
+game.addSystem(new CombatSystem());         // sim
+game.addSystem(new MovementSystem());       // sim
+game.addSystem(new PhysicsSystem());        // physics
+game.addSystem(new IntentSystem());         // postSim
+game.addSystem(new AnimationSystem());      // animate
+bindEquipmentView(game);
+game.addSystem(new CameraSystem());         // camera
+game.addSystem(new RenderSystem());         // render
+const hud = game.addSystem(new HudSystem()); // ui
 
-// ---------------------------------------------------------------- island (render mesh + colliders)
-const world = new World({ gravity: -22 });
-function groundHeight(x, z) {
-  const r = Math.hypot(x, z);
-  const dune = 0.15 * Math.sin(x * 0.35) * Math.cos(z * 0.28) + 0.08 * Math.sin(x * 1.3 + z * 0.9);
-  return (r < 4 ? dune * (r / 4) : dune) - Math.max(0, r - 26) * 0.12;
+// level and local player
+const level = island(game);
+game.start();
+try {
+  const facing = 0;
+  await spawnCharacter(game, CHARACTER, { position: level.spawn, facing, tags: { localPlayer: {} } });
+  game.service('camera').yaw = facing * 180 / Math.PI;
+} catch (e) {
+  hud.error(`failed to load ${CHARACTER}: ${e.message}`);
+  console.error(e);
 }
-world.add(new HeightfieldCollider(groundHeight));
-const sandGeo = new THREE.CircleGeometry(40, 160);
-sandGeo.rotateX(-Math.PI / 2);
-const pos = sandGeo.attributes.position;
-for (let i = 0; i < pos.count; i++) pos.setY(i, groundHeight(pos.getX(i), pos.getZ(i)));
-sandGeo.computeVertexNormals();
-const sand = new THREE.Mesh(sandGeo, new THREE.MeshStandardMaterial({ color: '#c9a27a', roughness: 0.95 }));
-sand.receiveShadow = true;
-scene.add(sand);
-const sea = new THREE.Mesh(new THREE.CircleGeometry(300, 64).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ color: '#2f5d6b', roughness: 0.25, metalness: 0.1 }));
-sea.position.y = -1.2;
-scene.add(sea);
-
-// rocks (sphere colliders roughly matching their squashed shape)
-const rockMat = new THREE.MeshStandardMaterial({ color: '#6e5a48', roughness: 0.9, flatShading: true });
-let seed = 7;
-const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-for (let i = 0; i < 14; i++) {
-  const R = 0.4 + rand() * 1.2;
-  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(R, 0), rockMat);
-  const a = rand() * Math.PI * 2, d = 7 + rand() * 16;
-  r.position.set(Math.cos(a) * d, 0.1, Math.sin(a) * d);
-  r.rotation.set(0, rand() * 6, 0);
-  r.scale.y = 0.6;
-  r.castShadow = r.receiveShadow = true;
-  scene.add(r);
-  const rho = R * 0.9;
-  world.add(new SphereCollider(new THREE.Vector3(r.position.x, 0.1 + 0.6 * R - rho, r.position.z), rho));
-}
-// a jetty of crates and steps to test climbing, ledges and step-up
-const woodMat = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.85 });
-function crate(x, y, z, w, h, d, ry = 0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), woodMat);
-  m.position.set(x, y + h / 2, z); m.rotation.y = ry;
-  m.castShadow = m.receiveShadow = true;
-  scene.add(m);
-  world.add(new BoxCollider(m.position, new THREE.Vector3(w / 2, h / 2, d / 2), m.quaternion));
-}
-const gy = groundHeight(3, -3);
-crate(3, gy - 0.3, -3, 1.2, 0.5, 1.2);            // 20 cm above the sand: walk up (step)
-crate(3, gy - 0.3, -4.2, 1.2, 0.75, 1.2);         // 45 cm: jump
-crate(3, gy - 0.3, -5.6, 1.6, 1.05, 1.6);         // 75 cm: jump from the previous one
-crate(5.2, gy - 0.3, -5.6, 2.8, 1.05, 1.0);       // ledge to walk off
-
-// ---------------------------------------------------------------- post
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.6, 0.85));
-composer.addPass(new OutputPass());
-
-// ---------------------------------------------------------------- input, camera, character
-const input = new Input(renderer.domElement);
-const tpc = new ThirdPersonCamera(camera, world);
-let shading = 'toon';
-const WEAPONS = ['spear', 'sword', 'mace', null];
-function updateHud() {
-  const w = hero.equipped.hand_R?.name ?? 'unarmed';
-  hud.textContent = `${hero.meta.name} · ${w} · ${input.locked ? 'Esc releases mouse' : 'click to play'}`;
-}
-document.addEventListener('pointerlockchange', () => hero && updateHud());
-function handleActions() {
-  if (input.pressed('debugShading')) {        // T: compare toon (pixel-art look) vs PBR shading
-    shading = shading === 'toon' ? 'pbr' : 'toon';
-    setShading(hero.root, shading);
-  }
-  if (input.pressed('debugOutline')) hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
-  const slot = [1, 2, 3, 4].find((i) => input.pressed('slot' + i));
-  let next = null;
-  if (input.pressed('nextWeapon')) next = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
-  if (input.pressed('prevWeapon')) next = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + WEAPONS.length - 1) % WEAPONS.length;
-  if (slot) next = slot === 1 ? WEAPONS.length - 1 : slot - 2;      // 1 = unarmed (harvest slot), 2.. = weapons
-  if (next != null && WEAPONS[next] !== (hero.equipped.hand_R?.name ?? null)) hero.equip('hand_R', WEAPONS[next]).then(updateHud);
-  if (input.pressed('shoulder')) tpc.swapShoulder();
-}
-const hud = document.getElementById('state');
-const crosshair = document.getElementById('crosshair');
-
-let hero = null, player = null;
-loadCharacter(CHARACTER).then((c) => {
-  hero = c;
-  player = new Player(world, c, { position: new THREE.Vector3(0, groundHeight(0, 0), 0) });
-  window.__hero = c;          // debug handles (pose checks from the console / tests)
-  window.__player = player;
-  window.__cam = tpc;
-  tpc.yaw = THREE.MathUtils.radToDeg(c.root.rotation.y);
-  scene.add(c.root);
-  shading = c.meta.style?.shading ?? 'toon';
-  updateHud();
-}).catch((e) => { hud.textContent = `failed to load ${CHARACTER}: ${e.message}`; console.error(e); });
-
-const timer = new THREE.Timer();
-
-function tick() {
-  timer.update();
-  const dt = Math.min(timer.getDelta(), 0.05);
-  input.update(dt, player?.aiming);
-  if (player) {
-    handleActions();
-    tpc.look(input.lookDelta.x, input.lookDelta.y);
-    const p = player.update(dt, input, tpc);
-    tpc.profile = player.aiming ? 'aim' : player.crouched ? 'crouch' : player.sprinting ? 'sprint' : 'hip';
-    tpc.update(dt, p);
-    updateOutline(camera.position.distanceTo(p) - 1);
-    crosshair.classList.toggle('aim', player.aiming);
-    sun.target.position.copy(p);
-    sun.position.copy(p).add(new THREE.Vector3(-4, 6, 6));
-  }
-  composer.render();
-  requestAnimationFrame(tick);
-}
-tick();
-
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-  composer.setSize(innerWidth, innerHeight);
-});

@@ -1,0 +1,158 @@
+// Per-character animation policy. Each frame it turns character state into weighted samples per body layer
+// and hands them to the LayeredMixer, then applies the procedural layers:
+//   locomotion  idle / walk / run (or crouch) blend on speed; each gait an 8-way directional blend; one shared
+//               phase advanced by distance travelled, so feet stay planted at any speed or direction
+//   air         take-off clip scrubbed by vertical velocity (tuck going up, legs reach for the ground falling)
+//   overlays    one-shots and loops (attack, draw, landing, slide) stacked on top with envelopes; each says how
+//               much of the legs it takes (attacks take them only when standing still)
+// Grip classes swap clip variants (`walk@polearm`) with a short cross-blend; armed characters keep the grip's
+// upper body while the legs play the directional clips.
+// It never moves the character: position, facing and root motion belong to the simulation.
+import * as THREE from 'three';
+import { dirBlend, strideOf, smooth } from './locomotion.js';
+import { postPose } from './procedural.js';
+
+export class Animator {
+  constructor(model, mixer, motion) {
+    Object.assign(this, { model, mixer, motion });
+    this.grip = null; this.prevGrip = null; this.gripBlend = 1;
+    this.phase = 0;                 // gait phase (0 = left mid-stance)
+    this.idleTime = 0;
+    this.air = { w: 0, t: 0, active: false, vy0: 6 };
+    this.overlays = [];
+    this.handlers = {};             // clip event -> fn(overlayName, event)
+    this.frozen = null;
+    this.speed = 0;
+    this.warp = 0;                  // current hip yaw warp (rad)
+  }
+
+  // ---- queries
+  has(clip) { return this.mixer.has(clip); }
+  clipFor(name, grip = this.grip) { return this.motion.clipFor(name, grip); }
+  duration(name) { return this.mixer.duration(this.clipFor(name)); }
+  playing(name) { return this.overlays.some((o) => o.name === name); }
+  on(ev, fn) { this.handlers[ev] = fn; }
+
+  // ---- commands
+  setGrip(g) { if (g !== this.grip) { this.prevGrip = this.grip; this.grip = g; this.gripBlend = 0; } }
+
+  // overlay opts: lower (0..1 share of the legs), fadeIn, fadeOut, from (start phase), end (phase), rate, weight,
+  // loop, next (chain: name or opts, starts as this one fades), keepLegs:false (give the legs back once moving)
+  overlay(name, opts = {}) {
+    const clip = this.clipFor(name);
+    if (!this.has(clip)) return null;
+    this.overlays = this.overlays.filter((o) => o.name !== name);
+    const dur = this.mixer.duration(clip);
+    const o = { name, clip, dur, t: (opts.from ?? 0) * dur, lower: 1, fadeIn: 0.1, fadeOut: 0.25, rate: 1, weight: 1,
+      events: this.motion.events[clip] ?? {}, ...opts };
+    this.overlays.push(o);
+    return o;
+  }
+  // end an overlay early (fades out from now); a looping one stops looping
+  stop(name) {
+    for (const o of this.overlays) if (o.name === name) { o.loop = false; o.next = null; o.end = Math.min(o.end ?? 1, (o.t + o.fadeOut) / o.dur); }
+  }
+  jumpStart() {
+    const { take, lead } = this.motion.jumpTiming(this.grip);
+    Object.assign(this.air, { active: true, clip: this.clipFor('jump_up'), t: take - lead, take, scrub: false });
+  }
+  takeoff(vy0) { Object.assign(this.air, { vy0, scrub: true }); }
+  land(fallSpeed) {
+    this.air.active = false;
+    const k = THREE.MathUtils.clamp((fallSpeed - 2) / 8, 0.25, 1);
+    const moving = this.speed > 0.5;
+    this.overlay('jump_land', { weight: moving ? k * 0.6 : k, lower: 1, fadeIn: 0.03, from: 0.02,
+      fadeOut: moving ? 0.2 : 0.35, end: moving ? 0.3 : (this.motion.event('jump_land', 'recovered', this.grip) ?? 0.6) });
+  }
+  // debug: freeze a clip at phase t (0..1)
+  pose(clip, t) {
+    this.frozen = { clip, t };
+    this.mixer.apply([{ clip, t: t * this.mixer.duration(clip), w: 1, layer: 'both' }]);
+  }
+
+  // ---- per frame
+  // s: {speed, walk, run, crouch (gait speeds, m/s), vy, grounded, crouched, moveAngle (rad, body-relative),
+  //     aimPitch (deg), aimYawOffset (rad)}
+  update(dt, s) {
+    if (this.frozen) return;
+    this.speed = s.speed;
+    this.gripBlend = Math.min(1, this.gripBlend + dt / 0.25);
+    const M = this.motion, wv = s.walk, rv = s.run, th = s.moveAngle ?? 0;
+    const crouch = !!(s.crouched && M.sets.crouch);
+    // gait phase: distance over stride
+    const b = smooth((s.speed - wv) / (rv - wv));
+    const stride = crouch ? strideOf(M, 'crouch', th)
+      : THREE.MathUtils.lerp(strideOf(M, 'walk', th) * (wv / (M.gaitSpeed('walk') || wv)) ** 0.5, strideOf(M, 'run', th), b);
+    this.phase = (this.phase + (s.speed / stride) * dt) % 1;
+    this.idleTime += dt;
+    // air
+    const A = this.air;
+    if (A.active) {
+      const dur = this.mixer.duration(A.clip);
+      if (!A.scrub) A.t = Math.min(A.t + dt, A.take);
+      else A.t = Math.max(A.t, A.take + THREE.MathUtils.clamp((A.vy0 - s.vy) / (2 * A.vy0), 0, 1) * (dur - A.take - 0.02));
+    } else if (!s.grounded) {                     // walked off a ledge: fall pose without the jump
+      Object.assign(A, { active: true, clip: this.clipFor('jump_up'), take: 0, t: 0.5 * this.duration('jump_up'), scrub: true, vy0: 6 });
+    }
+    A.w = THREE.MathUtils.clamp(A.w + (A.active ? dt / 0.08 : -dt / 0.12), 0, 1);
+
+    // samples, lowest first; each overlay scales everything beneath it on the layers it takes
+    const S = [];
+    let residual = 0;
+    const loco = (grip, gw) => {
+      const base = (1 - A.w) * gw;
+      const add = (clip, w, t, layer = 'both') => { if (w > 1e-3 && this.has(clip)) S.push({ clip, t, w, layer }); };
+      const timeOf = (clip) => ((this.phase + (M.events[clip]?.lstep ?? 0)) % 1) * this.mixer.duration(clip);
+      const idleClip = crouch && this.has('crouch_idle') ? 'crouch_idle' : 'idle';
+      const moveSets = crouch ? [['crouch', smooth(s.speed / (s.crouch ?? 1.5))]]
+        : [['walk', (1 - b) * smooth(s.speed / wv)], ['run', b * smooth(s.speed / wv)]];
+      const idleW = 1 - moveSets.reduce((acc, [, w]) => acc + w, 0);
+      const ic = M.clipFor(idleClip, grip);
+      add(ic, idleW * base, this.idleTime % (this.mixer.duration(ic) || 1));
+      for (const [set, w] of moveSets) {
+        if (w <= 1e-3) continue;
+        const blend = dirBlend(M.sets[set], th);
+        const fwd = M.clipFor(set, grip);
+        if (!blend) { add(fwd, w * base, timeOf(fwd)); continue; }
+        residual += blend.residual * w;
+        const armedUpper = grip && fwd !== set;      // legs: directional; upper body: the grip's forward clip
+        for (const part of blend.parts) add(part.clip, part.w * w * base, timeOf(part.clip), armedUpper ? 'lo' : 'both');
+        if (armedUpper) add(fwd, w * base, timeOf(fwd), 'up');
+      }
+      if (A.w > 0 && A.clip) S.push({ clip: M.clipFor('jump_up', grip), t: A.t, w: A.w * gw, layer: 'both' });
+    };
+    if (this.gripBlend < 1 && this.prevGrip !== this.grip) loco(this.prevGrip, 1 - this.gripBlend);
+    loco(this.grip, this.prevGrip !== this.grip ? this.gripBlend : 1);
+
+    for (const o of [...this.overlays]) {
+      const t0 = o.t;
+      o.t += dt * o.rate;
+      const end = (o.end ?? 1) * o.dur;
+      for (const [ev, ph] of Object.entries(o.events)) {
+        if (t0 < ph * o.dur && o.t >= ph * o.dur) this.handlers[ev]?.(o.name, ev);
+      }
+      if (o.loop && o.t >= o.dur) { o.t %= o.dur; o.looped = true; }
+      if (o.next && !o.spawned && o.t >= end - o.fadeOut) {
+        o.spawned = true;
+        const nx = typeof o.next === 'string' ? { name: o.next } : o.next;
+        this.overlay(nx.name, { lower: o.lower, fadeIn: o.fadeOut, ...nx });
+      }
+      if (!o.loop && o.t >= end) { this.overlays.splice(this.overlays.indexOf(o), 1); continue; }
+      const env = (o.looped ? 1 : smooth(o.t / o.fadeIn)) * (o.loop ? 1 : smooth((end - o.t) / o.fadeOut)) * o.weight;
+      if (o.keepLegs === false && s.speed > 0.6) o.lower = Math.max(0, o.lower - dt * 5);
+      for (const [layer, w] of [['up', env], ['lo', env * o.lower]]) {
+        if (w <= 1e-3) continue;
+        for (const x of S) if (x.layer === layer || x.layer === 'both') {
+          if (x.layer === 'both') { S.push({ ...x, layer: 'up' }); x.layer = 'lo'; }
+          if (x.layer === layer) x.w *= 1 - w;
+        }
+        S.push({ clip: o.clip, t: Math.min(o.t, o.dur - 1e-3), w, layer });
+      }
+    }
+    this.mixer.apply(S);
+
+    const moving = THREE.MathUtils.clamp(s.speed / 0.5, 0, 1) * (1 - A.w) * (this.overlays.some((o) => o.lower > 0.5) ? 0 : 1);
+    this.warp += (THREE.MathUtils.clamp(residual, -1.2, 1.2) * moving - this.warp) * Math.min(1, dt * 10);
+    postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimYawOffset: s.aimYawOffset });
+  }
+}
