@@ -10,7 +10,7 @@
 // It never moves the character: position, facing and root motion belong to the simulation.
 import * as THREE from 'three';
 import { dirBlend, strideOf, smooth } from './locomotion.js';
-import { postPose } from './procedural.js';
+import { postPose, PoseGuard } from './procedural.js';
 
 export class Animator {
   constructor(model, mixer, motion) {
@@ -24,6 +24,7 @@ export class Animator {
     this.frozen = null;
     this.speed = 0;
     this.warp = 0;                  // current hip yaw warp (rad)
+    this.guard = new PoseGuard(model.bones);
   }
 
   // ---- queries
@@ -153,6 +154,8 @@ export class Animator {
 
     const moving = THREE.MathUtils.clamp(s.speed / 0.5, 0, 1) * (1 - A.w) * (this.overlays.some((o) => o.lower > 0.5) ? 0 : 1);
     this.warp += (THREE.MathUtils.clamp(residual, -1.2, 1.2) * moving - this.warp) * Math.min(1, dt * 10);
+    this.guard.restore();
     postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimYawOffset: s.aimYawOffset });
+    this.guard.commit();
   }
 }

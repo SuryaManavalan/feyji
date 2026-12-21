@@ -26,6 +26,26 @@ export function rotateWorld(bone, axis, angle) {
 }
 
 export const SPINE_CHAIN = [['Spine', 0.3], ['Spine1', 0.35], ['Spine2', 0.35]];
+export const PROCEDURAL_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck'];
+
+// The procedural layers rotate bones on top of the sampled pose. three.js' mixer only writes a bone when its
+// sampled value differs from the last one it wrote, so on frames where the clip value is unchanged the bone
+// still holds last frame's *adjusted* rotation and the adjustment would stack up (the torso spins). PoseGuard
+// remembers each bone's clean pose and what we left in it; if the mixer didn't overwrite it, restore the clean pose.
+export class PoseGuard {
+  constructor(bones, names = PROCEDURAL_BONES) {
+    this.bones = names.map((n) => bones[n]).filter(Boolean);
+    this.clean = this.bones.map((b) => b.quaternion.clone());
+    this.out = this.bones.map(() => null);
+  }
+  restore() {
+    this.bones.forEach((b, i) => {
+      if (this.out[i] && b.quaternion.equals(this.out[i])) b.quaternion.copy(this.clean[i]);
+      else this.clean[i].copy(b.quaternion);
+    });
+  }
+  commit() { this.bones.forEach((b, i) => { (this.out[i] ??= b.quaternion.clone()).copy(b.quaternion); }); }
+}
 
 // B: bones by name; facing: root yaw; s: {moving, warp, aimPitch (deg), aimYawOffset (rad), aimPitchWeight}
 export function postPose(root, B, s) {
