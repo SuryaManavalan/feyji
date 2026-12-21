@@ -10,10 +10,18 @@
     #hud { position: fixed; left: 14px; bottom: 12px; color: #f3e6cf; font: 13px/1.5 Georgia, serif;
            text-shadow: 0 1px 2px #000; opacity: 0.85; pointer-events: none; }
     #hud b { color: #ffd38a; }
+    #crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none;
+                 transition: transform 0.15s ease-out; }
+    #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+    #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+    #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+    #crosshair.aim { transform: scale(0.6); }
   </style>
 </head>
 <body>
-  <div id="hud"><b>WASD</b> move · <b>Shift</b> run · <b>drag</b> orbit · <b>wheel</b> zoom · <span id="state"></span></div>
+  <div id="crosshair"></div>
+  <div id="hud"><b>WASD</b> move · <b>mouse</b> look · <b>Shift</b> sprint · <b>Ctrl/C</b> crouch · <b>Space</b> jump ·
+    <b>LMB</b> attack · <b>RMB</b> aim · <b>1-4/Q</b> weapon · <b>V</b> shoulder · <span id="state"></span></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

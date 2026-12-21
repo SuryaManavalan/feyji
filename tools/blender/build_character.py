@@ -452,11 +452,16 @@ def stage_rig():
     char = kit.join(objs, NAME)
     rig.bind(char, arm)
     make_sockets(arm)
-    for a in CH.anims:
+    missing = [a for a in CH.anims if not anim.available(a)]
+    if missing:
+        print("ANIM skipped (source clip not in assets/anims/src):", missing)
+    for a in [a for a in CH.anims if anim.available(a)]:
         sp = anim.bake_cycle(arm, a, BODY, CH.motion, dangles, CH.ik)
         print(f"ANIM {a}" + (f"  ground speed {sp:.2f} m/s" if sp else ""))
     for g, gd in CH.grips.items():
-        for a in CH.anims:
+        for a in [a for a in CH.anims if anim.available(a)]:
+            if a not in gd.get('ik', {}) and a not in gd.get('motion', {}):
+                continue                  # nothing grip-specific: the runtime falls back to the base clip
             ik = {a: list(CH.ik.get(a, [])) + list(gd.get('ik', {}).get(a, []))}
             motion = {**CH.motion, a: {**CH.motion.get(a, {}), **gd.get('motion', {}).get(a, {})}}
             anim.bake_cycle(arm, a, BODY, motion, dangles, ik, clip=f"{a}@{g}")
@@ -519,11 +524,15 @@ def stage_export():
     meta = {'name': NAME, 'height': BODY.height,
             'speeds': {a: round(float(armob.get(f"speed_{a}", 0.0)), 3) for a in ('walk', 'run') if a in CH.anims},
             'style': style_meta(),
-            'anims': list(CH.anims), 'grips': list(CH.grips),
+            'anims': [a for a in CH.anims if anim.available(a)], 'grips': list(CH.grips),
             'oneshots': [a for a in CH.anims if anim.CYCLES.get(a, {}).get('oneshot')],
             'durations': {tr.name: round((tr.strips[0].action.frame_range[1] - 1) / anim.DEFAULTS['fps'], 4)
                           for tr in armob.animation_data.nla_tracks},
             'root_motion': {k[5:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('root_')},
+            # looping gaits: travel direction (deg, 0 fwd, +left), ground speed and set (walk/run/crouch) per clip
+            'locomotion': {tr.name: {'angle': float(armob[f"angle_{tr.name}"]), 'speed': round(float(armob.get(f"speed_{tr.name}", 0)), 3),
+                                     'set': anim.CYCLES.get(tr.name.split('@')[0], {}).get('set')}
+                           for tr in armob.animation_data.nla_tracks if f"angle_{tr.name}" in armob},
             'events': {k[7:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('events_')}, 'sockets': [s.name for s in CH.sockets],
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:

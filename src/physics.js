@@ -27,6 +27,27 @@ export class HeightfieldCollider {
     if (out.y >= 0.6) { out.set(0, 1, 0); return r - (p.y - y); }
     return r - (p.y - y) * out.y;
   }
+  raycast(o, d, maxDist, hit) {
+    const step = 0.25;
+    let prev = 0, prevAbove = o.y - this.height(o.x, o.z) > 0;
+    if (!prevAbove) return false;
+    for (let t = step; t <= maxDist + step; t += step) {
+      const tt = Math.min(t, maxDist);
+      const y = o.y + d.y * tt, above = y - this.height(o.x + d.x * tt, o.z + d.z * tt) > 0;
+      if (!above) {
+        let a = prev, b = tt;
+        for (let i = 0; i < 12; i++) {
+          const m = (a + b) / 2;
+          if (o.y + d.y * m - this.height(o.x + d.x * m, o.z + d.z * m) > 0) a = m; else b = m;
+        }
+        hit.distance = a; hit.point.copy(o).addScaledVector(d, a); this.normalAt(hit.point.x, hit.point.z, hit.normal);
+        return true;
+      }
+      prev = tt;
+      if (tt >= maxDist) break;
+    }
+    return false;
+  }
   raycastDown(x, y, z, maxDist, hit) {
     const g = this.height(x, z);
     if (y - g > maxDist || y < g - 0.5) return false;
@@ -43,6 +64,15 @@ export class SphereCollider {
     if (d < 1e-6) { out.set(0, 1, 0); return r + this.radius; }
     out.divideScalar(d);
     return r + this.radius - d;
+  }
+  raycast(o, d, maxDist, hit) {
+    const oc = _v.subVectors(o, this.center), b = oc.dot(d), c = oc.lengthSq() - this.radius ** 2;
+    const disc = b * b - c;
+    if (disc < 0) return false;
+    const t = -b - Math.sqrt(disc);
+    if (t < 0 || t > maxDist) return false;
+    hit.distance = t; hit.point.copy(o).addScaledVector(d, t); hit.normal.subVectors(hit.point, this.center).normalize();
+    return true;
   }
   raycastDown(x, y, z, maxDist, hit) {
     const dx = x - this.center.x, dz = z - this.center.z, q = this.radius ** 2 - dx * dx - dz * dz;
@@ -77,6 +107,24 @@ export class BoxCollider {
     else { out.set(0, 0, Math.sign(l.z) || 1); d = fz; }
     out.applyQuaternion(this.q);
     return r + d;
+  }
+  raycast(o, d, maxDist, hit) {
+    // slab test in box space
+    const lo = this._local(o, _w), ld = _n.copy(d).applyQuaternion(this.qi);
+    let t0 = 0, t1 = maxDist, axis = -1, sign = 1;
+    for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]]) {
+      const h = this.half[k];
+      if (Math.abs(ld[k]) < 1e-9) { if (Math.abs(lo[k]) > h) return false; continue; }
+      let a = (-h - lo[k]) / ld[k], b = (h - lo[k]) / ld[k], s = -1;
+      if (a > b) { [a, b] = [b, a]; s = 1; }
+      if (a > t0) { t0 = a; axis = i; sign = s; }
+      t1 = Math.min(t1, b);
+      if (t0 > t1) return false;
+    }
+    if (axis < 0) return false;          // started inside
+    hit.distance = t0; hit.point.copy(o).addScaledVector(d, t0);
+    hit.normal.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0).applyQuaternion(this.q);
+    return true;
   }
   raycastDown(x, y, z, maxDist, hit) {
     // march down in small steps (boxes are few; good enough for ground probes)
@@ -148,6 +196,18 @@ export class World {
       if (!any) break;
     }
   }
+  // nearest hit along a ray (d normalized): {distance, point, normal, collider} or null
+  raycast(origin, dir, maxDist, out = { point: new THREE.Vector3(), normal: new THREE.Vector3() }) {
+    let best = null;
+    const hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() };
+    for (const c of this.colliders) {
+      if (!c.raycast || !c.raycast(origin, dir, best ? best.distance : maxDist, hit)) continue;
+      if (!best || hit.distance < best.distance) {
+        best = out; out.distance = hit.distance; out.point.copy(hit.point); out.normal.copy(hit.normal); out.collider = c;
+      }
+    }
+    return best;
+  }
   // nearest ground below (x, y, z) within maxDist: {distance, point, normal, collider}
   raycastDown(x, y, z, maxDist = 1, out = { point: new THREE.Vector3(), normal: new THREE.Vector3() }) {
     let best = null;
@@ -184,12 +244,15 @@ const FOOTPRINT = [[0, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * 
 export class CharacterController {
   constructor({
     position = new THREE.Vector3(), radius = 0.3, height = 1.72, stepHeight = 0.3, maxSlope = 50,
-    accel = 40, airAccel = 8, decel = 30, snap = 0.25, coyote = 0.1,
+    accel = 24, airAccel = 8, decel = 14, snap = 0.25, coyote = 0.1,     // Lyra: 2400 / 1400 cm/s²
   } = {}) {
     this.position = position.clone(); this.prev = position.clone();
     this.velocity = new THREE.Vector3();
     this.wishVelocity = new THREE.Vector3();
     Object.assign(this, { radius, height, stepHeight, accel, airAccel, decel, snap, coyote });
+    this.friction = 8;          // Lyra ground friction (1/s)
+    this.traction = 1;          // scales ground accel/braking (slides lower it)
+    this.kinematic = false;
     this.minGroundY = Math.cos(THREE.MathUtils.degToRad(maxSlope));
     this.grounded = true;       // spawned standing; the first probe corrects it
     this.groundNormal = new THREE.Vector3(0, 1, 0);
@@ -212,9 +275,12 @@ export class CharacterController {
   interpolated(out) { return out.lerpVectors(this.prev, this.position, this.world?.alpha ?? 1); }
 
   fixedUpdate(h) {
+    if (this.kinematic) return;      // scripted (mantle): game code moves `position` directly
     const w = this.world, v = this.velocity;
     // horizontal: accelerate toward the wish velocity (less control in the air)
-    const rate = this.grounded ? (this.wishVelocity.lengthSq() > 0 ? this.accel : this.decel) : this.airAccel;
+    // braking adds speed-proportional friction (UE: braking decel + ground friction x speed)
+    const sp = Math.hypot(v.x, v.z);
+    const rate = this.grounded ? (this.wishVelocity.lengthSq() > 0 ? this.accel * this.traction : (this.decel + this.friction * sp) * this.traction) : this.airAccel;
     _cv.set(this.wishVelocity.x - v.x, 0, this.wishVelocity.z - v.z);
     const dv = _cv.length(), maxDv = rate * h;
     if (dv > maxDv) _cv.multiplyScalar(maxDv / dv);

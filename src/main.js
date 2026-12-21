@@ -1,6 +1,5 @@
 // Feyji: golden-hour island test scene for pipeline characters.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -8,6 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadCharacter, setShading, updateOutline } from './character.js';
 import { World, HeightfieldCollider, SphereCollider, BoxCollider } from './physics.js';
 import { Player } from './player.js';
+import { Input } from './input.js';
+import { ThirdPersonCamera } from './camera.js';
 
 const CHARACTER = new URLSearchParams(location.search).get('c') || 'chola_warrior';
 
@@ -102,39 +103,32 @@ composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.6, 0.85));
 composer.addPass(new OutputPass());
 
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.minDistance = 1.2;
-controls.maxDistance = 12;
-controls.maxPolarAngle = Math.PI * 0.49;
-controls.target.set(0, 1.0, 0);
-
-// ---------------------------------------------------------------- character + controller
-const keys = new Set();
+// ---------------------------------------------------------------- input, camera, character
+const input = new Input(renderer.domElement);
+const tpc = new ThirdPersonCamera(camera, world);
 let shading = 'toon';
 const WEAPONS = ['spear', 'sword', 'mace', null];
 function updateHud() {
   const w = hero.equipped.hand_R?.name ?? 'unarmed';
-  hud.textContent = `${hero.meta.name} · ${hero.meta.tris} tris · ${w} · Q weapon · F attack · Space jump · T shading · O outline`;
+  hud.textContent = `${hero.meta.name} · ${w} · ${input.locked ? 'Esc releases mouse' : 'click to play'}`;
 }
-addEventListener('keydown', (e) => {
-  keys.add(e.code);
-  if (e.code === 'KeyT' && hero) {          // T: compare toon (pixel-art look) vs PBR shading
+document.addEventListener('pointerlockchange', () => hero && updateHud());
+function handleActions() {
+  if (input.pressed('debugShading')) {        // T: compare toon (pixel-art look) vs PBR shading
     shading = shading === 'toon' ? 'pbr' : 'toon';
     setShading(hero.root, shading);
   }
-  if (e.code === 'KeyQ' && hero) {          // Q: cycle the right-hand weapon
-    const i = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
-    hero.equip('hand_R', WEAPONS[i]).then(() => updateHud());
-  }
-  if (e.code === 'Space' && player) player.jump();        // Space: jump (physics)
-  if (e.code === 'KeyF' && player) player.attack();       // F: attack with whatever is held (works on the move)
-  if (e.code === 'KeyO' && hero) {          // O: toggle ink outlines
-    hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
-  }
-});
-addEventListener('keyup', (e) => keys.delete(e.code));
+  if (input.pressed('debugOutline')) hero.root.traverse((o) => { if (o.userData.outline) o.visible = !o.visible; });
+  const slot = [1, 2, 3, 4].find((i) => input.pressed('slot' + i));
+  let next = null;
+  if (input.pressed('nextWeapon')) next = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + 1) % WEAPONS.length;
+  if (input.pressed('prevWeapon')) next = (WEAPONS.indexOf(hero.equipped.hand_R?.name ?? null) + WEAPONS.length - 1) % WEAPONS.length;
+  if (slot) next = slot === 1 ? WEAPONS.length - 1 : slot - 2;      // 1 = unarmed (harvest slot), 2.. = weapons
+  if (next != null && WEAPONS[next] !== (hero.equipped.hand_R?.name ?? null)) hero.equip('hand_R', WEAPONS[next]).then(updateHud);
+  if (input.pressed('shoulder')) tpc.swapShoulder();
+}
 const hud = document.getElementById('state');
+const crosshair = document.getElementById('crosshair');
 
 let hero = null, player = null;
 loadCharacter(CHARACTER).then((c) => {
@@ -142,43 +136,30 @@ loadCharacter(CHARACTER).then((c) => {
   player = new Player(world, c, { position: new THREE.Vector3(0, groundHeight(0, 0), 0) });
   window.__hero = c;          // debug handles (pose checks from the console / tests)
   window.__player = player;
+  window.__cam = tpc;
+  tpc.yaw = THREE.MathUtils.radToDeg(c.root.rotation.y);
   scene.add(c.root);
   shading = c.meta.style?.shading ?? 'toon';
   updateHud();
 }).catch((e) => { hud.textContent = `failed to load ${CHARACTER}: ${e.message}`; console.error(e); });
 
 const timer = new THREE.Timer();
-const last = new THREE.Vector3();
 
 function tick() {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.05);
+  input.update(dt, player?.aiming);
   if (player) {
-    last.copy(hero.root.position);
-    const input = {
-      forward: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
-      right: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
-      run: keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    };
-    const p = player.update(dt, input, camera);
-    // camera follows horizontally; height is eased below
-    const step = last.sub(p).negate(); step.y = 0;
-    camera.position.add(step);
-    controls.target.add(step);
+    handleActions();
+    tpc.look(input.lookDelta.x, input.lookDelta.y);
+    const p = player.update(dt, input, tpc);
+    tpc.profile = player.aiming ? 'aim' : player.crouched ? 'crouch' : player.sprinting ? 'sprint' : 'hip';
+    tpc.update(dt, p);
+    updateOutline(camera.position.distanceTo(p) - 1);
+    crosshair.classList.toggle('aim', player.aiming);
     sun.target.position.copy(p);
     sun.position.copy(p).add(new THREE.Vector3(-4, 6, 6));
   }
-  // MMO-style camera: the look-at point rises from the chest to the face as you zoom in
-  if (hero) {
-    const dist = camera.position.distanceTo(controls.target);
-    updateOutline(dist);
-    const want = THREE.MathUtils.lerp(1.0, 1.58, THREE.MathUtils.clamp((4.0 - dist) / 2.8, 0, 1));
-    const dy = (hero.root.position.y + want) - controls.target.y;
-    const rate = Math.min(1, dt * (player?.body.grounded ? 8 : 2.5));   // lazier in the air: jumps read as jumps
-    controls.target.y += dy * rate;
-    camera.position.y += dy * rate;
-  }
-  controls.update();
   composer.render();
   requestAnimationFrame(tick);
 }

@@ -208,19 +208,57 @@ JUMP = dict(seconds=1.0, ground='windows', windows=[(0.0, 0.28), (0.74, 1.0)], o
 
 # ---- pre-made clips (assets/anims/src/<source>.glb, retargeted). Procedural layers still apply on top.
 CLIP_IDLE = dict(source='Idle_-_with_a_sword', ground='offset', track=True)
-CLIP_WALK = dict(source='Walk_-_forwards', ground='offset')
-CLIP_RUN = dict(source='Run_-_jog_forwards', ground='offset')
+CLIP_WALK = dict(source='Walk_-_forwards', ground='offset', set='walk')
+CLIP_RUN = dict(source='Run_-_jog_forwards', ground='offset', set='run')
 CLIP_JUMP_UP = dict(source='Jump_-_take-off', ground='offset', oneshot=True, detect='takeoff')
 CLIP_JUMP_LAND = dict(source='Jump_-_landing', ground='offset', oneshot=True, events={'recovered': 0.55})
 CLIP_SLASH = dict(source='Sword_-_slash', ground='offset', oneshot=True, track=True, root_motion=True)
 CLIP_PUNCH = dict(source='Punch_-_cross_right_2', ground='offset', oneshot=True, root_motion=True, reach='hand_r')
 CLIP_DRAW = dict(source='Sword_Enter', ground='offset', oneshot=True, track=True)
 
+# directional gait sets (8-way where the library has it); the runtime picks the two nearest by measured angle
+def _gait(source, set_):
+    return dict(source=source, ground='offset', set=set_)
+DIRECTIONAL = {
+    'walk_b': _gait('Walk_-_backwards_2', 'walk'), 'walk_l': _gait('Walk_-_sideways_left', 'walk'),
+    'walk_r': _gait('Walk_-_sideways_right', 'walk'), 'walk_fl': _gait('Walk_-_forwards_left', 'walk'),
+    'walk_fr': _gait('Walk_-_forwards_right', 'walk'), 'walk_bl': _gait('Walk_-_backwards_left', 'walk'),
+    'walk_br': _gait('Walk_-_backwards_right', 'walk'),
+    'run_b': _gait('Jog_Bwd_Loop', 'run'), 'run_l': _gait('Jog_Left_Loop', 'run'), 'run_r': _gait('Jog_Right_Loop', 'run'),
+    # (Jog_*_L/_R_Loop are lead-foot variants, not diagonals: measured 7 deg / -178 deg; the blend covers diagonals)
+    'crouch': _gait('Walk_-_crouched_forwards', 'crouch'), 'crouch_b': _gait('Crouch_Bwd_Loop', 'crouch'),
+    'crouch_l': _gait('Crouch_Left_Loop', 'crouch'), 'crouch_r': _gait('Crouch_Right_Loop', 'crouch'),
+}
+MOVES = {
+    'crouch_idle': dict(source='Idle_-_crouching', ground='offset'),
+    'crouch_enter': dict(source='Crouch_Enter', ground='offset', oneshot=True),
+    'crouch_exit': dict(source='Crouch_Exit', ground='offset', oneshot=True),
+    'slide_start': dict(source='Move_-_slide_start', ground='offset', oneshot=True, root_motion=True),
+    'slide': dict(source='Move_-_slide', ground='offset', gait=False),
+    'slide_end': dict(source='Move_-_slide_end', ground='offset', oneshot=True, root_motion=True),
+    'mantle_1m': dict(source='Move_-_climb_up_1_m', ground='offset', oneshot=True, root_motion='xyz'),
+    'mantle_2m': dict(source='Move_-_climb_up_2_m', ground='offset', oneshot=True, root_motion='xyz'),
+    'vault': dict(source='Move_-_vault', ground='offset', oneshot=True, root_motion='xyz'),
+    'fall': dict(source='Move_-_falling_in_the_air', gait=False),
+    'turn_l': dict(source='Turn90_L', ground='offset', oneshot=True),
+    'turn_r': dict(source='Turn90_R', ground='offset', oneshot=True),
+    'hit_chest': dict(source='Hit_-_to_the_chest', ground='offset', oneshot=True),
+    'hit_knockback': dict(source='Hit_-_knockback', ground='offset', oneshot=True, root_motion=True),
+}
+
+
+def available(name):
+    """A cycle can be baked: procedural, or its source clip is on disk."""
+    c = CYCLES.get(name)
+    return c is not None and ('source' not in c or os.path.exists(os.path.join(SOURCES, c['source'] + '.glb')))
+
+
 CYCLES = {'walk': CLIP_WALK, 'run': CLIP_RUN, 'idle': CLIP_IDLE, 'jump_up': CLIP_JUMP_UP, 'jump_land': CLIP_JUMP_LAND,
           'attack': CLIP_PUNCH, 'attack_slash': CLIP_SLASH, 'attack_punch_proc': ATTACK_PUNCH, 'draw': CLIP_DRAW,
           # procedural library (still available, e.g. for characters without clips)
           'walk_proc': WALK, 'run_proc': RUN, 'idle_proc': IDLE, 'jump_proc': JUMP,
-          'attack_swing': ATTACK_SWING, 'attack_thrust': ATTACK_THRUST}
+          'attack_swing': ATTACK_SWING, 'attack_thrust': ATTACK_THRUST,
+          **DIRECTIONAL, **MOVES}
 DEFAULTS = {'fps': 30, 'arms_down': 22.0}
 
 
@@ -523,19 +561,26 @@ def sample_source(src, p, spec, n, loop, damp):
     else:
         info['speed'] = 0.0
         if spec.get('root_motion'):
-            travel = D[:, :2] - D[0, :2]
+            # 'xyz' also strips vertical travel (mantles: the capsule follows the warped path instead)
+            axes3 = 3 if spec['root_motion'] == 'xyz' else 2
+            travel = D[:, :3] - D[0, :3]
             rm = {'t': [round(i / n, 4) for i in range(cnt)],
                   'x': [round(float(v), 4) for v in travel[:, 0]],          # three.js local +X = character's left
                   'z': [round(float(-v), 4) for v in travel[:, 1]]}         # three.js local +Z = forward
-            D[:, :2] = D[0, :2]
+            if axes3 == 3:
+                rm['y'] = [round(float(v), 4) for v in travel[:, 2]]
+            D[:, :axes3] = D[0, :axes3]
     # automatic events
     if loop and spec.get('gait', True) and float(np.hypot(*drift[:2])) > 0.1:
-        # left heel strike = left foot furthest forward of the pelvis (source faces -Y): lets gaits phase-align
+        # left mid-stance = left foot down while the right foot is highest: works for any travel direction,
+        # so all gaits (and directions) can be phase-aligned at the runtime
         fw = []
         for t in ts:
             M = src.evaluate(t)
-            fw.append(M['foot_l'].translation.y - M['pelvis'].translation.y)
-        info['events']['lstep'] = round(float(np.argmin(fw) / n), 3)
+            fw.append(M['foot_r'].translation.z - M['foot_l'].translation.z)
+        info['events']['lstep'] = round(float(np.argmax(fw) / n), 3)
+        # travel direction in character space (three.js local: 0 = forward, +90 = toward the character's left)
+        info['angle'] = round(float(np.degrees(np.arctan2(drift[0], -drift[1]))), 1)
     fh = np.array(feet)
     if spec.get('detect') == 'takeoff':
         up = np.nonzero(fh > fh.min() + 0.04)[0]
@@ -662,6 +707,8 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
         arm_ob[f"events_{clip}"] = json.dumps(events)
     if root_motion is not None:
         arm_ob[f"root_{clip}"] = json.dumps(root_motion)
+    if src is not None and 'angle' in info:
+        arm_ob[f"angle_{clip}"] = info['angle']
     if src is not None:
         speed = speed_src
     elif name != 'idle' and not spec.get('oneshot'):

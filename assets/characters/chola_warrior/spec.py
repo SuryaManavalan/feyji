@@ -258,6 +258,13 @@ STYLE = {
                     pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
 }
 
+ANIMS = ('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw',
+         'walk_b', 'walk_l', 'walk_r', 'walk_fl', 'walk_fr', 'walk_bl', 'walk_br',
+         'run_b', 'run_l', 'run_r',
+         'crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit',
+         'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'fall',
+         'turn_l', 'turn_r', 'hit_chest', 'hit_knockback')
+
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
-                      sockets=sockets, grips=grips, anims=('idle', 'walk', 'run', 'attack', 'jump_up', 'jump_land', 'draw'), loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},
+                      sockets=sockets, grips=grips, anims=ANIMS, loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},
                       style=STYLE)
