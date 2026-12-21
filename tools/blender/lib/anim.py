@@ -212,6 +212,19 @@ class Poser:
         q2 = Q1.inverted() @ l_rest.rotation_difference(T - E) @ Q1
         self.rot[lower] = q2
 
+    def orient(self, bone, rest_axes, world_axes):
+        """Rotate `bone` so two of its rest-pose directions (e.g. a gripped prop's axis and the palm normal)
+        point along the given armature-space directions; the rest of the chain is unchanged."""
+        def frame(a, b):
+            a = Vector(a).normalized()
+            b = (Vector(b) - a * Vector(b).dot(a)).normalized()
+            return Matrix((a, b, a.cross(b))).transposed()
+        Q = (frame(*world_axes) @ frame(*rest_axes).transposed()).to_quaternion()
+        W, _, _ = self.fk()
+        par = self.parent[bone]
+        Wp = W[par] if par else Quaternion()
+        self.rot[bone] = Wp.inverted() @ Q
+
     def key(self, frame):
         for pb in self.ob.pose.bones:
             R = self.rest[pb.name]
@@ -231,8 +244,8 @@ def apply_channels(p, spec, t, scale):
     for ch in spec['channels']:
         bone, kind, axis, keys, group, side = ch[:6]
         period = ch[6] if len(ch) > 6 else 1.0
-        g = scale.get(group, 1.0) if group else 1.0
         for s, sd, off in (((1, 'Left', 0.0), (-1, 'Right', 0.5)) if side else ((1, '', 0.0),)):
+            g = scale.get(f"{group}_{sd[:1]}", scale.get(group, 1.0)) if (group and side) else scale.get(group, 1.0) if group else 1.0
             v = cyc(keys, (t + off) % 1.0 if side else t, period) * g
             mirror = -1 if (side and s < 0 and axis != X) else 1
             name = sd + bone
@@ -346,7 +359,8 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
     spec = dict(CYCLES[name])
     over = prm.get(name, {})
     seconds = over.get('seconds', spec['seconds'])
-    scale = {k: v for k, v in over.items() if k != 'seconds'}
+    scale = {k: v for k, v in over.items() if k not in ('seconds', 'extra')}
+    spec['channels'] = list(spec['channels']) + list(over.get('extra', []))
     fps = prm['fps']
     n = max(2, int(round(seconds * fps)))
     act = bpy.data.actions.new(name)
@@ -363,8 +377,11 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None):
         p.clear()
         base_pose(p, prm)
         apply_channels(p, spec, t, scale)
-        for upper, lower, target, pole in (ik or {}).get(name, []):
-            p.ik2(upper, lower, target, pole)
+        for h in (ik or {}).get(name, []):
+            if isinstance(h, dict):                      # {'orient': bone, 'rest': (a, b), 'world': (a, b)}
+                p.orient(h['orient'], h['rest'], h['world'])
+            else:
+                p.ik2(*h)
         poses.append((dict(p.rot), dict(p.loc)))
     # ground pass
     mode = spec.get('ground')

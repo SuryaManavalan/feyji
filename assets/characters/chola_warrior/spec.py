@@ -18,7 +18,7 @@ PALETTE = {
     'ash': (0.86, 0.83, 0.77), 'stubble': (0.23, 0.15, 0.11), 'dust': (0.45, 0.33, 0.24), 'grime': (0.10, 0.07, 0.05),
     'hair': (0.055, 0.045, 0.04), 'indigo': (0.17, 0.21, 0.36), 'indigo_dk': (0.12, 0.15, 0.27),
     'gold': (0.72, 0.53, 0.24), 'leather': (0.27, 0.18, 0.12), 'leather_dk': (0.17, 0.11, 0.075),
-    'brass': (0.80, 0.62, 0.30), 'brass_dk': (0.62, 0.46, 0.21), 'stud': (0.50, 0.37, 0.18), 'linen': (0.66, 0.60, 0.47),
+    'brass': (0.80, 0.62, 0.30), 'brass_dk': (0.62, 0.46, 0.21), 'stud': (0.50, 0.37, 0.18), 'wood': (0.42, 0.29, 0.16), 'iron': (0.40, 0.39, 0.37), 'linen': (0.66, 0.60, 0.47),
     'rope': (0.60, 0.50, 0.34), 'bead': (0.38, 0.14, 0.07), 'conch': (0.92, 0.86, 0.76),
     'conch_lip': (0.93, 0.70, 0.58), 'grip': (0.36, 0.10, 0.07), 'sclera': (0.80, 0.74, 0.67),
     'iris': (0.16, 0.08, 0.04), 'pupil': (0.02, 0.02, 0.02),
@@ -167,10 +167,45 @@ pieces = {
                     650, 'brass', solid('brass_dk', 0.4, 1.0, brass_hi=('brass', 0.28, 1.0)), rig='Spine2', density=0.65),
 }
 
+# ------------------------------------------------------------------ spear (held prop)
+# Built in the rest pose through the right fist: the shaft runs along the hand's thumb-side axis (FWD),
+# inside the curled fingers. Animation then turns the hand (anim orient holds) to aim it.
+_s = -1
+_wr, _down = body.L('wrist', _s), body.hand_dir(_s)
+FWD = np.array([0.0, -1.0, 0.0])
+_out = np.cross(_down, FWD); _out /= np.linalg.norm(_out)
+if _out @ np.array([-_s, 0, 0]) < 0:
+    _out = -_out
+PALM = _out                                           # palm normal (toward the body in a hanging arm)
+_kh = k * body.hand_size
+GRIP = _wr + _down * 0.068 * _kh + PALM * 0.026 * _kh
+SPEAR_LEN, SPEAR_BUTT = 2.15 * k, 1.0 * k             # total length; grip-to-butt (= grip height in idle)
+SPEAR_BASE, SPEAR_TIP = GRIP - FWD * SPEAR_BUTT, GRIP + FWD * (SPEAR_LEN - SPEAR_BUTT)
+pieces['spear'] = Piece(lambda: spear(SPEAR_BASE, SPEAR_TIP, shaft_r=0.0125 * k, head_len=0.24 * k, head_w=0.026 * k),
+                        300, 'wood', solid('wood', 0.7, blade=('iron', 0.35, 1.0), brass=BRASS, rope=('rope', 0.9, 0.0)),
+                        rig='RightHand', lo_step=0.0022, density=0.9,
+                        box=(np.minimum(SPEAR_BASE, SPEAR_TIP) - 0.06, np.maximum(SPEAR_BASE, SPEAR_TIP) + 0.06))
+
+
+def _hold(tip_dir, palm_dir=(1.0, 0.0, 0.0)):
+    """Hand orientation hold: the spear points along tip_dir, palm toward palm_dir."""
+    return {'orient': 'RightHand', 'rest': (tuple(FWD), tuple(PALM)), 'world': (tuple(tip_dir), palm_dir)}
+
+
+def _wrist_for(grip_target, tip_dir, palm_dir=(1.0, 0.0, 0.0)):
+    """Wrist IK target that puts the grip (fist centre) at grip_target with the hand held as _hold."""
+    def frame(a, b):
+        a = np.asarray(a, float); a /= np.linalg.norm(a)
+        b = np.asarray(b, float) - a * (np.asarray(b, float) @ a); b /= np.linalg.norm(b)
+        return np.stack([a, b, np.cross(a, b)], 1)
+    Q = frame(tip_dir, palm_dir) @ frame(FWD, PALM).T
+    return tuple(np.asarray(grip_target) - Q @ (GRIP - _wr))
+
+
 # ------------------------------------------------------------------ motion
 THIGHS = [('LeftUpLeg', 0.115 * k), ('RightUpLeg', 0.115 * k)]
 _hd = np.array([-0.02, -0.55, 0.83]); _hd /= np.linalg.norm(_hd)
-GRIP = np.array(SWORD_PATH[0]) + _hd * 0.062 * k
+HILT = np.array(SWORD_PATH[0]) + _hd * 0.062 * k
 KNOT = H(0, 0.110, 0.012)
 TASSEL_KNOT = T(-0.075, -0.150, 0.925)
 
@@ -187,15 +222,28 @@ dangles = [
     Dangle('ShieldBounce', 'Spine2', ['shield'], freq=3.2, damping=0.40, limit=6),
 ]
 
-# idle: left hand resting on the sword hilt (wrist target just above/outside the grip, elbow out and back)
-ik = {'idle': [('LeftArm', 'LeftForeArm', tuple(GRIP + np.array([0.045, 0.035, 0.055]) * k), (0.55, 0.8, -0.1))]}
+# idle: left hand resting on the sword hilt, right hand holding the spear upright, butt on the ground
+SPEAR_IDLE = (-0.33 * k, -0.05 * k, SPEAR_BUTT + 0.005)
+WALK_TIP, RUN_TIP = (0.0, -0.88, 0.47), (0.0, -0.93, 0.36)   # trail carry: tip forward, butt clear of the legs
+ik = {
+    'idle': [('LeftArm', 'LeftForeArm', tuple(HILT + np.array([0.045, 0.035, 0.055]) * k), (0.55, 0.8, -0.1)),
+             ('RightArm', 'RightForeArm', _wrist_for(SPEAR_IDLE, (0, 0, 1)), (-0.5, 0.85, -0.2)),
+             _hold((0, 0, 1))],
+    'walk': [_hold(WALK_TIP)],
+    'run': [_hold(RUN_TIP)],
+}
+# the spear arm swings less and carries the hand higher
+motion = {
+    'walk': {'arm_R': 0.35, 'elbow_R': 0.4, 'extra': [('RightForeArm', 'rot', 0, [(0, -48)], None, False)]},
+    'run': {'arm_R': 0.45, 'elbow_R': 0.6, 'extra': [('RightForeArm', 'rot', 0, [(0, -30)], None, False)]},
+}
 
 STYLE = {
     'tone': dict(steps=3, strength=0.16, warm=0.03),
     'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
     'outline': dict(width=0.011, color=(0.05, 0.035, 0.03),
-                    pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
+                    pieces={'eyes': 0.0, 'spear': 0.6, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
 }
 
-CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik,
+CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
                       style=STYLE)

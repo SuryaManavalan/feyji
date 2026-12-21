@@ -65,13 +65,23 @@ def conch(top, axis=(-0.10, -0.25, -1.0), length=0.115, girth=0.034):
     return SUB(c, ellipsoid(top + axis * 0.05 + A(0.012, -0.016, 0), (0.006, 0.012, 0.030), R=align_z(axis)), k=0.004)
 
 
-def spear(base, tip, shaft_r=0.012, head_len=0.20, head_w=0.028, lashing=True):
+def spear(base, tip, shaft_r=0.012, head_len=0.20, head_w=0.028, lashing=True, ferrule=0.05, midrib=True):
+    """Spear from butt `base` to point `tip`. Tags: 'blade' (iron head), 'brass' (socket, butt ferrule),
+    'rope' (lashing); the rest is the wooden shaft."""
     base, tip = A(*base), A(*tip)
     d = nrm(tip - base)
     hb = tip - d * head_len
-    shaft = cone(base, hb + d * 0.02, shaft_r, shaft_r * 0.9)
-    head = tag('brass', INT(cone(hb, tip, head_w, 0.001), slab(hb, align_z(d)[:, 1], 0.006), k=0.002))
-    parts = [shaft, head, tag('brass', cone(hb - d * 0.03, hb + d * 0.01, shaft_r * 1.25, shaft_r * 1.1))]
+    shaft = cone(base, hb + d * 0.02, shaft_r * 0.95, shaft_r * 0.9)
+    flat = align_z(d)[:, 1]
+    leaf = INT(ellipsoid(hb + d * head_len * 0.42, A(head_w, head_w, head_len * 0.62), R=align_z(d)),
+               slab(hb, flat, 0.0045), k=0.002)
+    leaf = INT(leaf, plane(-d, -(hb @ -d)), k=0.003)
+    head = U(leaf, cone(hb + d * head_len * 0.8, tip, head_w * 0.45, 0.0008), k=0.01)
+    if midrib:
+        head = U(head, cone(hb, tip - d * 0.01, 0.0055, 0.0015), k=0.004)
+    parts = [shaft, tag('blade', head), tag('brass', cone(hb - d * 0.03, hb + d * 0.01, shaft_r * 1.25, shaft_r * 1.1))]
+    if ferrule:
+        parts.append(tag('brass', cone(base, base + d * ferrule, shaft_r * 1.1, shaft_r * 1.15)))
     if lashing:
         parts.append(tag('rope', rope_twist(cone(hb - d * 0.09, hb - d * 0.035, shaft_r * 1.2, shaft_r * 1.2))))
     return U(*parts)

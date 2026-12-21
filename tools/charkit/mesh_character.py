@@ -59,7 +59,7 @@ def main():
         take_tags()
         f = pc.sdf()
         tags = take_tags()
-        lo, hi = auto_box(f, *lo_box)
+        lo, hi = auto_box(f, *(pc.box or lo_box))
         if "--hi-only" not in sys.argv:
             v, fc = drop_islands(*mesh(f, lo, hi, pc.lo_step))
             save(os.path.join(out, f"{nm}.npz"), v, fc, tags)

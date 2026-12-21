@@ -11,6 +11,7 @@ class Piece:
     paint: Callable                    # (v, tags) -> (col, rough, metal, aux)
     rig: str = 'transfer'              # 'skin' | 'transfer' | '<BoneName>' (rigid)
     lo_step: float = 0.003             # voxel size of the meshing used for the low-poly base + bake source
+    box: tuple = None                  # (lo, hi) meshing search box when the piece leaves the body's box (props)
     hi_step: float = None              # finer voxel size for the bake source only (geometric folds, grooves)
     hi_regions: list = field(default_factory=list)   # [(lo, hi, step)] finer bake-source regions
     density: float = 1.0               # UV texel density weight

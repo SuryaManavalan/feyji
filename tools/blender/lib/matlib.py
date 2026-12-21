@@ -117,7 +117,18 @@ def brass(nb, pos):
     return dict(color=col, rough=rough, metal=metal, height=hammer, bump=0.25, bump_dist=0.001)
 
 
-BUILDERS = dict(skin=skin, hair=hair, eye=eye, cloth=cloth, linen=linen, leather=leather,
+def wood(nb, pos):
+    """Wood (spear shafts, handles): long low-frequency streaks plus fine grain, matte."""
+    col, rough, metal, aux = _base(nb)
+    streak = nb.noise(nb.mapping(pos, scale=(160, 6, 160)), 1.0, 3, 0.6)
+    col = nb.mix(col, (0.16, 0.10, 0.05, 1), nb.math('MULTIPLY', streak, 0.55))
+    knots = nb.math('GREATER_THAN', nb.noise(pos, 30.0, 2, 0.5), 0.68)
+    col = nb.mix(col, (0.12, 0.07, 0.04, 1), nb.math('MULTIPLY', knots, 0.5))
+    height = nb.math('MULTIPLY', streak, 0.4)
+    return dict(color=col, rough=rough, metal=metal, height=height, bump=0.4, bump_dist=0.001)
+
+
+BUILDERS = dict(wood=wood, skin=skin, hair=hair, eye=eye, cloth=cloth, linen=linen, leather=leather,
                 leather_grid=leather_grid, leather_studs=leather_studs, rope=rope, bead=bead,
                 conch=conch, brass=brass)
 _cache = {}
