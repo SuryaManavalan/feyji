@@ -1,0 +1,8 @@
+"""charkit: reusable SDF character kit (humanoid, face, garments, props, paint rules, specs)."""
+from .sdf import *
+from .face import Face
+from .humanoid import Humanoid, A, nrm, side, align_z
+from .garments import *
+from .props import *
+from .paint import Paint, use_palette
+from .spec import Piece, Character

@@ -1,0 +1,50 @@
+# Character pipeline
+
+Characters are code: one `spec.py` per character, built from reusable primitives, compiled to a
+rigged, animated, textured GLB for Three.js. Everything runs headless; Blender doesn't need to be open.
+
+```
+assets/characters/<name>/spec.py     what the character is (proportions, face, outfit, palette, budgets)
+tools/charkit/                       reusable sculpt kit (numpy SDFs, runs in .venv)
+  sdf.py         primitives (ellipsoid, round cone, chain, box, torus, ...), smooth booleans, narrow-band meshing
+  humanoid.py    Humanoid(height, shoulder_width, muscle, belly, limb_girth, ...) -> landmarks + body SDF parts
+  face.py        Face(jaw_width, nose_length, eye_spacing, lip_size, ...) -> head SDF
+  garments.py    shell_garment, strap, tapered_drape, wrap_band, belt, rope_loop, hanging_cords, bead_ring,
+                 pendant, limb_cuff, baggy_shorts, hanging_panel, cuirass, hair_cap, hair_bun, headband,
+                 moustache(style), brows; tag('brass', part) labels sub-parts for paint rules
+  props.py       sheathed_sword, round_shield, conch, spear
+  paint.py       Paint(v, tags).fill/where/blend + masks (tag, zband, ellipsoid, falloff, limb_stripes)
+  spec.py        Piece(sdf, budget, mat, paint, rig, ...) / Character(...)
+  mesh_character.py   meshes every SDF piece -> assets/out/<name>/sdf/*.npz
+tools/blender/
+  build_character.py  stages: low | bake | rig | export | review | all
+  lib/kit.py          mesh/scene helpers, review renders
+  lib/shade.py        bake material plumbing, Cycles bake helpers
+  lib/matlib.py       material classes (skin, hair, cloth, linen, leather, leather_grid, rope, bead, brass, ...)
+  lib/rig.py          humanoid armature from landmarks (Mixamo names), heat/transfer/rigid weighting
+  lib/anim.py         procedural idle / walk / run cycles (parameters per character via Character.motion)
+```
+
+## Build a character
+
+```bash
+npm run mesh -- chola_warrior            # SDF -> npz   (add piece names to rebuild only those)
+npm run char -- chola_warrior all        # low -> bake -> rig -> export -> review
+npm run dev                              # http://localhost:5173/?c=chola_warrior
+```
+
+Review renders land in `assets/out/<name>/review/`; stitch them with
+`python3 tools/blender/sheet.py out.png a.png b.png ...`.
+
+## Make a new character
+
+Copy `assets/characters/chola_warrior/spec.py` and change what differs:
+
+- **Body / face:** `Humanoid(height=1.80, shoulder_width=1.1, muscle=1.2, belly=1.3, face=Face(jaw_width=1.15, nose_length=1.2))`
+- **Outfit:** add, remove or re-parameterize pieces. Each `Piece` gives its SDF, triangle budget, material class,
+  paint rule, and rig mode: `'skin'` (body only), `'transfer'` (follows the body's weights, used for clothing)
+  or a bone name (rigid, used for props and hair).
+- **Palette / paint:** colours by name; `solid('leather', 0.6, brass=('brass', 0.3, 1.0))` paints tagged fittings.
+- **Motion:** `Character(motion={'walk': {'hip': 20, 'bounce': 0.015}})` to restyle the gait.
+
+Conventions: metres, Z-up, faces -Y, A-pose. Sizes in the kit were sculpted at 1.72 m and scale with `height`.

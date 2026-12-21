@@ -1,0 +1,54 @@
+"""Mesh every SDF piece of a character spec into .npz files (WSL python).
+usage: .venv/bin/python -m tools.charkit.mesh_character <character> [piece ...] [--hi-only]"""
+import os, sys, time, importlib.util
+import numpy as np
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from charkit.sdf import mesh, auto_box
+from charkit.garments import take_tags
+
+
+def load_spec(name):
+    path = os.path.join(ROOT, "assets", "characters", name, "spec.py")
+    sp = importlib.util.spec_from_file_location(f"spec_{name}", path)
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod.CHARACTER
+
+
+def save(path, v, f, tags):
+    tid = np.zeros(len(v), dtype=np.int32)
+    names = ['base'] + [t[0] for t in tags]
+    if tags:
+        d = np.stack([t[1](v.astype(np.float64)) for t in tags])
+        tid = np.where(d.min(0) < 0.0025, d.argmin(0) + 1, 0).astype(np.int32)
+    np.savez_compressed(path, verts=v, faces=f, tag=tid, tagnames=np.array(names))
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    ch = load_spec(args[0])
+    only = args[1:]
+    out = os.path.join(ROOT, "assets", "out", ch.name, "sdf")
+    os.makedirs(out, exist_ok=True)
+    lo_box = ch.body.bbox()
+    for nm, pc in ch.pieces.items():
+        if pc.primitive is not None or (only and nm not in only):
+            continue
+        t0 = time.time()
+        take_tags()
+        f = pc.sdf()
+        tags = take_tags()
+        lo, hi = auto_box(f, *lo_box)
+        if "--hi-only" not in sys.argv:
+            v, fc = mesh(f, lo, hi, pc.lo_step)
+            save(os.path.join(out, f"{nm}.npz"), v, fc, tags)
+            print(f"MESH {nm:12s} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
+        for i, (rlo, rhi, step) in enumerate(pc.hi_regions):
+            v, fc = mesh(f, rlo, rhi, step)
+            save(os.path.join(out, f"{nm}.hi{i}.npz"), v, fc, tags)
+            print(f"MESH {nm}.hi{i} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
+
+
+if __name__ == "__main__":
+    main()

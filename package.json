@@ -1,0 +1,17 @@
+{
+  "name": "feyji",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview",
+    "mesh": ".venv/bin/python tools/charkit/mesh_character.py",
+    "char": "tools/blender/run.sh tools/blender/build_character.py"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "vite": "^8.4.4"
+  }
+}

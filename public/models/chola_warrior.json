@@ -1,0 +1,14 @@
+{
+  "name": "chola_warrior",
+  "height": 1.72,
+  "speeds": {
+    "walk": 1.1849594201608313,
+    "run": 2.7695712544429245
+  },
+  "anims": [
+    "idle",
+    "walk",
+    "run"
+  ],
+  "tris": 13688
+}
