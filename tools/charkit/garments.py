@@ -192,25 +192,44 @@ def baggy_shorts(body, hem_z, waist_z=1.02, flare=1.0, seat_pad=0.022, folds=1.0
     # over the legs so skinned thighs don't poke through when they swing
     inner = lambda p: 0.25 + 0.75 * smooth01((np.abs(p[:, 0]) - 0.025 * k) / (0.07 * k))
     base = displace(vol, lambda p: (pipe(p) + gather(p) + drags[0](p) + drags[1](p)) * inner(p))
-    thighs = U(*[cone(body.L('hip', s), body.L('knee', s), 0.094 * k * body.limb_girth, 0.058 * k * body.limb_girth)
-                 for s in (1, -1)], k=0.02 * k)
-    base = U(base, offset(thighs, clearance * k), k=0.01 * k)
+
     hz = lambda p: hem_z + hem_wave * k * fbm(p * (14.0 / k), 2, seed=seed + 7)
     region = lambda p: np.maximum(hz(p) - p[:, 2], p[:, 2] - (waist_z - 0.02))
     return shell_garment(base, 0.0, thick, region=region, hem=(hem_roll[0] * k, hem_roll[1] * k))
 
 
-def baggy_volume(body, waist_z=1.02, flare=1.0, seat_pad=0.022):
+def smooth_interp(x, xp, fp):
+    """Piecewise interpolation with smoothstep easing between keys (no slope kinks at the keys)."""
+    x = np.asarray(x, dtype=np.float64)
+    out = np.full(x.shape, float(fp[0]))
+    for i in range(len(xp) - 1):
+        t = smooth01((x - xp[i]) / (xp[i + 1] - xp[i]))
+        out = np.where(x >= xp[i], fp[i] + (fp[i + 1] - fp[i]) * t, out)
+    return out
+
+
+def baggy_volume(body, waist_z=1.02, flare=1.0, seat_pad=0.022, ease=(0.010, 0.030, 0.060, 0.014), inner_ease=0.15):
+    """Body-following volume for loose lower garments (dhoti, shorts, skirts' inner layer).
+    The cloth stands off the actual hips/legs by an ease profile: waist (ease[0]), hips (ease[1]), fullest
+    at mid-thigh (ease[2]), gathered at the knee (ease[3]): a balloon that reads as draped cloth; the silhouette keeps the body's shape (narrow waist, round
+    seat, two legs) instead of a box. Between the legs the ease shrinks (inner_ease) so the legs stay
+    separate tubes below the crotch. seat_pad adds fullness at the back of the hips."""
     k = body.k
-    legs = []
-    for s in (1, -1):
-        hip, kn = body.L('hip', s), body.L('knee', s)
-        # tubes run past the hem height so the hem cuts a straight section, never the rounded cap
-        legs.append(cone(hip + A(0.016 * s, 0.0, 0.03) * k, kn + A(0.040 * s, -0.004, -0.02) * k,
-                         0.120 * k * flare, 0.088 * k * flare))
-    pelv = ellipsoid(body.T(0, 0.010, 0.930), A(0.165, 0.122, 0.100) * k * flare)
-    hips = INT(offset(body.torso_sdf(), seat_pad), plane((0, 0, 1), waist_z))
-    return U(pelv, *legs, hips, k=0.035 * k)
+    torso = body.torso_sdf(with_neck=False)
+    legs = [body.leg_sdf(s) for s in (1, -1)]
+    lower = U(INT(torso, plane((0, 0, 1), waist_z + 0.03 * k)), *legs, k=0.03 * k)
+    zh, zk = body.L('hip', 1)[2], body.L('knee', 1)[2]
+    crotch = zh - 0.03 * k
+    e0, e1, e2, e3 = (e * k * flare for e in ease)
+    zm = zk * 0.55 + zh * 0.45
+    def f(p):
+        z = p[:, 2]
+        c = smooth_interp(z, [zk - 0.04 * k, zm, zh, waist_z], [e3, e2, e1, e0])
+        below = smooth01((crotch - z) / (0.08 * k))
+        inner = 1 - below * (1 - inner_ease) * (1 - smooth01((np.abs(p[:, 0]) - 0.015 * k) / (0.08 * k)))
+        seat = seat_pad * k * smooth01(p[:, 1] / (0.06 * k)) * smooth01(1 - np.abs(z - (zh - 0.02 * k)) / (0.16 * k))
+        return lower(p) - c * inner - seat
+    return f
 
 
 def hanging_panel(surface, x, top_z, length, width_top, width_bottom, side_sign=-1, gap=0.012,
