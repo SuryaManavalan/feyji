@@ -98,6 +98,19 @@ for (const [name, half] of [['wall stops the pebble', [2, 2, 0.3]], ['thin plank
 { const S = await setup(); S.run(0.1, () => {}); let n = 0; S.run(3.0, (i) => { if (i % 3 === 0) S.I.pressed.add('fire'); });
   n = S.of('ranged.fire').length; const r = R(S), max = Math.ceil(3 / (r.minDraw + r.cooldown)) + 1;
   check('tap spam is rate limited', n >= 3 / (r.minDraw + r.cooldown) - 2 && n <= max, `${n} shots in 3 s (max ${max})`); }
+// 12 the shot leaves along the drawn pose's sight line (eye -> target), standing and strafing, so the pose the
+//    presentation bends onto the crosshair and the shot agree; the draw tracks the crosshair point every step
+for (const strafe of [false, true]) {
+  const S = await setup({ boxes: [[[0, 1.5, 18], [6, 1.5, 0.3]]] });
+  S.I.aimYaw = 0.3; S.I.aimPitch = 4; if (strafe) S.I.move.set(1, 0);
+  S.held.add('fire'); S.run(0.8); S.held.delete('fire');
+  // RangedSystem runs before movement: the body where the step starts is where the shot is fired from
+  const r = R(S).sight; let eye = null, tracked = null, start = null;
+  S.run(0.1, () => { if (!eye && S.cb.draw) { eye = toWorld({ x: r.eye[0], y: r.eye[1], z: r.eye[2] }, S.b.position, S.m.facing); tracked = S.cb.draw.target?.clone(); }
+    const sp = S.of('projectile.spawn')[0]; if (sp && !start) start = S.W.get(sp.id, 'projectile')?.prev.clone(); });
+  const off = start && tracked ? new THREE.Line3(eye, tracked).closestPointToPoint(start, false, new THREE.Vector3()).distanceTo(start) : 9;
+  check(`shot leaves on the sight line${strafe ? ' (strafing)' : ''}`, !!tracked && off < 0.12, `${(off * 100).toFixed(1)} cm off the eye -> target line`);
+}
 
 for (const r of results) console.log(r[0], r[1].padEnd(58), r[2]);
 const fails = results.filter((r) => r[0] === 'FAIL').length;

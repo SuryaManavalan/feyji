@@ -36,8 +36,9 @@ export const Stamina = () => ({ value: 1, regenIn: 0 });
 // attack: the current strike {name, t, dur, lower, hitAt, hit, track, last, combo, queued, chainAt}
 // combo: index of the next strike in the held item's combo; strikeAim: {yaw, pitch} body pose so the strike
 // connects on the crosshair (MovementSystem faces it, presentation pitches the spine by it)
-// draw: a ranged weapon being drawn {t (s), release}; cooldown: s until the next draw may start (RangedSystem)
-export const Combat = () => ({ attack: null, combo: 0, comboUntil: 0, strikeAim: null, draw: null, cooldown: 0 });
+// draw: a ranged weapon being drawn {t (s), release, target (crosshair point)}; cooldown: s until the next draw may
+// start; lastTarget: the last shot's target (RangedSystem)
+export const Combat = () => ({ attack: null, combo: 0, comboUntil: 0, strikeAim: null, draw: null, cooldown: 0, lastTarget: null });
 
 export const Equipment = (def) => ({
   worn: { ...(def.worn ?? {}) },   // socket -> prop

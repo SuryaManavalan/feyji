@@ -23,3 +23,8 @@ memory. Tools added alongside: `tests/assets.mjs`, `tools/audit/{harness,strike-
 ## [2026-12-22] ingest | Slingshot in game
 [ranged weapons](concepts/ranged-weapons.md): draw/release, projectiles with drop, bow clips, runtime finger hold;
 gotcha [KinemIQ popups](gotchas/kinemiq-popups-block-clicks.md). Filmstrip `--action shoot`; the harness waits for the item's own socket.
+
+## [2026-12-22] ingest | Slingshot sighted on the crosshair
+[ranged weapons](concepts/ranged-weapons.md): the drawn pose pointed ~40° left (side-on bow stance), worse while moving
+(chest lock). Fix: `frame: true` overlays + `procedural.aimLine` bends the spine so head -> fork hits `draw.target`; the
+shot leaves along the same line (`ranged.sight`).

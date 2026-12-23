@@ -64,13 +64,13 @@ export class AnimationSystem {
       const a = A(id), R = rangedOf(id); if (!a || !R) return;
       for (const n of ['ranged_shoot', 'ranged_aim']) a.stop(n);
       const dur = a.duration('ranged_draw') || R.drawTime;
-      a.overlay('ranged_draw', { lower: 0, fadeIn: 0.08, fadeOut: 0.12, rate: dur / R.drawTime, tail: 0.12,
-        next: { name: 'ranged_aim', lower: 0, loop: true, fadeIn: 0.12, fadeOut: 0.15 } });
+      a.overlay('ranged_draw', { lower: 0, frame: true, fadeIn: 0.08, fadeOut: 0.12, rate: dur / R.drawTime, tail: 0.12,
+        next: { name: 'ranged_aim', lower: 0, frame: true, loop: true, fadeIn: 0.12, fadeOut: 0.15 } });
     });
     E.on('ranged.fire', ({ id }) => {
       const a = A(id); if (!a) return;
       for (const n of ['ranged_draw', 'ranged_aim']) for (const o of a.overlays) if (o.name === n) { o.loop = false; o.next = null; a.release(o, 0.05); }
-      a.overlay('ranged_shoot', { lower: 0, fadeIn: 0.03, fadeOut: 0.25 });
+      a.overlay('ranged_shoot', { lower: 0, frame: true, fadeIn: 0.03, fadeOut: 0.25 });
     });
     E.on('draw.cancel', ({ id }) => { const a = A(id); if (a) for (const n of ['ranged_draw', 'ranged_aim']) a.stop(n); });
     E.on('mantle.start', ({ id, name }) => {
@@ -78,6 +78,23 @@ export class AnimationSystem {
       a.endAir();                                  // jumped into the climb: it ends standing, with no 'land'
       if (name) a.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 });
     });
+  }
+  // a drawn ranged weapon sighted on the crosshair (RangedSystem's draw.target): the line from the item's sight
+  // bone to its muzzle point on the prop (meta.tips' midpoint) is bent onto the target; it eases in with the draw
+  // and stays on the last target through the release
+  sight(game, id, model, cb, dt) {
+    const eq = game.world.get(id, 'equipment'), item = eq?.held ? game.registry('item').get(eq.held) : null;
+    const S = item?.ranged?.sight, prop = model.attached[item?.slot ?? 'hand_R'];
+    this.sightW ??= new Map();
+    const target = cb?.draw?.target ?? cb?.lastTarget;
+    const on = !!(S && prop?.meta?.tips && target && (cb.draw || (cb.cooldown > 0)));
+    const w = THREE.MathUtils.damp(this.sightW.get(id) ?? 0, on ? 1 : 0, cb?.draw ? 14 : 8, dt);
+    this.sightW.set(id, w);
+    if (!S || !prop?.meta?.tips || !target || w < 1e-3) return null;
+    // tips are in Blender axes; prop-local three.js is (x, z, -y)
+    const tips = prop.meta.tips, n = tips.length;
+    const mid = tips.reduce((v, t) => v.add(new THREE.Vector3(t[0], t[2], -t[1])), new THREE.Vector3()).divideScalar(n);
+    return { from: S.from, to: prop.object, toLocal: mid, target, w };
   }
   update(game, dt, alpha) {
     const W = game.world;
@@ -99,10 +116,11 @@ export class AnimationSystem {
       const freeYaw = m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing), freePitch = m.mantling ? 0 : (I?.aimPitch ?? 0) * 0.8;
       const strikePitch = sa ? THREE.MathUtils.radToDeg(sa.pitch) : (this.lastPitch?.get(id) ?? 0);
       (this.lastPitch ??= new Map()).set(id, strikePitch);
+      const aimLine = this.sight(game, id, model, cb, dt);
       anim.update(dt, {
         speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
         vy: m.mantling ? 0 : body.velocity.y, grounded, airTime: grounded ? 0 : body.airTime, crouched: m.crouched, moveAngle: m.moveAngle,
-        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w,
+        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w, aimLine,
       });
     }
   }

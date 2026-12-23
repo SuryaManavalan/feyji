@@ -3,6 +3,8 @@
 //   2. hip counter-warp: library strafes turn the whole body; bring the hips halfway back (legs run crab-wise)
 //   3. chest lock: while moving, twist the spine so the shoulders square up to the aim
 //   4. aim offset: yaw twist toward the camera (feet planted while idle) and pitch to look up / down
+//   5. aim line (s.aimLine): twist and bend the spine until a line carried by the pose (head -> slingshot fork)
+//      points at a world target, so a drawn ranged weapon is sighted on the crosshair whatever the stance
 // Upper-body overlays that must keep their authored geometry (strikes) set s.frame = {q, w}: the hips rotation
 // the clip was authored on (world); the spine is put back on that frame, so running legs / warps don't skew
 // where the strike lands, and the chest lock yields to it.
@@ -101,4 +103,24 @@ export function postPose(root, B, s) {
   // spine joints - their mean height is the pivot the strike aim solves about (tuning.attack.pivot)
   const sp = -THREE.MathUtils.degToRad(s.strikePitch ?? 0);
   if (sp) for (const [n] of SPINE_CHAIN) if (B[n]) rotateWorld(B[n], right, sp / SPINE_CHAIN.length);
+  if (s.aimLine) aimLine(B, s.aimLine);
+}
+
+// a: {from (bone name), to (Object3D moved by the pose), toLocal (point in `to`), target (world), w (0..1)}.
+// The spine chain turns about the vertical (yaw) then a horizontal axis (pitch) until from -> to points at the
+// target; a couple of passes converge, since the spine pivot isn't the line's start.
+const _f = new THREE.Vector3(), _t = new THREE.Vector3(), _c = new THREE.Vector3(), _w = new THREE.Vector3(), _px = new THREE.Vector3();
+export function aimLine(B, a) {
+  const from = B[a.from];
+  if (!from || !a.to || !(a.w > 1e-3)) return;
+  for (let pass = 0; pass < 3; pass++) {
+    from.getWorldPosition(_f); a.to.localToWorld(_t.copy(a.toLocal));
+    _c.subVectors(_t, _f); _w.subVectors(a.target, _f);
+    if (_w.lengthSq() < 0.25 || _c.lengthSq() < 1e-4) return;           // target too close to sight on
+    const yaw = wrapAngle(Math.atan2(_w.x, _w.z) - Math.atan2(_c.x, _c.z)) * a.w;
+    const pitch = (Math.atan2(_w.y, Math.hypot(_w.x, _w.z)) - Math.atan2(_c.y, Math.hypot(_c.x, _c.z))) * a.w;
+    _px.set(_w.z, 0, -_w.x).normalize();                                 // horizontal, across the line
+    for (const [n, k] of SPINE_CHAIN) if (B[n]) { rotateWorld(B[n], _up, yaw * k); rotateWorld(B[n], _px, -pitch * k); }
+    if (Math.abs(yaw) + Math.abs(pitch) < 2e-3) return;
+  }
 }

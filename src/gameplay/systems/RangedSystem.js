@@ -6,7 +6,10 @@
 //
 //   ranged: {ammo, drawTime (s to full), minDraw (s), speed [min, max] (m/s), damage [min, max], gravity (m/s^2),
 //            radius (m), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
-//            character space: where the shot leaves while drawn), knockback}
+//            character space: where the shot leaves while drawn), knockback,
+//            sight {from (bone), eye [x, y, z] (that bone, character space), reach (m from it to the muzzle)}}
+// sight: the drawn pose is sighted along from -> muzzle onto the crosshair point (draw.target, updated every step;
+// the presentation bends the spine to match, procedural.aimLine), so the shot leaves `reach` along that line.
 import * as THREE from 'three';
 import { toWorld, aimDir } from '../combat/aim.js';
 import { aimPoint } from '../combat/ballistics.js';
@@ -48,27 +51,43 @@ export class RangedSystem {
       }
       const D = cb.draw;
       D.t += h;
+      D.target = this.target(game, id, R);
       if (!holding && !pressed) D.release = true;     // let go (or a tap): shoot as soon as the minimum draw is in
       if (D.release && D.t >= R.minDraw) this.fire(game, id, R, cb, eq);
     }
   }
-  fire(game, id, R, cb, eq) {
+  // where the shot leaves (world): along the sight line toward the target, else the fixed muzzle
+  muzzle(game, id, R, target) {
     const W = game.world, I = W.get(id, 'intent'), body = W.get(id, 'body'), m = W.get(id, 'mover');
-    const p = this.power(R, cb.draw.t);
-    const facing = m?.facing ?? I.aimYaw;
-    const muzzle = toWorld({ x: R.muzzle[0], y: R.muzzle[1], z: R.muzzle[2] }, body.position, facing);
-    // aim ray: the camera for players, else from the chest along aimYaw / aimPitch
+    const facing = m?.facing ?? I.aimYaw, S = R.sight;
+    if (S && target) {
+      const eye = toWorld({ x: S.eye[0], y: S.eye[1], z: S.eye[2] }, body.position, facing);
+      const u = target.clone().sub(eye);
+      if (u.lengthSq() > S.reach * S.reach * 4) return eye.addScaledVector(u.normalize(), S.reach);
+    }
+    return toWorld({ x: R.muzzle[0], y: R.muzzle[1], z: R.muzzle[2] }, body.position, facing);
+  }
+  // the point under the crosshair (camera trace for players, else from the chest along aimYaw / aimPitch)
+  target(game, id, R) {
+    const W = game.world, I = W.get(id, 'intent'), body = W.get(id, 'body'), m = W.get(id, 'mover');
+    const muzzle = toWorld({ x: R.muzzle[0], y: R.muzzle[1], z: R.muzzle[2] }, body.position, m?.facing ?? I.aimYaw);
     const O = I.aimOrigin ? I.aimOrigin.clone() : body.position.clone().add(new THREE.Vector3(0, 1.45, 0));
     const Dr = I.aimDir ? I.aimDir.clone().normalize() : aimDir(I.aimYaw, I.aimPitch ?? 0);
     // skip the stretch of the ray behind the muzzle (the camera sits behind the character)
     const ahead = Math.max(0, muzzle.clone().sub(O).dot(Dr));
-    const target = aimPoint(game, O.addScaledVector(Dr, ahead), Dr, id);
+    return aimPoint(game, O.addScaledVector(Dr, ahead), Dr, id);
+  }
+  fire(game, id, R, cb, eq) {
+    const p = this.power(R, cb.draw.t);
+    const target = this.target(game, id, R);
+    const muzzle = this.muzzle(game, id, R, target);
     const dir = target.sub(muzzle).normalize();
     const speed = THREE.MathUtils.lerp(R.speed[0], R.speed[1], p);
     const damage = Math.round(THREE.MathUtils.lerp(R.damage[0], R.damage[1], p));
     const pid = spawnProjectile(game, { kind: R.ammo, owner: id, position: muzzle, velocity: dir.multiplyScalar(speed),
       gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99 });
     eq.ammo[R.ammo] -= 1;
+    cb.lastTarget = cb.draw.target ?? null;            // the follow-through stays sighted (presentation)
     cb.draw = null; cb.cooldown = R.cooldown;
     game.events.emit('ranged.fire', { id, projectile: pid, power: p, speed, damage, ammo: eq.ammo[R.ammo] });
   }
