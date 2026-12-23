@@ -74,6 +74,8 @@ export class Animator {
     Object.assign(this.air, { active: true, clip: this.clipFor('jump_up'), t: take - lead, take, scrub: false });
   }
   takeoff(vy0) { Object.assign(this.air, { vy0, scrub: true }); }
+  // leave the air pose without a landing (a mantle takes over mid-jump and ends standing on the top)
+  endAir() { this.air.active = false; }
   land(fallSpeed) {
     this.air.active = false;
     const k = THREE.MathUtils.clamp((fallSpeed - 2) / 8, 0.25, 1);
@@ -111,6 +113,9 @@ export class Animator {
     } else if (!s.grounded) {                     // walked off a ledge: fall pose without the jump
       Object.assign(A, { active: true, clip: this.clipFor('jump_up'), take: 0, t: 0.5 * this.duration('jump_up'), scrub: true, vy0: 6 });
     }
+    // safety net: on the ground for a moment with no landing seen (anything that sets grounded without 'land')
+    A.groundT = A.active && A.scrub && s.grounded ? (A.groundT ?? 0) + dt : 0;
+    if (A.groundT > 0.15) A.active = false;
     A.w = THREE.MathUtils.clamp(A.w + (A.active ? dt / 0.08 : -dt / 0.12), 0, 1);
     // long falls: blend from the jump clip's descent into the falling loop
     const falling = A.active && (s.airTime ?? 0) > 0.55 && s.vy < -5 && this.has(this.clipFor('fall'));

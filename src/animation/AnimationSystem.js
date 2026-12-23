@@ -57,7 +57,11 @@ export class AnimationSystem {
       if (name === 'hit_knockback') { a.stop('attack'); a.stop('attack2'); a.overlay(name, { lower: 1, fadeIn: 0.04, fadeOut: 0.25 }); }
       else a.overlay(name, { lower, weight: 0.85, fadeIn: 0.03, fadeOut: 0.15, keepLegs: false });
     });
-    E.on('mantle.start', ({ id, name }) => name && A(id)?.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 }));
+    E.on('mantle.start', ({ id, name }) => {
+      const a = A(id); if (!a) return;
+      a.endAir();                                  // jumped into the climb: it ends standing, with no 'land'
+      if (name) a.overlay(name, { lower: 1, fadeIn: 0.06, fadeOut: 0.15 });
+    });
   }
   update(game, dt, alpha) {
     const W = game.world;

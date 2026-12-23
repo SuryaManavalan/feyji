@@ -32,6 +32,8 @@ _step-by-step tasks with a verify step_
 
 _one trap each: symptom, cause, fix, guard_
 
+- [Air pose stuck after climbing onto something](gotchas/air-pose-stuck-after-climb.md): The air pose ends only on a 'land' event; a mantle started mid-jump ends standing without one, so the jump pose stayed on top of pillars.
+- [Camera jitters walking up stairs](gotchas/camera-jitters-on-stairs.md): Step-up raises the feet a whole stair in one frame and the camera pivot followed exactly; now a capped, critically damped vertical follow.
 - [Chained strikes run a step behind their animation](gotchas/chained-strike-clock-offset.md): Starting a chained strike then `continue`-ing skipped its first time step; the overlay ran ahead by 1-2 steps.
 - [Running: head whips and the spear swings every stride](gotchas/chest-lock-swings-held-weapon.md): The chest lock squares the shoulders by twisting the spine; bones the clip held steady (head, weapon hand) then swing with it.
 - [The crosshair is not straight ahead of the character](gotchas/crosshair-right-of-centre.md): Over-the-right-shoulder camera: the screen-centre ray runs ~0.55 m right of the character centre line.

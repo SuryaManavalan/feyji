@@ -16,3 +16,6 @@ memory. Tools added alongside: `tests/assets.mjs`, `tools/audit/{harness,strike-
 
 ## [2026-12-22] ingest | Stuck in the fall pose on scenery
 [stuck-falling-on-scenery](gotchas/stuck-falling-on-scenery.md): exact box ground ray; contact-support grounding.
+
+## [2026-12-22] ingest | Air pose after climbs; camera on stairs
+[air-pose-stuck-after-climb](gotchas/air-pose-stuck-after-climb.md), [camera-jitters-on-stairs](gotchas/camera-jitters-on-stairs.md).

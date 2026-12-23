@@ -6,6 +6,9 @@ export const CAMERA = {
   blendIn: 0.22, blendOut: 0.5,   // seconds to blend toward a tighter (aim) / looser profile
   collisionMargin: 0.05,          // Lyra's probe radius (m)
   recoverTime: 0.15,              // ease back out after an occlusion clears (s)
+  // vertical follow lag: stairs / kerbs raise the feet a whole step in one frame; the camera eases after them
+  // (UE camera lag). The lag never exceeds maxLagY, so jumps and falls stay tight
+  lagY: 0.12, maxLagY: 0.35,
   profiles: {
     // pivot: height above the feet; offset keys [pitch deg, back, right, up] in camera space
     hip:    { pivot: 1.60, fov: 80, keys: [[-80, 2.75, 0.55, 0.45], [0, 2.2, 0.55, -0.1], [80, 1.85, 0.55, -0.1]] },

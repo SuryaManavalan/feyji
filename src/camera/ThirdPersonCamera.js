@@ -55,7 +55,20 @@ export class ThirdPersonCamera {
     _e.set(THREE.MathUtils.degToRad(this.pitch), THREE.MathUtils.degToRad(this.yaw + 180), 0);
     _q.setFromEuler(_e);
     // pivot + shoulder offset in camera space (three cameras look down -Z, so +Z is "behind")
-    _pivot.set(target.x, target.y + this.cur.pivot, target.z);
+    // vertical follow: critically damped spring (smooth velocity, no jolt per stair step), lag capped
+    if (this.followY === undefined || !(c.lagY > 0)) { this.followY = target.y; this.followVY = 0; }
+    else {
+      const w = 2 / c.lagY, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);   // SmoothDamp
+      const d = this.followY - target.y, t = (this.followVY + w * d) * dt;
+      this.followVY = (this.followVY - w * t) * e;
+      this.followY = target.y + (d + t) * e;
+      if (Math.abs(this.followY - target.y) > c.maxLagY) {
+        this.followY = target.y + Math.sign(this.followY - target.y) * c.maxLagY;
+        this.followVY = (target.y - (this.prevTargetY ?? target.y)) / Math.max(dt, 1e-4);   // ride along
+      }
+    }
+    this.prevTargetY = target.y;
+    _pivot.set(target.x, this.followY + this.cur.pivot, target.z);
     _off.set(this.cur.right * this.sideBlend, this.cur.up, this.cur.distance).applyQuaternion(_q);
     _want.copy(_pivot).add(_off);
     // collision: shoulder point first (so the camera never pops to the other side of a thin wall), then the boom
