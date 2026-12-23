@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Collider contract (all static shapes): contact(p, r, out) -> penetration depth of sphere (p, r), writing the
 // push-out normal to out; raycast(o, d, maxDist, hit) and raycastDown(x, y, z, maxDist, hit) -> bool.
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3();
+const _o = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0);
 
 export class BoxCollider {
   // oriented box: centre, half extents, rotation (quaternion)
@@ -46,16 +47,10 @@ export class BoxCollider {
     return true;
   }
   raycastDown(x, y, z, maxDist, hit) {
-    // march down in small steps (boxes are few; good enough for ground probes)
-    for (let s = -0.5; s <= maxDist; s += 0.02) {
-      _n.set(x, y - s, z);
-      const l = this._local(_n, _w);
-      if (Math.abs(l.x) <= this.half.x && Math.abs(l.y) <= this.half.y && Math.abs(l.z) <= this.half.z) {
-        hit.distance = s; hit.point.copy(_n); hit.normal.set(0, 1, 0).applyQuaternion(this.q);
-        if (hit.normal.y < 0) hit.normal.negate();
-        return true;
-      }
-    }
-    return false;
+    // exact: the slab ray from a little above (a ray starting inside reports nothing). It used to march down in 2 cm
+    // steps, reading tops up to 2 cm low; the controller only lands within 2 cm, so on some boxes it never landed
+    if (!this.raycast(_o.set(x, y + 0.5, z), _down, maxDist + 0.5, hit)) return false;
+    hit.distance -= 0.5;
+    return true;
   }
 }

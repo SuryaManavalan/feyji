@@ -44,6 +44,7 @@ _one trap each: symptom, cause, fix, guard_
 - [Short strikes fade out before they land](gotchas/short-strike-faded-before-hit.md): With a 0.3 s fade-out, a 0.37 s clip whose hit is at 0.25 s plays at 50% (or 0%) weight at its hit.
 - [A prop's axis: Blender +Y is three.js -Z](gotchas/socket-axis-blender-y-is-three-minus-z.md): glTF Y-up conversion turns an empty/prop local +Y into local -Z; reading socket column 1 in three.js gives the wrong axis.
 - [Strike pitch must rotate through the real spine joints](gotchas/strike-pitch-follows-the-stance.md): Solving pitch about one fixed pivot is off by 5–10° for strikes in deep stances, where the spine joints sit much lower.
+- [Character stuck in the fall pose while standing on scenery](gotchas/stuck-falling-on-scenery.md): Box tops read up to 2 cm low and wedged/ridge spots had no ray hit, so the controller never landed and the air pose played while standing still.
 - [game.systemOf throws in production builds](gotchas/systemof-throws-in-production-build.md): systemOf looks systems up by constructor.name, which vite build minifies; spawning a character throws in production (dev is fine).
 - [Browser audits die mid-run](gotchas/vite-reload-kills-browser-audits.md): Editing src/ while an audit runs makes Vite reload the page; other sessions' half-finished work can also stop the page loading.
 

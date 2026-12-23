@@ -257,6 +257,39 @@ for (const [item, dist] of [[null, 1.05], ['sword', 1.6], ['spear', 2.0], ['mace
   globalThis.__strikeDebug = !!process.env.STRIKE_DEBUG; S.press('fire'); S.run(1.2, ray); globalThis.__strikeDebug = false;
   check(`melee hits the target under the crosshair only: ${item ?? 'fists'}`, got.has(npc) && !got.has(side), `hit ${[...got].join(',')} (target ${npc}, side ${side})`); }
 
+// 52 standing on scenery: never left "falling" in place (stuck airborne = the air / fall pose while standing still)
+{ // rests for 0.5 s after `sec`: grounded on every step, and not moving
+  const rests = (S, sec = 1.5) => { S.run(sec); const p = S.b.position.clone(); let air = 0; S.run(0.5, () => { if (!S.b.grounded) air++; });
+    return { ok: !air && S.b.position.distanceTo(p) < 0.05, info: `air steps ${air} | ${S.st()}` }; };
+  const tilt = (deg, axis = 'z') => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(axis === 'z' ? 0 : 1, 0, axis === 'z' ? 1 : 0), THREE.MathUtils.degToRad(deg));
+  // box tops at awkward heights (the old box ground ray read tops up to 2 cm low: some never landed)
+  { const bad = [];
+    for (let k = 0; k < 12; k++) {
+      const top = 0.9 + k * 0.0037, S = await setup({ boxes: [[[0, top / 2, 0], [1, top / 2, 1]]] });
+      S.b.position.set(0, top + 1, 0); S.b.velocity.set(0, 0, 0);
+      const r = rests(S); if (!r.ok) bad.push(`top ${top.toFixed(4)}: ${r.info}`); }
+    // and the ground ray reads the exact top wherever it starts (it used to march down in 2 cm steps)
+    const box = new BoxCollider(new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(1, 0.5, 1)), hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() };
+    let worst = 0;
+    for (let k = 0; k < 50; k++) { const y0 = 1.05 + k * 0.0071; if (box.raycastDown(0.2, y0, 0.1, 1, hit)) worst = Math.max(worst, Math.abs(hit.point.y - 1)); else worst = 9; }
+    check('lands on box tops of any height', !bad.length && worst < 1e-3, `ray error ${(worst * 1000).toFixed(1)} mm ${bad.slice(0, 2).join('; ')}`); }
+  // crevice between two steep faces (each too steep to stand on alone): wedged, so standing
+  { const S = await setup(), P = S.game.service('physics');
+    for (const sx of [-1, 1]) P.add(new BoxCollider(new THREE.Vector3(sx * 0.45, 0.8, 0), new THREE.Vector3(0.7, 0.05, 1), tilt(sx * 55)));
+    S.b.position.set(0, 2.1, 0); S.b.velocity.set(0, 0, 0);
+    const r = rests(S); check('wedged in a crevice between steep rocks: standing', r.ok && S.b.position.y > 0.05, r.info); }
+  // balanced on a ridge (A-frame of thin steep planks)
+  { const S = await setup(), P = S.game.service('physics');
+    for (const sx of [-1, 1]) P.add(new BoxCollider(new THREE.Vector3(sx * 0.4, 0.9, 0), new THREE.Vector3(0.5, 0.05, 1), tilt(-sx * 55)));
+    S.b.position.set(0, 1.9, 0); S.b.velocity.set(0, 0, 0);
+    const r = rests(S, 2.5); check('dropped on a steep ridge: stands or slides off, never hangs', r.ok, r.info); }
+  // a single steep face is still not ground: slides off onto the floor
+  { const S = await setup(), P = S.game.service('physics');
+    P.add(new BoxCollider(new THREE.Vector3(0, 0.8, 0), new THREE.Vector3(1, 0.05, 1), tilt(60)));
+    S.b.position.set(0, 2, 0); S.b.velocity.set(0, 0, 0);
+    const r = rests(S, 2.5); check('a single steep face is not ground: slides off to the floor', r.ok && S.b.position.y < 0.1, r.info); }
+}
+
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);
 process.exit(results.some((r) => r[0] === 'FAIL') ? 1 : 0);

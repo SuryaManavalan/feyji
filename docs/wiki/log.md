@@ -13,3 +13,6 @@ memory. Tools added alongside: `tests/assets.mjs`, `tools/audit/{harness,strike-
 
 ## [2026-12-21] ingest | Production build: systemOf breaks
 [systemOf throws in production builds](gotchas/systemof-throws-in-production-build.md) (unfixed; reported by the environment session).
+
+## [2026-12-22] ingest | Stuck in the fall pose on scenery
+[stuck-falling-on-scenery](gotchas/stuck-falling-on-scenery.md): exact box ground ray; contact-support grounding.

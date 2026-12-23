@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Kinematic capsule character controller (collide-and-slide, footprint ground probe, slope limit, step-up,
 // ground snap, coyote time). Used by players, NPCs and (later) networked replicas alike.
-const _cv = new THREE.Vector3(), _cd = new THREE.Vector3();
+const _cv = new THREE.Vector3(), _cd = new THREE.Vector3(), _sn = new THREE.Vector3(), _sc = new THREE.Vector3(), _sk = new THREE.Vector3();
 
 // unit footprint for ground probes: centre + 8 around the capsule's rim
 const FOOTPRINT = [[0, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)])];
@@ -84,14 +84,32 @@ export class CharacterController {
     // ground probe
     const g = this._probe(this.position, this.stepHeight + (wasGrounded ? this.snap : 0.02));
     const gap = g ? g.distance - this.stepHeight : Infinity;
-    if (g && g.normal.y >= this.minGroundY && v.y <= 0.01 && gap <= (wasGrounded ? this.snap : 0.02)) {
-      this.position.y -= gap;                 // snap down slopes / up small steps
-      this.grounded = true; this.groundNormal.copy(g.normal); this.airTime = 0;
+    const probed = g && g.normal.y >= this.minGroundY && v.y <= 0.01 && gap <= (wasGrounded ? this.snap : 0.02);
+    // held up where the footprint rays find nothing walkable: wedged in a crevice between two steep rocks, balanced
+    // on a ridge or rim. The bottom sphere's contacts together hold it, so it stands instead of "falling" in place
+    const supported = !probed && v.y <= 0.01 && this._support(this.position, _sn);
+    if (probed || supported) {
+      if (probed) { this.position.y -= gap; this.groundNormal.copy(g.normal); }    // snap down slopes / up steps
+      else this.groundNormal.copy(_sn);
+      this.grounded = true; this.airTime = 0;
       if (!wasGrounded) this.events.push({ type: 'land', speed: fallSpeed });
     } else {
       if (wasGrounded) this.events.push({ type: 'leave' });
       this.grounded = false; this.airTime += h;
     }
+  }
+
+  // the bottom sphere lowered by `drop`: the normalized sum of what it touches, if that sum is walkable (into out)
+  _support(p, out, drop = 0.04) {
+    const r = this.radius, c = _sc.set(p.x, p.y + r - drop, p.z);
+    out.set(0, 0, 0);
+    for (const k of this.world.colliders) {
+      if (k.bound !== undefined && k.center.distanceToSquared(c) > (k.bound + r) ** 2) continue;
+      if (k.contact(c, r, _sk) > 1e-4) out.add(_sk);
+    }
+    if (out.lengthSq() < 1e-8) return false;
+    out.normalize();
+    return out.y >= this.minGroundY;
   }
 
   // move, and when grounded and blocked, retry the horizontal part lifted by stepHeight (stairs, crates, kerbs)
