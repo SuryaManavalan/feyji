@@ -114,7 +114,8 @@ export async function openGame({ url, root = ROOT, viewport = { width: 480, heig
     async weapon(item) {
       await page.evaluate((item) => { window.__local().intent.equip = item; }, item);
       await h.step(2);
-      await page.waitForFunction((item) => { const L = window.__local(); return L.equipment.held === item && (!item || L.model.attached.hand_R?.name); }, item, { timeout: 20000 });
+      await page.waitForFunction((item) => { const L = window.__local(); if (L.equipment.held !== item) return false; if (!item) return true;
+        const slot = window.__game.registry('item').get(item)?.slot; return Object.values(L.model.attached ?? {}).some((p) => p?.name && (!slot || p === L.model.attached[slot] || p === L.model.attached.hand_R)); }, item, { timeout: 90000 });   // a prop loads on first use (slow at low priority)
       await h.step(60);
     },
     // hold movement keys (real input path: devices -> LocalControlSystem)

@@ -22,7 +22,7 @@ export class MovementSystem {
       if (mag > 0) _dir.normalize();
       const rel = mag > 0 ? wrap(Math.atan2(_dir.x, _dir.z) - I.aimYaw) : 0;   // 0 fwd, ±π/2 strafe, π back
       const ctx = { game, id, intent: I, mover: m, body, motion: W.get(id, 'motion'), stamina: W.get(id, 'stamina'), t, h, dir: _dir, mag, rel,
-        aimYaw: I.aimYaw, attacking: !!combat?.attack, grip: equip?.grip ?? null };
+        aimYaw: I.aimYaw, attacking: !!combat?.attack || !!combat?.draw, grip: equip?.grip ?? null };
 
       // speed: run by default, scaled by direction, stance and actions (abilities may override the wish)
       if (!m.stagger) stance.update(ctx);
@@ -31,7 +31,8 @@ export class MovementSystem {
       let speed = (m.sprinting ? t.sprint : mag < 0.5 ? t.walk : t.run) * dirMul;
       if (m.crouched) speed *= t.crouchMul;
       if (m.aiming) speed *= t.aimMul;
-      if (ctx.attacking) speed *= t.attackMul;
+      if (combat?.draw) speed *= ctx.game.registry('item').get(equip.held)?.ranged?.moveMul ?? 1;
+      else if (ctx.attacking) speed *= t.attackMul;
       body.wishVelocity.copy(_dir).multiplyScalar(speed * Math.min(1, mag * 1.5));
 
       let exclusive = false;

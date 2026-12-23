@@ -2,12 +2,20 @@
 // normal) with a sidecar JSON (grip class, holster, style). Loaded once, cloned per use.
 import { loadGLB, loadJSON } from '../platform/assets.js';
 import { applyLook } from './look.js';
+import { PLACEHOLDERS } from './placeholders.js';
 
 const cache = new Map();
 export function loadProp(name) {
   if (!cache.has(name)) {
     cache.set(name, Promise.all([loadGLB(`/models/props/${name}.glb`), loadJSON(`/models/props/${name}.json`)])
-      .then(([gltf, meta]) => { applyLook(gltf.scene, meta.style ?? {}); return { scene: gltf.scene, meta }; }));
+      .then(([gltf, meta]) => { applyLook(gltf.scene, meta.style ?? {}); return { scene: gltf.scene, meta }; })
+      .catch((e) => {                   // not built yet: a stand-in, if there is one (render/placeholders.js)
+        if (!PLACEHOLDERS[name]) throw e;
+        console.warn(`prop ${name}: not built yet, showing a stand-in`);
+        const scene = PLACEHOLDERS[name]();
+        applyLook(scene, {});
+        return { scene, meta: { name, placeholder: true } };
+      }));
   }
   return cache.get(name).then(({ scene, meta }) => ({ object: cloneWithLook(scene), meta }));
 }

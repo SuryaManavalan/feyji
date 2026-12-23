@@ -57,6 +57,22 @@ export class AnimationSystem {
       if (name === 'hit_knockback') { a.stop('attack'); a.stop('attack2'); a.overlay(name, { lower: 1, fadeIn: 0.04, fadeOut: 0.25 }); }
       else a.overlay(name, { lower, weight: 0.85, fadeIn: 0.03, fadeOut: 0.15, keepLegs: false });
     });
+    // ranged (slingshot): draw clip timed to the weapon's drawTime, then hold the aim loop; release snaps; upper
+    // body only (the legs keep moving)
+    const rangedOf = (id) => { const eq = W.get(id, 'equipment'); return eq?.held ? game.registry('item').get(eq.held)?.ranged : null; };
+    E.on('draw.start', ({ id }) => {
+      const a = A(id), R = rangedOf(id); if (!a || !R) return;
+      for (const n of ['ranged_shoot', 'ranged_aim']) a.stop(n);
+      const dur = a.duration('ranged_draw') || R.drawTime;
+      a.overlay('ranged_draw', { lower: 0, fadeIn: 0.08, fadeOut: 0.12, rate: dur / R.drawTime, tail: 0.12,
+        next: { name: 'ranged_aim', lower: 0, loop: true, fadeIn: 0.12, fadeOut: 0.15 } });
+    });
+    E.on('ranged.fire', ({ id }) => {
+      const a = A(id); if (!a) return;
+      for (const n of ['ranged_draw', 'ranged_aim']) for (const o of a.overlays) if (o.name === n) { o.loop = false; o.next = null; a.release(o, 0.05); }
+      a.overlay('ranged_shoot', { lower: 0, fadeIn: 0.03, fadeOut: 0.25 });
+    });
+    E.on('draw.cancel', ({ id }) => { const a = A(id); if (a) for (const n of ['ranged_draw', 'ranged_aim']) a.stop(n); });
     E.on('mantle.start', ({ id, name }) => {
       const a = A(id); if (!a) return;
       a.endAir();                                  // jumped into the climb: it ends standing, with no 'land'

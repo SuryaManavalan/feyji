@@ -31,7 +31,7 @@ export function rotateWorld(bone, axis, angle) {
 }
 
 export const SPINE_CHAIN = [['Spine', 0.3], ['Spine1', 0.35], ['Spine2', 0.35]];
-export const PROCEDURAL_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightHand', 'LeftHand'];
+export const PROCEDURAL_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightHand', 'LeftHand', 'LeftHandFingers', 'LeftHandThumb'];
 export const STEADY_BONES = ['Head', 'RightHand'];
 
 // The procedural layers rotate bones on top of the sampled pose. three.js' mixer only writes a bone when its

@@ -36,6 +36,20 @@ async function search(queries) {
   await b.close();
 }
 
+// the studio shows popups that block every click until dismissed: a first-visit tour ("1 / 6 ... Skip") and
+// announcements ("New ... Later" / x). Dismiss whatever is up, waiting up to waitMs for one to appear.
+async function skipTour(p, waitMs = 0) {
+  const buttons = () => [p.getByText('Skip', { exact: true }), p.getByText('Later', { exact: true }), p.getByRole('button', { name: /^(close|×|✕)$/i })];
+  if (waitMs) await Promise.any(buttons().map((b) => b.first().waitFor({ state: 'visible', timeout: waitMs }))).catch(() => {});
+  for (let i = 0; i < 6; i++) {
+    let any = false;
+    for (const b of buttons()) {
+      if (await b.first().isVisible().catch(() => false)) { any = true; await b.first().click({ timeout: 3000, force: true }).catch(() => {}); await p.waitForTimeout(500); }
+    }
+    if (!any) return;
+  }
+}
+
 async function download(titles) {
   if (!process.env.KQ_COOKIE) throw new Error('KQ_COOKIE is not set (the logged-in kinemiq.app cookie, for this command only)');
   fs.mkdirSync(outDir, { recursive: true });
@@ -46,10 +60,14 @@ async function download(titles) {
     const safe = title.replace(/[^A-Za-z0-9]+/g, '_');
     if (fs.readdirSync(outDir).some((f) => f.startsWith(safe.replace(/_+$/, '')))) { console.log('HAVE', title); continue; }
     const p = await ctx.newPage();
+    let step = 'load';
     try {
       await p.goto('https://kinemiq.app/studio/', { waitUntil: 'domcontentloaded', timeout: 60000 });
       await p.waitForTimeout(5000);
       await p.getByRole('button', { name: 'Close' }).click({ timeout: 3000 }).catch(() => {});
+      await skipTour(p, 8000);
+      step = 'open library';
+      await p.waitForTimeout(1500); await skipTour(p, 3000);
       await p.getByText('Open library').click();
       await p.waitForTimeout(3500);
       let f = null;                                    // the library is an iframe inside the studio
@@ -59,19 +77,27 @@ async function download(titles) {
       await box.fill(title); await box.press('Enter');
       await f.locator('button, a').filter({ hasText: title }).first().waitFor({ timeout: 20000 }).catch(() => {});
       await p.waitForTimeout(1000);
-      // free cards whose title matches exactly (case-insensitive), not "... start" / "... 2" variants
+      // free cards containing the title; the exact one is the card whose text has the fewest extra words
+      // ("Bow - aim" must not pick "Bow - aim down"); cards read "<length> s <title> <category>"
       const card = f.locator('button, a').filter({ hasText: new RegExp(title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }).filter({ hasNotText: '✦' });
-      let picked = null;
+      let picked = null, fewest = Infinity;
       for (let i = 0, n = await card.count(); i < n; i++) {
-        const tl = (await card.nth(i).innerText()).replace(/\s+/g, ' ').toLowerCase(), ti = title.toLowerCase();
-        if (tl.includes(ti) && !/^ ?(start|end|\d)/i.test(tl.slice(tl.indexOf(ti) + ti.length))) { picked = card.nth(i); break; }
+        const tl = (await card.nth(i).innerText()).replace(/\s+/g, ' ').trim().toLowerCase(), ti = title.toLowerCase();
+        const k = tl.indexOf(ti);
+        if (k < 0 || !(await card.nth(i).isVisible().catch(() => false))) continue;
+        const after = tl.slice(k + ti.length).trim().split(' ').filter(Boolean).length;   // category words remain
+        if (after < fewest) { fewest = after; picked = card.nth(i); }
       }
+      step = 'pick card';
       if (!picked) { console.log('NOTFOUND', title, '(premium, or the title differs: try `search`)'); await p.close(); continue; }
+      await picked.scrollIntoViewIfNeeded().catch(() => {});
       await picked.click();
       await p.waitForTimeout(2500);
+      await skipTour(p);
+      step = 'download button';
       await f.getByText('⬇ Download').first().click();
       await p.waitForTimeout(12000);
-      await p.getByText('Skip', { exact: true }).click({ timeout: 3000 }).catch(() => {});
+      await skipTour(p);
       await p.getByText('This export is free.').waitFor({ timeout: 30000 }).catch(() => {});
       if (!(await p.getByText('This export is free.').isVisible())) { console.log('NOTFREE', title, '- skipped'); await p.close(); continue; }
       const btn = p.locator('text=This export is free.').locator('xpath=following::button[contains(., "Export")][1]');
@@ -79,7 +105,8 @@ async function download(titles) {
       await dl.saveAs(path.join(outDir, dl.suggestedFilename()));
       console.log('OK', title, '->', dl.suggestedFilename());
     } catch (e) {
-      console.log('FAIL', title, e.message.split('\n')[0]);
+      console.log('FAIL', title, `(at ${step})`, e.message.split('\n')[0]);
+      if (process.env.KQ_SHOTS) await p.screenshot({ path: path.join(process.env.KQ_SHOTS, `fail_${safe}.png`) }).catch(() => {});
     }
     await p.close();
   }

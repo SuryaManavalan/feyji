@@ -7,8 +7,9 @@ export default function characters(game) {
       // worn props per socket (shown when the socket isn't overridden by a held item's holster)
       worn: { hip_L: 'sword_sheathed', back: 'shield' },
       // hotbar: index 0 = empty hands; the rest are item ids
-      hotbar: [null, 'spear', 'sword', 'mace'],
+      hotbar: [null, 'spear', 'sword', 'mace', 'slingshot'],
       held: 'spear',
+      ammo: { pebble: 30 },
       tuning: {},
     });
 }

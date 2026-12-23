@@ -21,6 +21,15 @@ CLIP_JAB_L = dict(source='Punch_-_jab_left_2', ground='offset', oneshot=True, ro
 CLIP_BACKSLASH = dict(source='Sword_-_slash_combo', trim=(0.54, 1.0), ground='offset', oneshot=True, track=True, root_motion=True,
                       hit='front')
 CLIP_DRAW = dict(source='Sword_Enter', ground='offset', oneshot=True, track=True)
+# ranged (slingshot; the bow clips have the same pose: front arm out, back hand drawn to the cheek). Draw = the nock
+# clip from where the front arm rises (before 0.45 s the right hand reaches for a quiver); release = the shoot clip's
+# snap back, before the bow lowers. The overhand throw is for thrown items (rocks); its hit = the release.
+CLIP_BOW_DRAW = dict(source='Bow_-_nock_an_arrow', trim=(0.45, 1.05), ground='offset', oneshot=True)
+CLIP_BOW_AIM = dict(source='Bow_-_aim', ground='offset')
+CLIP_BOW_AIM_UP = dict(source='Bow_-_aim_up', ground='offset')
+CLIP_BOW_AIM_DOWN = dict(source='Bow_-_aim_down', ground='offset')
+CLIP_BOW_SHOOT = dict(source='Bow_-_shoot', trim=(0.0, 0.35), ground='offset', oneshot=True)
+CLIP_THROW = dict(source='Action_-_overhand_throw', ground='offset', oneshot=True, root_motion=True, reach='hand_r')
 
 # directional gait sets (8-way where the library has it); the runtime picks the two nearest by measured angle
 def _gait(source, set_):

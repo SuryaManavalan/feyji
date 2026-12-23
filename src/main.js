@@ -10,6 +10,10 @@ import { ThirdPersonCamera } from './camera/ThirdPersonCamera.js';
 import { CameraSystem } from './camera/CameraSystem.js';
 import { MovementSystem } from './gameplay/systems/MovementSystem.js';
 import { CombatSystem } from './gameplay/systems/CombatSystem.js';
+import { RangedSystem } from './gameplay/systems/RangedSystem.js';
+import { ProjectileSystem } from './gameplay/systems/ProjectileSystem.js';
+import { ProjectileViewSystem } from './render/ProjectileView.js';
+import { RangedViewSystem } from './render/RangedView.js';
 import { EquipmentSystem } from './gameplay/systems/EquipmentSystem.js';
 import { IntentSystem } from './gameplay/systems/IntentSystem.js';
 import { HitReactionSystem } from './gameplay/systems/HitReactionSystem.js';
@@ -43,13 +47,17 @@ await game.use(characters);
 game.addSystem(new LocalControlSystem());   // input
 game.addSystem(new DebugSystem());          // input
 game.addSystem(new EquipmentSystem());      // sim
+game.addSystem(new RangedSystem());         // sim
 game.addSystem(new CombatSystem());         // sim
+game.addSystem(new ProjectileSystem());     // sim (after the shooters, before hit reactions)
 game.addSystem(new HitReactionSystem());    // sim (reacts to damage events)
 game.addSystem(new MovementSystem());       // sim
 game.addSystem(new StaminaSystem());        // sim
 game.addSystem(new PhysicsSystem());        // physics
 game.addSystem(new IntentSystem());         // postSim
 game.addSystem(new AnimationSystem());      // animate
+game.addSystem(new ProjectileViewSystem()); // animate
+game.addSystem(new RangedViewSystem());     // animate (after the pose: reads the drawing hand)
 bindEquipmentView(game);
 game.addSystem(new CameraSystem());         // camera
 game.addSystem(new RenderSystem());         // render

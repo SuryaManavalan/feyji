@@ -2,13 +2,14 @@
 // by eye (gait swing, blends, combos, transitions). Each cell is labelled with the step time and sim state.
 //
 //   node tools/audit/filmstrip.mjs --weapon spear --action run --view side --frames 16 --every 3 --out run.png
-//   actions: idle run sprint strafe back attack spam jump slide crouch      views: behind side front
+//   actions: idle run sprint strafe back attack spam jump slide crouch shoot      views: behind side front
+//   shoot: hold fire for --hold steps, then let go (ranged items: draw, aim, release)
 //   --weapon: an item id or 'fists'; --cols: grid width; --url / --character as in harness.mjs
 import fs from 'node:fs';
 import { openGame, args } from './harness.mjs';
 
 const o = args({ weapon: 'spear', action: 'run', view: 'behind', frames: 16, every: 3, cols: 8, out: 'filmstrip.png', url: undefined,
-  character: undefined, warmup: 45, size: 300 });
+  character: undefined, warmup: 45, size: 300, hold: 50 });
 const h = await openGame({ url: o.url, character: o.character, viewport: { width: o.size, height: o.size } });
 await h.weapon(o.weapon === 'fists' ? null : o.weapon);
 
@@ -34,17 +35,22 @@ const press = (a) => h.eval((a) => window.__local().intent.pressed.add(a), a);
 if (o.action === 'attack') await press('fire');
 if (o.action === 'jump') await press('jump');
 if (o.action === 'slide' || o.action === 'crouch') await press('crouch');
+// fire held like the mouse button (the real path needs pointer lock): add/remove it in the input device
+const fire = (on) => h.eval((on) => { const I = window.__game.service('input'); I.mouseButtons[on ? 'add' : 'delete']('M0'); }, on);
+if (o.action === 'shoot') await fire(true);
 
 const shots = [];
 for (let i = 0; i < o.frames; i++) {
   if (o.action === 'spam' && i % 4 === 0) await press('fire');
+  if (o.action === 'shoot' && i * o.every >= o.hold && i * o.every - o.every < o.hold) await fire(false);
   await h.step(o.every);
   const label = await h.eval(() => {
     const L = window.__local(), a = L.combat?.attack, m = L.mover;
-    const st = a ? `${a.name}${a.hit ? '!' : ''} ${a.t.toFixed(2)}` : m.sliding ? 'slide' : m.mantling ? m.mantling.name : m.sprinting ? 'sprint' : m.crouched ? 'crouch' : '';
+    const d = L.combat?.draw;
+    const st = d ? `draw ${d.t.toFixed(2)}` : a ? `${a.name}${a.hit ? '!' : ''} ${a.t.toFixed(2)}` : m.sliding ? 'slide' : m.mantling ? m.mantling.name : m.sprinting ? 'sprint' : m.crouched ? 'crouch' : '';
     return `${(window.__game.loop.time).toFixed(2)}s ${st}`;
   });
-  shots.push({ img: (await h.page.screenshot({ type: 'jpeg', quality: 85 })).toString('base64'), label });
+  shots.push({ img: (await h.page.screenshot({ type: 'jpeg', quality: 85, timeout: 120000 })).toString('base64'), label });
 }
 for (const k of KEYS[o.action] ?? []) await h.keys.up(k);
 

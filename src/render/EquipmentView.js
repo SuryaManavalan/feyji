@@ -7,7 +7,11 @@ export function bindEquipmentView(game) {
     if (!model || !eq) return;
     const item = eq.held ? items.get(eq.held) : null;
     anim?.setGrip(eq.grip);
-    await model.attach('hand_R', item?.prop ?? null);
+    anim?.setFingerHold(item?.fingers);
+    // the item's hand (item.slot; the right hand if the model has no such socket yet); the other hand empties
+    const hand = item?.slot && model.sockets[item.slot] ? item.slot : 'hand_R';
+    for (const h of ['hand_R', 'hand_L']) if (h !== hand && model.sockets[h] && model.attached[h]) await model.attach(h, null);
+    await model.attach(hand, item?.prop ?? null);
     if (draw && item?.holster && anim?.has(`draw@${eq.grip}`)) anim.overlay('draw', { lower: 0, from: 0.35, fadeIn: 0.1, fadeOut: 0.3 });
     for (const [socket, prop] of Object.entries(eq.worn)) {
       if (!model.sockets[socket]) continue;

@@ -7,6 +7,8 @@ export class HudSystem {
     this.crosshair = document.getElementById('crosshair');
     this.stamina = document.getElementById('stamina');
     this.staminaFill = this.stamina?.firstElementChild;
+    this.draw = document.getElementById('draw');
+    this.ammo = document.getElementById('ammo');
     this.last = '';
   }
   update(game) {
@@ -17,6 +19,20 @@ export class HudSystem {
     const text = `${model.meta.name} · ${eq?.held ?? 'unarmed'} · ${input.locked ? 'Esc releases mouse' : 'click to play'}`;
     if (text !== this.last) this.state.textContent = this.last = text;
     this.crosshair?.classList.toggle('aim', !!m?.aiming);
+    // ranged: draw power ring and ammo
+    const R = eq?.held ? game.registry('item').get(eq.held)?.ranged : null, cb = W.get(id, 'combat');
+    if (this.draw) {
+      const p = R && cb?.draw ? Math.min(1, cb.draw.t / R.drawTime) : 0;
+      this.draw.classList.toggle('show', !!(R && cb?.draw));
+      this.draw.classList.toggle('full', p >= 1);
+      this.draw.style.setProperty('--p', p.toFixed(3));
+    }
+    if (this.ammo) {
+      const n = R ? eq.ammo?.[R.ammo] ?? 0 : 0;
+      this.ammo.classList.toggle('show', !!R);
+      this.ammo.classList.toggle('empty', !!R && n <= 0);
+      if (R) this.ammo.textContent = `${R.ammo} ${n}`;
+    }
     const st = W.get(id, 'stamina');
     if (st && this.stamina) {
       this.stamina.classList.toggle('show', st.value < 0.999);

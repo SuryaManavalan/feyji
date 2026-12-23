@@ -169,6 +169,7 @@ _wrL, GRIP_L, PALM_L = hand_frame(1)
 # Prop frames: hip_L = scabbard throat, +Y hilt direction, +Z ~ outward; back = rim-plane centre, +Y up, +Z face.
 SWORD_HILT_DIR = np.array([-0.02, -0.55, 0.83]) / np.linalg.norm([-0.02, -0.55, 0.83])
 sockets = [Socket('hand_R', 'RightHand', tuple(GRIP), tuple(FWD), tuple(PALM)),
+           Socket('hand_L', 'LeftHand', tuple(GRIP_L), tuple(FWD), tuple(PALM_L)),      # off-hand items (slingshot)
            Socket('hip_L', 'SwordSwing', tuple(SWORD_PATH[0]), tuple(SWORD_HILT_DIR), (1.0, 0.0, 0.0)),
            Socket('back', 'ShieldBounce', tuple(SHIELD_C), tuple(SHIELD_UP), tuple(SHIELD_N))]
 SPEAR_BUTT = 1.0 * k               # grip-to-butt of assets/props/spear (= grip height when planted)
@@ -264,7 +265,8 @@ ANIMS = ('idle', 'walk', 'run', 'attack', 'attack2', 'jump_up', 'jump_land', 'dr
          'run_b', 'run_l', 'run_r',
          'crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit',
          'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'climb_ledge', 'wall_drop', 'climb_idle', 'fall',
-         'turn_l', 'turn_r', 'hit_chest', 'hit_knockback')
+         'turn_l', 'turn_r', 'hit_chest', 'hit_knockback',
+         'ranged_draw', 'ranged_aim', 'ranged_aim_up', 'ranged_aim_down', 'ranged_shoot', 'throw')
 
 CHARACTER = Character(name='chola_warrior', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, ik=ik, motion=motion,
                       sockets=sockets, grips=grips, anims=ANIMS, loadout={'hand_R': 'spear', 'hip_L': 'sword_sheathed', 'back': 'shield'},

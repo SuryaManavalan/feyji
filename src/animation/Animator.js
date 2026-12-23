@@ -36,6 +36,9 @@ export class Animator {
 
   // ---- commands
   setGrip(g) { if (g !== this.grip) { this.prevGrip = this.grip; this.grip = g; this.gripBlend = 0; } }
+  // finger hold: these bones take their pose from a clip while the held item says so (a closed fist around it
+  // when the plain clips have that hand open): {clip, t, bones: [...]} | null. Blends in with the grip.
+  setFingerHold(hold) { this.fingerHold = hold ?? null; }
 
   // overlay opts: lower (0..1 share of the legs), upper (0..1 share of the upper body, default 1), fadeIn, fadeOut, from (start phase), end (phase), rate, weight,
   // loop, next (chain: name or opts, starts as this one fades), keepLegs:false (give the legs back once moving)
@@ -193,6 +196,11 @@ export class Animator {
     if (fo && this.model.bones.Hips && this.mixer.sampleQuat(fo.clip, 'Hips', Math.min(fo.t, fo.dur), this._fq ??= new THREE.Quaternion())) {
       this.model.bones.Hips.parent.getWorldQuaternion(this._fp ??= new THREE.Quaternion());
       frame = { q: this._fp.multiply(this._fq), w: fo.env * (1 - Math.min(1, fo.lower)) };
+    }
+    const fh = this.fingerHold;
+    if (fh && this.has(fh.clip)) for (const b of fh.bones) {
+      const bone = this.model.bones[b];
+      if (bone && this.mixer.sampleQuat(fh.clip, b, fh.t ?? 0, this._hq ??= new THREE.Quaternion())) bone.quaternion.slerp(this._hq, this.gripBlend);
     }
     postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimPitchWeight: s.aimPitchWeight,
       aimYawOffset: s.aimYawOffset, strikePitch: s.strikePitch, frame });

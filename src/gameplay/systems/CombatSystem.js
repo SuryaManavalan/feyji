@@ -129,6 +129,8 @@ export class CombatSystem {
       const m = W.get(id, 'mover'), body = W.get(id, 'body');
       const tune = m?.tuning.attack ?? { chainAfterHit: 0.12, comboReset: 0.45, standStill: 0.4 };
       const speed = body ? Math.hypot(body.velocity.x, body.velocity.z) : 0;
+      const eq = W.get(id, 'equipment');
+      if (eq?.held && this.items.get(eq.held)?.ranged) continue;        // fire draws a ranged weapon (RangedSystem)
       const fire = I.pressed.has('fire'), firing = fire || I.held?.has('fire');
       let a = cb.attack;
       if (m?.mantling || m?.stagger) { if (a) a.queued = false; }

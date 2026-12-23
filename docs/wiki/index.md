@@ -7,6 +7,7 @@
 ## Concepts
 
 _how a subsystem works_
+- [Ranged weapons and projectiles](concepts/ranged-weapons.md): Hold fire to draw, release to shoot; the shot is a point under gravity (bullet drop), swept against the world and capsules, aimed so it lands on the crosshair minus its drop.
 
 - [Animation layering](concepts/animation-layering.md): How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.
 - [Melee combos and click spam](concepts/melee-combos.md): Combos alternate strikes per item; one buffered click; a strike always lands before the next starts; follow-ups crossfade from the current pose.
@@ -39,6 +40,7 @@ _one trap each: symptom, cause, fix, guard_
 - [The crosshair is not straight ahead of the character](gotchas/crosshair-right-of-centre.md): Over-the-right-shoulder camera: the screen-centre ray runs ~0.55 m right of the character centre line.
 - [GLB clips play 25% slow / out of sync with the sim](gotchas/glb-clips-play-slow.md): Blender scene at 24 fps while clips are keyed at 30: the glTF exporter wrote every clip 1.25x long.
 - [Shifting glTF clip times corrupts them](gotchas/gltf-shared-times-arrays.md): GLTFLoader shares one times array between tracks of the same sampler input; shifting per track shifts it many times.
+- [KinemIQ popups block the download clicks](gotchas/kinemiq-popups-block-clicks.md): A first-visit tour and "New" announcements cover the studio and every click times out; dismiss them, and pick the exact card among visible ones.
 - [KinemIQ downloads time out](gotchas/kinemiq-session-expires.md): The download needs a logged-in session cookie; once the user logs out (as advised) it stops working.
 - [Procedural bone tweaks accumulate (torso spins)](gotchas/mixer-skips-unchanged-writes.md): three.js' mixer only writes a bone when its sampled value changes, so last frame's procedural adjustment stays and stacks.
 - [Real-time browser probes miss fast swings](gotchas/realtime-screenshots-too-coarse.md): Software-rendered headless pages run ~12–20 fps; a sword cut crosses the screen in ~50 ms.
