@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "dev:all": "tools/dev-all.sh",
     "build": "vite build",
     "preview": "vite preview",
     "mesh": ".venv/bin/python tools/charkit/mesh_character.py",

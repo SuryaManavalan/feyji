@@ -36,6 +36,12 @@ Browser tools need a Chromium (`CHROME=` or `npx playwright-core install chromiu
   by eye with `npm run film` — passing numbers don't prove it looks right.
 - Don't edit `src/` while a browser audit runs (Vite reloads the page).
 
+## Whiteboards (planning)
+Excalidraw boards in `boards/<name>/` (drawing, `notes.md`, related files), drawn with `./wb`. `./wb` wraps the shared
+tool in `../random-whiteboards`: follow its `AGENTS.md` and `docs/STANDARD.md` (one `./wb do` per change, no
+coordinates, yellow = not asked for, red = open question, green = decided). Server: `./wb up` on port 5211, or `npm run dev:all` for it and the game together.
+In Claude Code the open board and selection arrive with each prompt (hook in `.claude/settings.json`).
+
 ## Rules
 - Mocap: free KinemIQ library items only (never ✦ premium). A user session cookie is passed only as the `KQ_COOKIE`
   env var of one command, sent only to kinemiq.app, never written anywhere.

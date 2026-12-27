@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Planning whiteboards for feyji: the shared Excalidraw whiteboard tool (../random-whiteboards, its standard is
+# docs/STANDARD.md there) with this project's boards in boards/ and its own port, so it runs beside other projects.
+#   ./wb up    then open http://localhost:5211      ./wb help for the rest
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tool="${WB_TOOL:-$here/../random-whiteboards}"
+[ -x "$tool/wb" ] || { echo "whiteboard tool not found at $tool (set WB_TOOL)" >&2; exit 1; }
+export WB_DIR="$here/boards" WB_PORT="${WB_PORT:-5211}"
+exec "$tool/wb" "$@"

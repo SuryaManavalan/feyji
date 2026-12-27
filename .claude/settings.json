@@ -1,0 +1,8 @@
+{
+  "permissions": { "allow": ["Bash(./wb:*)"] },
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/wb context", "timeout": 5 }] }
+    ]
+  }
+}

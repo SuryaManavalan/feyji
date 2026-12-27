@@ -3,3 +3,7 @@ node_modules/
 assets/out/
 __pycache__/
 dist/
+
+# whiteboard scratch (./wb)
+boards/*/.wb/
+boards/**/*.tmp
