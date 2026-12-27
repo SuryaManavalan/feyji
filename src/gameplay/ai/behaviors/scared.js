@@ -6,7 +6,9 @@
 //   calm    idles and potters near home; a glimpse or a sound stops it to look  --notices the player--> wary
 //   wary    freezes, crouched, watching  --spotted / exposed & player coming---------> scurry
 //                                        --already well hidden-----------------------> hide
-//   scurry  a short dash to the best hiding spot (bush, far side of a rock)  --there---> hide
+//   scurry  while chased (or watched from close by): runs (escape points away from the player, re-picked before it gets
+//           there, so it never stops to duck); once no one has chased or watched it for `settle` s: a dash to
+//           the best hiding spot (bush, far side of a rock)  --there---> hide
 //   hide    crouched, still, peeking at the player
 //             --spotted clearly / found out (its spot no longer hides it) / too close-> scurry
 //             --unseen a while and the player's back is turned (bolder each second)--> stalk
@@ -40,6 +42,9 @@ export const defaults = {
   combo: 2,               // strikes per attack
   pause: [0.6, 1.6],      // s it waits in each cover while stalking
   scurryMax: 4,           // s: a dash that hasn't arrived by then looks for somewhere nearer
+  chase: 14,              // m: the player closing in from this near (heard or seen) is chasing it
+  closing: 0.8,           // m/s toward it that counts as closing in
+  settle: 1.5,            // s with no one chasing or watching before a running NPC looks for somewhere to hide
   wander: 4,              // m around home while calm
   calmDown: 0.04,         // fear lost per second (spotted or hit = 1): it only calms down once fear is low too
 };
@@ -51,6 +56,12 @@ const threatOf = (game, P) => (P.target != null ? game.world.get(P.target, 'body
 // or the player is right there facing it
 const spotted = (P, c) => P.thinksSeen >= c.spotted || (P.dist < c.closeFlee && !P.facingAway && P.sees > 0.3);
 const between = (B, [a, b]) => a + rand(B.nav) * (b - a);
+// the player is after it: near, perceived (heard or seen), and closing in
+function chased(game, P, c, body) {
+  if (P.target == null || P.dist > c.chase || !(P.heard || P.sees > 0.2)) return false;
+  const tb = game.world.get(P.target, 'body'), dx = body.position.x - tb.position.x, dz = body.position.z - tb.position.z, d = Math.hypot(dx, dz) || 1;
+  return (tb.velocity.x * dx + tb.velocity.z * dz) / d > c.closing;
+}
 
 // find a hiding spot (away) or the next cover in (toward) and remember it
 function pick(game, id, B, P, mode) {
@@ -96,10 +107,27 @@ export function update(ctx) {
     }
     case 'scurry': {
       if (!tb) return 'hide';
-      if (!B.goal || (t > c.scurryMax && !B.mem.retried)) { B.mem.retried = t > c.scurryMax; if (!pick(game, id, B, P, 'away')) return 'hide'; }
+      if (B.mem.enteredAt !== B.since) { B.mem.enteredAt = B.since; B.mem.focusAt = -99; B.mem.mode = null; }
+      // the player is on its tail: chasing it, or watching it from close by (spotted from afar, it just dashes to cover)
+      const near = P.dist < c.closeFlee * 2 && (P.sees > 0.2 ? P.thinksSeen >= c.unnoticed : B.time - (B.mem.hurtAt ?? -99) < c.settle);
+      // already on the run, footsteps behind it are enough: it can't look back to check
+      if (chased(game, P, c, body) || near || (B.mem.mode === 'run' && P.heard)) B.mem.focusAt = B.time;
+      if (B.time - B.mem.focusAt < c.settle) {
+        // on the run: keep going, a fresh escape point before it reaches the last one
+        if (B.mem.mode !== 'run' || !B.goal || body.position.distanceTo(B.goal) < 2.5 || t - (B.mem.pickedAt ?? 0) > c.scurryMax) {
+          B.mem.mode = 'run'; B.mem.pickedAt = t;
+          if (!pick(game, id, B, P, 'flee')) B.goal = body.position.clone().add(new THREE.Vector3(body.position.x - tb.position.x, 0, body.position.z - tb.position.z).setLength(8));
+        }
+        steer(game, id, B.goal, { sprint: true, arrive: 0.3 });
+        return 'scurry';
+      }
+      // no one on its tail: off to the best hiding spot
+      if (B.mem.mode !== 'hide') { B.mem.mode = 'hide'; B.mem.hideFrom = t; B.goal = null; B.mem.retried = false; }
+      const ht = t - B.mem.hideFrom;
+      if (!B.goal || (ht > c.scurryMax && !B.mem.retried)) { B.mem.retried = !!B.goal; if (!pick(game, id, B, P, 'away')) return 'hide'; }
       const r = steer(game, id, B.goal, { sprint: true, arrive: 0.5 });
       // there, or out of sight in a good spot on the way: hide
-      if (r.arrived || (P.safeFor > 1 && P.exposure < c.exposed * 0.6 && t > 0.8)) { B.mem.retried = false; return 'hide'; }
+      if (r.arrived || (P.safeFor > 1 && P.exposure < c.exposed * 0.6 && ht > 0.8)) { B.mem.retried = false; return 'hide'; }
       return 'scurry';
     }
     case 'hide': {

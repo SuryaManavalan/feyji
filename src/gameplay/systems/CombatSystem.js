@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { sampleRoot } from '../../animation/MotionData.js';
 import { contactLocal, pitchLocal, toWorld, aimDir, solveStrike } from '../combat/aim.js';
 
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _r = new THREE.Vector3();
 const DEG = THREE.MathUtils.degToRad;
 
 // closest distance between segments p1-q1 and p2-q2
@@ -58,11 +58,28 @@ export class CombatSystem {
     const O = I.aimOrigin ? I.aimOrigin.clone() : body.position.clone().add(_p.set(0, 1.35, 0));
     return { O, D: I.aimDir ? I.aimDir.clone().normalize() : aimDir(I.aimYaw, I.aimPitch ?? 0) };
   }
+  // soft lock: a character in reach near the crosshair takes the strike, rather than whatever the crosshair is
+  // exactly on (a shrub, the ground behind it). Nearest to the aim line within assist.cone (deg) wins.
+  lockOn(game, id, body, O, D, assist) {
+    const A = { range: 2.6, cone: 70, ...assist }, chest = body.position.clone().setY(body.position.y + 1.2);
+    let best = null, bestAng = THREE.MathUtils.degToRad(A.cone / 2);
+    for (const [tid, , tb] of game.world.query('mover', 'body')) {
+      if (tid === id) continue;
+      const aim = tb.position.clone().setY(tb.position.y + (tb.height ?? 1.8) * 0.6);
+      const flat = Math.hypot(aim.x - chest.x, aim.z - chest.z);
+      if (flat - tb.radius - body.radius > A.range || Math.abs(aim.y - chest.y) > 1.6) continue;
+      const ang = _q.subVectors(aim, chest).setY(0).angleTo(_r.copy(D).setY(0));
+      if (ang < bestAng) { bestAng = ang; best = aim; }
+    }
+    return best;
+  }
   aim(game, id, a) {
     const W = game.world, body = W.get(id, 'body'), I = W.get(id, 'intent'), cb = W.get(id, 'combat'), m = W.get(id, 'mover');
     if (!a.contact || !body || !I) { cb.strikeAim = null; return; }
-    const { O, D } = this.aimRay(body, I);
+    let { O, D } = this.aimRay(body, I);
     const t = m.tuning.attack;
+    const locked = this.lockOn(game, id, body, O, D, t.assist);
+    if (locked) D = locked.clone().sub(O).normalize();
     const s = solveStrike(a.contact, body.position, O, D, { pivot: t.pivot, maxPitch: DEG(t.maxPitch) });
     cb.strikeAim = { yaw: s.yaw, pitch: s.pitch, target: s.target };
   }

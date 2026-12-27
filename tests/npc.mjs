@@ -196,6 +196,27 @@ await steerTest('does not walk into the sea', [], V(0, 0, 14),
 { const S = await setup({ brain: STILL, npc: { at: [0, 10], yaw: 0 } }); S.look(0); S.run(2);
   check('facing away from the player, it cannot tell it is watched', S.P().seen > 0.5 && S.P().thinksSeen < 0.1, `really seen ${S.P().seen.toFixed(2)}, thinks ${S.P().thinksSeen.toFixed(2)}`); }
 
+// ---------------------------------------------------------------- chased, and hitting it in the bushes
+// 30 chased through bushes, it keeps running (no ducking into each bush); once the chase stops, it hides
+{ const bushes = [[3, 14, 1.1, 1.3, 0.95], [-3, 18, 1.1, 1.3, 0.95], [2, 23, 1.1, 1.3, 0.95], [-2, 28, 1.1, 1.3, 0.95], [4, 33, 1.1, 1.3, 0.95]];
+  const S = await setup({ npc: { at: [0, 8], yaw: Math.PI }, bushes }); const I = S.PI;
+  let hid = 0, crouched = 0, n = 0;
+  let fled = false;
+  S.run(7, () => { const d = S.nb.position.clone().sub(S.pb.position); S.look(Math.atan2(d.x, d.z)); I.move.set(0, 1); I.held.add('sprint');
+    fled ||= S.B().state === 'scurry'; if (!fled) return;
+    if (S.B().state === 'hide' || S.B().state === 'wary') hid++; if (S.W.get(S.nid, 'mover').crouched) crouched++; n++; });
+  I.move.set(0, 0); I.held.delete('sprint'); S.look(Math.PI); const states = []; S.run(8, () => states.push(S.B().state));
+  check('chased, it keeps running; after, it hides', hid === 0 && crouched / n < 0.05 && states.slice(0, 180).includes('hide'), `while chased: hiding ${hid}, crouched ${(crouched / n * 100).toFixed(0)}%; after: ${[...new Set(states)].join('>')}`); }
+// 31 swinging at an NPC beside a bush with the crosshair off to the side: the blow lands on the NPC
+async function swing(assist) {
+  const S = await setup({ brain: STILL, npc: { at: [0, 1.4], yaw: Math.PI }, bushes: [[0.9, 1.4, 0.8, 1.2, 0.9]] });
+  if (assist) { const m = S.W.get(S.pid, 'mover'); m.tuning = { ...m.tuning, attack: { ...m.tuning.attack, assist } }; }
+  let hits = 0; S.game.events.on('damage', (e) => { if (e.id === S.nid && e.source === S.pid) hits++; });
+  S.look(0.6, -20); S.run(0.2); S.PI.pressed.add('fire'); S.run(1.2); return hits;
+}
+{ const on = await swing(null), off = await swing({ cone: 1 });
+  check('the swing locks on to an enemy near the crosshair', on > 0 && off === 0, `hits with lock ${on}, without ${off}`); }
+
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 const fails = results.filter((r) => r[0] === 'FAIL').length;
 console.log(`${fails} failures of ${results.length}`);

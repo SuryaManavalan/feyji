@@ -53,7 +53,7 @@ export const Equipment = (def) => ({
 export const Perception = (cfg = {}) => ({
   sight: { hfov: 150, vfov: 110, range: 35, ...cfg.sight },         // its own eyes (wide: peripheral vision)
   watchCone: { hfov: 84, vfov: 54, range: 60, ...cfg.watchCone },   // a player's screen (camera hfov 80 + a margin)
-  hearing: { crouch: 1.2, walk: 2.5, run: 6, sprint: 10, ...cfg.hearing },
+  hearing: { crouch: 1.2, walk: 2.5, run: 9, sprint: 13, ...cfg.hearing },   // footsteps: a running chaser is heard
   hostile: cfg.hostile ?? ['localPlayer', 'remote'],                // tags of what it watches for
   hz: cfg.hz ?? 10, fade: cfg.fade ?? 0.08, backAngle: cfg.backAngle ?? 110,
   // reading whether it's being looked at: gaze within `at` deg = straight at it, past `way` = not; only once it

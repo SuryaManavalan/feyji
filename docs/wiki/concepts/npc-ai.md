@@ -22,7 +22,7 @@ TL;DR: `spawnNpc(game, archetype, {brain, perception})` adds `npc`, `brain` and 
 
 | field | meaning |
 |---|---|
-| `sees`, `awareness` | NPC eyes (from the head along its facing, 150° x 110°, 35 m) see the player; awareness builds faster up close, fades slowly. Hearing: a moving player within 1.2 / 2.5 / 6 / 10 m (crouch / walk / run / sprint), through walls |
+| `sees`, `awareness` | NPC eyes (from the head along its facing, 150° x 110°, 35 m) see the player; awareness builds faster up close, fades slowly. Hearing: a moving player within 1.2 / 2.5 / 9 / 13 m (crouch / walk / run / sprint), through walls |
 | `seen`, `watched` | **ground truth, for the debug view and tests only**: on the player's screen (camera cone 84° x 54°) and how centred. Brains must not use it: knowing the frustum made them uncannily good at dodging the player's view (user feedback, 2026-12-26) |
 | `thinksSeen` | what the NPC *believes* instead: readable only while it sees the player itself. Gaze (the player's look within 10° = at it, past 32° = not) x `exposure`, lagging 0.6 s and misjudged by up to ±0.12; out of sight it holds and ebbs. `safeFor` = seconds since it last felt seen. Tuning: `perception.gaze` |
 | `exposure` | how visible it would be if the player looked its way: clarity of its body from the player's head, with no cone. This is how good its hiding spot is |
@@ -44,7 +44,7 @@ Randomness is seeded per brain (`rand(nav)`), so runs repeat.
 `behaviors/scared.js` (asked for: "not just running around like ants"):
 - **calm:** stands, potters; a glimpse or sound stops it to look.
 - **wary:** frozen, crouched.
-- **scurry:** a short dash to the best hiding spot.
+- **scurry:** when chased (the player is heard or seen closing in within 14 m) or watched up close, it **runs**. It goes to escape points (`findCover` mode `flee`: distance gained first) and re-picks them before it arrives, so it never ducks into a bush mid-chase. While it's running, footsteps behind it keep it running. Once no one has chased or watched it for `settle` (1.5 s), it dashes to the best hiding spot. Asked for: hiding in bushes while being chased looked unnatural.
 - **hide:** crouched and still, watching.
 - **stalk:** cover to cover toward a turned back, pausing 0.6-1.6 s in each.
 - **attack:** rushes the back for one combo, then scurries off.

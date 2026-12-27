@@ -39,3 +39,8 @@ sight is a scalar. Concealment for every mover, shown on the HUD. Cover search c
 rocks. The scared islander's states are now calm / wary / scurry / hide / stalk (cover to cover) / attack, and it
 mostly stays still in cover. The user found NPCs knew too well whether they were on screen. They now read only the
 player's gaze when they can see it (`thinksSeen`, lagged and noisy); the screen value is debug-only.
+
+## [2026-12-26] update | Chased NPCs keep running; swings lock on to enemies
+[NPC AI](concepts/npc-ai.md): a chased NPC runs until about 1.5 s pass with no chase or close watching, then
+hides. Running/sprinting footsteps are now heard at 9/13 m. [Strike aim](concepts/strike-aim.md): soft lock on a
+character within 2.6 m and 35° of the aim; a blow that hits a character doesn't cut the shrubs round it.
