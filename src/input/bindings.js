@@ -3,11 +3,11 @@
 export const BINDINGS = {
   keyboard: {
     jump: ['Space'], sprint: ['ShiftLeft'], crouch: ['ControlLeft', 'KeyC'], reload: ['KeyR'], interact: ['KeyE'],
-    slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'], slot5: ['Digit5'], slot6: ['Digit6'],
+    slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'], slot5: ['Digit5'], slot6: ['Digit6'], slot7: ['Digit7'],
     nextWeapon: ['KeyQ'], map: ['KeyM'], inventory: ['Tab', 'KeyI'], emote: ['KeyB'],
     freelook: ['AltLeft'], shoulder: ['KeyV'],
     debugShading: ['KeyT'], debugOutline: ['KeyO'],
-    debugSparring: ['KeyG'], debugHitLight: ['KeyH'], debugHitHeavy: ['KeyJ'],
+    debugSparring: ['KeyG'], debugHitLight: ['KeyH'], debugHitHeavy: ['KeyJ'], debugDread: ['KeyP'],
   },
   mouse: { fire: [0], aim: [2] },               // 0 left, 1 middle, 2 right
   wheel: { nextWeapon: ['WheelDown'], prevWeapon: ['WheelUp'] },   // one notch = one press

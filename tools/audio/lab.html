@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>Feyji sound lab</title>
+<style>
+ body{margin:0;background:#17120e;color:#f3e6cf;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+ main{width:min(860px,94vw);padding:24px 0} h1{font-size:22px;margin:0 0 2px} p{color:#b8a88e;margin:0 0 16px}
+ #pad{position:relative;height:270px;border-radius:14px;background:radial-gradient(circle at 50% 60%,#4a2b16,#231810);display:grid;place-items:center;cursor:pointer;user-select:none;overflow:hidden;touch-action:manipulation}
+ #n{font-size:84px;font-weight:800;color:#ffc24a;transition:transform .16s cubic-bezier(.2,2.4,.4,1);pointer-events:none} #tip{position:absolute;bottom:12px;color:#b8a88e;pointer-events:none}
+ .bit{position:absolute;left:0;top:0;width:9px;height:9px;background:#ffc24a;pointer-events:none}
+ .row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0} b{width:100%}
+ button{font:600 14px system-ui;color:#f3e6cf;background:#33241a;border:1px solid #5d4430;border-radius:9px;padding:9px 14px;cursor:pointer} button.on{background:#c8781e;border-color:#ffc24a;color:#1a0f06} button:focus-visible{outline:2px solid #ffc24a}
+ label{margin-right:18px} input{vertical-align:middle;accent-color:#ffc24a}
+</style>
+<main><h1>Feyji sound lab</h1><p>Click the pad fast: every hit climbs a note, a full ladder pays out. Pause for 2 seconds and it resets.</p>
+<div id="pad"><div id="n">pop</div><div id="tip">loading…</div></div>
+<div class="row" id="kind"><b>Pad sound</b></div><div class="row" id="big"><b>Big moments</b></div><div class="row" id="music"><b>Music for the situation </b></div><p id="now">the music starts with your first click</p>
+<label>Effects <input id="vf" type="range" min="0" max="1" step=".01" value=".7"></label><label>Music <input id="vm" type="range" min="0" max="1" step=".01" value=".5"></label></main>
+<script type="module">
+import { LADDER, GROUNDS, TAKES, AMBIENCE } from '/src/content/audio.js';
+import { Sfx } from '/src/audio/sfx.js';
+const $ = (q) => document.querySelector(q), S = new Sfx(); S.setVolume(.7);
+const G = { sprinting: false, blows: 0, near: false, charge: false, place: 'calm' };                    // the pretend game
+const wake = () => { S.wake(); S.ctx?.resume(); };
+$('#vf').oninput = () => S.setVolume(+$('#vf').value); $('#vm').oninput = () => S.setMusic(+$('#vm').value);
+let kind = 'pop', n = 0, last = 0, t0 = performance.now();
+const bits = (x, y, k) => { for (let i = 0; i < k; i++) { const e = Object.assign(document.createElement('i'), { className: 'bit' }); $('#pad').append(e); const a = Math.random() * 6.3, r = 40 + Math.random() * 40 * Math.sqrt(k);
+  e.animate([{ transform: `translate(${x}px,${y}px) scale(1.4)` }, { transform: `translate(${x + Math.cos(a) * r}px,${y + Math.sin(a) * r + 50}px) rotate(300deg) scale(0)` }], { duration: 420 + Math.random() * 350, easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => e.remove(); } };
+$('#pad').onpointerdown = (e) => { wake(); const t = performance.now(); n = t - last < LADDER.gap * 1000 ? n + 1 : 1; last = t; G.blows++;
+  const R = $('#pad').getBoundingClientRect(), k = (n - 1) % LADDER.rungs; S.climb(kind); bits(e.clientX - R.left, e.clientY - R.top, 5 + k);
+  $('#n').textContent = n; $('#n').style.transform = `scale(${1.15 + k * .05}) rotate(${n % 2 ? 4 : -4}deg)`; setTimeout(() => $('#n').style.transform = '', 70); };
+const btn = (row, text, f) => { const b = Object.assign(document.createElement('button'), { textContent: text }); b.onclick = () => { wake(); f(b); }; $(row).append(b); return b; };
+const pick = (row, b) => $(row).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+[['Light hit', 'pop'], ['Heavy hit', 'juicy'], ['Headshot', 'crit']].forEach(([t, k], i) => { const b = btn('#kind', t, (b) => { kind = k; pick('#kind', b); S.play(k + 0); }); if (!i) pick('#kind', b); });
+btn('#big', 'Kill', () => S.kill()); btn('#big', 'Shrine complete (jackpot)', () => S.play('jackpot', { dip: .8 }));
+for (const [t, m] of [['Calm', 'calm'], ['Travel', 'travel'], ['Action', 'action'], ['Shrine', 'shrine']]) btn('#music', t, (b) => { S.music?.force(m); pick('#music', b); });
+pick('#music', btn('#music', 'Like the game', (b) => { S.music?.force(null); pick('#music', b); }));
+const any = (n) => Math.floor(Math.random() * n), world = document.createElement('div'); $('#now').after(world);
+const row = (title, id) => world.insertAdjacentHTML('beforeend', `<div class="row" id="${id}"><b>${title}</b></div>`);
+row('Footsteps', 'steps'); row('Hit, then break', 'mats'); row('Ambience (click to turn on and off)', 'amb');
+for (const g of GROUNDS) btn('#steps', g, () => { for (let i = 0; i < 6; i++) S.play(`step_${g}${(i * 2 + any(2)) % TAKES.step}`, { at: i * .33, gain: .55, rate: .95 + Math.random() * .1 }); });
+for (const m of ['stone', 'wood', 'bamboo', 'clay', 'bone', 'hide', 'wicker', 'plant', 'fungus']) btn('#mats', m, () => { S.play(`hit_${m}${any(TAKES.hit)}`, { gain: .8 }); S.play(`break_${m}${any(TAKES.break)}`, { at: .7, gain: .9 }); });
+for (const n of Object.keys(AMBIENCE.beds)) btn('#amb', n, (b) => S.bed(n, b.classList.toggle('on') ? 1 : 0));
+for (const [c, [n]] of Object.entries(AMBIENCE.calls)) btn('#amb', c, () => S.play(c + any(n), { ambient: true, gain: .7 }));
+const run = btn('#music', 'Sprint', () => { G.sprinting = !G.sprinting; run.classList.toggle('on', G.sprinting); });
+setInterval(() => { const t = performance.now(), dt = (t - t0) / 1000; t0 = t; if (!S.music) return; S.music.update(dt, G); G.blows = 0;
+  $('#now').textContent = `${S.music.mood ?? 'starting'} · energy ${Math.round(S.music.energy * 100)}% · ${[...new Set(S.music.playing.filter((v) => v.k === S.music.slot && !v.off).map((v) => v.name))].join(', ')}`; }, 50);
+$('#tip').textContent = 'click me'; window.lab = { S, G };
+</script>

@@ -4,7 +4,9 @@
 //           (shallow turquoise over sand -> deep blue), sky reflection by fresnel, sun glitter, shore foam bands
 //   haze    the scene fog takes the sky's horizon colour, so land fades into the sky with no seam
 //   air     a few hundred motes (one Points draw) drifting round the camera, lit by the sun
-// atmosphere(game, {sun (direction to the sun), sea (level), ground (x, z) => height, look}) -> {sky, sea, motes};
+// atmosphere(game, {sun (direction to the sun), sea (level), ground (x, z) => height, look, dry}) -> {sky, sea, motes};
+//   dry: up to DRY hulls the sea is kept out of (a ship's hold sits below the waterline): [{x, z, yaw (deg),
+//   from, to (ship x), half: [inner half breadth at the waterline, DRY_N samples from `from` to `to`]}]
 // the look (LOOK below) is data: palettes, cloud cover, wave sizes.
 import * as THREE from 'three';
 
@@ -36,7 +38,8 @@ vec3 skyColor(vec3 d) {
 
 const col = (c) => new THREE.Color(c);
 
-export function atmosphere(game, { sun, sea: level, ground, look = LOOK }) {
+const DRY = 2, DRY_N = 16;
+export function atmosphere(game, { sun, sea: level, ground, look = LOOK, dry = [] }) {
   const { scene } = game.service('renderer');
   const sunDir = sun.clone().normalize();
   const shared = { uZenith: { value: col(look.zenith) }, uHorizon: { value: col(look.horizon) }, uSunDir: { value: sunDir }, uSunColor: { value: col(look.sunColor) }, uTime: { value: 0 } };
@@ -89,7 +92,10 @@ export function atmosphere(game, { sun, sea: level, ground, look = LOOK }) {
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uDeep: { value: col(S.deep) }, uShallow: { value: col(S.shallow) }, uFoam: { value: col(S.foam) },
       uDepthMap: { value: depthMap }, uArea: { value: S.area }, uDepthScale: { value: S.depth },
-      uSwell: { value: S.swell }, uRipple: { value: S.ripple }, uGlitter: { value: S.glitter } }]),
+      uSwell: { value: S.swell }, uRipple: { value: S.ripple }, uGlitter: { value: S.glitter },
+      uDryT: { value: Array.from({ length: DRY }, (_, i) => { const d = dry[i]; const a = (d?.yaw ?? 0) * Math.PI / 180; return new THREE.Vector4(d?.x ?? 0, d?.z ?? 0, Math.cos(a), Math.sin(a)); }) },
+      uDryR: { value: Array.from({ length: DRY }, (_, i) => new THREE.Vector2(dry[i]?.from ?? 0, dry[i]?.to ?? 0)) },
+      uDryW: { value: Array.from({ length: DRY * DRY_N }, (_, k) => dry[Math.floor(k / DRY_N)]?.half[k % DRY_N] ?? 0) } }]),
     vertexShader: /* glsl */`
       uniform float uTime, uSwell, uArea; uniform sampler2D uDepthMap;
       varying vec3 vWorld; varying float vDepth;
@@ -108,11 +114,21 @@ export function atmosphere(game, { sun, sea: level, ground, look = LOOK }) {
       }`,
     fragmentShader: /* glsl */`
       uniform float uTime, uRipple, uGlitter, uDepthScale; uniform vec3 uDeep, uShallow, uFoam;
+      uniform vec4 uDryT[${DRY}]; uniform vec2 uDryR[${DRY}]; uniform float uDryW[${DRY * DRY_N}];
       varying vec3 vWorld; varying float vDepth;
       ${NOISE}${SKY}
       #include <fog_pars_fragment>
       void main() {
         vec2 p = vWorld.xz;
+        for (int i = 0; i < ${DRY}; i++) {                                     // inside a hull: no sea
+          vec2 d = p - uDryT[i].xy;
+          float lx = d.x * uDryT[i].z - d.y * uDryT[i].w, lz = d.x * uDryT[i].w + d.y * uDryT[i].z;
+          float t = (lx - uDryR[i].x) / max(uDryR[i].y - uDryR[i].x, 1e-3) * ${DRY_N - 1}.0;
+          if (t <= 0.0 || t >= ${DRY_N - 1}.0) continue;
+          int k = int(floor(t));
+          float w = mix(uDryW[i * ${DRY_N} + k], uDryW[i * ${DRY_N} + k + 1], fract(t));
+          if (abs(lz) < w) discard;
+        }
         // ripples: a few travelling sine sets as slopes (no textures)
         vec2 g = vec2(0.0);
         g += vec2(0.9, 0.4) * cos(dot(p, vec2(0.9, 0.4)) * 1.3 + uTime * 1.7) * 0.5;

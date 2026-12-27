@@ -29,14 +29,14 @@ where, how a frame runs, and where new things go. Pipeline details: `tools/READM
 |---|---|---|
 | `core/` | `Game` (services, registries, system schedule), `Loop` (fixed step + interpolation), `World` (entity/component store), `EventBus`, `Registry` | nothing game-specific |
 | `platform/` | browser/IO glue: cached asset loading (`assets.js`) | core |
-| `physics/` | `PhysicsWorld`, `CharacterController` (kinematic capsule), `Body` (dynamic spheres), `colliders/`, `PhysicsSystem` (steps the world, forwards controller events) | three |
+| `physics/` | `PhysicsWorld`, `CharacterController` (kinematic capsule), `Body` (dynamic spheres), `RigidBody` + `RigidSolver` (boxes with mass and rotation: rubble, felled trees), `colliders/`, `PhysicsSystem` (steps the world, forwards controller events) | three |
 | `input/` | devices -> actions (`Input`, `bindings.js` data), `LocalControlSystem` (actions -> local Intent) | core |
-| `gameplay/` | the rules: `components.js` (component shapes), `tuning.js`, `systems/` (Movement, Combat, Equipment, Intent cleanup), `abilities/` (stance, slide, mantle, jump: one module each), `spawn.js` | core, physics, animation/MotionData |
+| `gameplay/` | the rules: `components.js` (component shapes), `tuning.js`, `systems/` (Movement, Combat, Dread, Destruction, Drag, Build, Equipment, Intent cleanup), `abilities/` (stance, slide, mantle, jump: one module each), `spawn.js` | core, physics, animation/MotionData |
 | `animation/` | `MotionData` (clip facts from the pipeline: durations, events, root motion, gait sets; used by simulation too), `LayeredMixer`, `Animator` (blend policy), `locomotion.js` (directional blend math), `procedural.js` (hip warp, chest lock, aim offsets), `AnimationSystem` (state + events -> Animator) | three, core |
-| `render/` | `Renderer` + `RenderSystem`, `look.js` (toon / pixel / outline style), `CharacterModel`, `CharacterViews` (the `views` service: model + animator for a spawned entity), `props.js`, `EquipmentView` (held/worn/holster props) | three, platform, animation |
+| `render/` | `Renderer` + `RenderSystem`, `look.js` (toon / pixel / outline style), `CharacterModel`, `CharacterViews` (the `views` service: model + animator for a spawned entity), `props.js`, `envkit.js` (environment kits: toon + outline parts, wind-swayed leaves), `EquipmentView` (held/worn/holster props) | three, platform, animation |
 | `camera/` | `ThirdPersonCamera`, `profiles.js` (data), `CameraSystem` | three |
 | `ui/` | HUD (reads state only) | core |
-| `world/` | levels: meshes + their colliders + lights + level systems (`island.js`) | three, physics |
+| `world/` | levels: `island.js` (light, terrain, composition) with its parts in `island/`; `Scenery` places environment-kit models (instanced meshes + colliders) | three, physics |
 | `content/` | registered definitions (`characters.js`, `items.js`) | nothing |
 | `debug/` | dev toggles and console/test handles (`window.__game`, `window.__local()`) | anything |
 | `main.js` | composition only: provide services, register content, add systems, load a level, spawn | everything |
@@ -110,8 +110,9 @@ Components are plain objects in `game.world` (`World.add(id, name, data)`; query
   `raycastDown`, `resolveSphere`, `gravity`) is what the rest of the game uses; a heavier engine (e.g. Rapier
   via WASM) can sit behind it, with `CharacterController` keeping its public fields (`position`, `velocity`,
   `wishVelocity`, `grounded`, `groundNormal`, `events`, `jump`, `canJump`, `kinematic`, `traction`).
-- **New level**: a module in `world/` like `island.js`: build meshes and their colliders together, add lights,
-  return spawn points; register level-specific systems through `game.addSystem`.
+- **New level**: a module in `world/` like `island.js`: place kit models through `Scenery` (`place('ruins/arch', x, z,
+  { yaw, scale, y })`, or `at(x, z, yaw)` for a local frame), add terrain and lights, return spawn points; register level-specific systems through `game.addSystem`.
+  Kits or models that aren't built yet are skipped with a console warning, so the level stays playable meanwhile.
 - **Audio / VFX**: new `audio/` or `vfx/` folders with systems in the `animate` or `render` phase that subscribe to
   game events and animation clip events. Never call them from gameplay.
 - **Menus / settings / rebinding**: `ui/` for screens; bindings and sensitivities are data in `input/bindings.js`,
@@ -120,6 +121,7 @@ Components are plain objects in `game.world` (`World.add(id, name, data)`; query
 ## Asset pipeline (`tools/`)
 
 Headless Blender, spec-driven: `assets/characters/<name>/spec.py` and `assets/props/<name>/spec.py` describe
-everything; `tools/charkit` builds SDF meshes; `tools/blender/build_character.py` is a thin CLI over
+everything; `assets/environment/<kit>/spec.py` does the same for scenery (`tools/blender/build_env.py`);
+`tools/charkit` builds SDF meshes; `tools/blender/build_character.py` is a thin CLI over
 `tools/blender/stages/` (low, bake, pixel, rig, export, review); animation lives in `tools/blender/lib/anim/`
 (procedural cycles, pre-made clip retargeting, holds, dangles, bake). Output: `public/models/`.

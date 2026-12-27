@@ -30,7 +30,7 @@ PRIMITIVES = {}
 def primitive_eyes(hi, inset=0.0016, shrink=0.96):
     """Eyeballs. The game mesh sits `inset` (metres, reference scale) deeper and slightly smaller than the
     bake source, so the reduced lid rim still overlaps it the way the sculpt's lids do."""
-    k, r = BODY.k, BODY.face.EYE_R * BODY.k
+    k, r = BODY.face.k, BODY.face.EYE_R * BODY.face.k
     parts = []
     for s, nm in ((1, "L"), (-1, "R")):
         c = Vector(tuple(BODY.face.eye_centre(s)))

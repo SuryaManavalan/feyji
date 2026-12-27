@@ -203,7 +203,7 @@ export class Animator {
       if (bone && this.mixer.sampleQuat(fh.clip, b, fh.t ?? 0, this._hq ??= new THREE.Quaternion())) bone.quaternion.slerp(this._hq, this.gripBlend);
     }
     postPose(this.model.root, this.model.bones, { moving, warp: this.warp, aimPitch: s.aimPitch, aimPitchWeight: s.aimPitchWeight,
-      aimYawOffset: s.aimYawOffset, strikePitch: s.strikePitch, frame, aimLine: s.aimLine });
+      aimYawOffset: s.aimYawOffset, strikePitch: s.strikePitch, frame, aimLine: s.aimLine, reach: s.reach });
     this.guard.commit();
   }
 }

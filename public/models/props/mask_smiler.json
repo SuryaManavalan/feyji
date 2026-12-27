@@ -1,0 +1,21 @@
+{
+  "name": "mask_smiler",
+  "grip": null,
+  "socket": "face",
+  "holster": null,
+  "length": 0.115,
+  "style": {
+    "pixel": true,
+    "outline": {
+      "width": 0.002,
+      "color": [
+        0.06,
+        0.04,
+        0.035
+      ]
+    },
+    "shading": "toon",
+    "toon_steps": 3
+  },
+  "tris": 3753
+}

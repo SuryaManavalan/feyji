@@ -41,5 +41,5 @@ The audit harness (`tools/audit/harness.mjs` `openGame`) stops the game loop for
 
 ## Gaps (2026-12-26)
 - No death clip (procedural fall); a free KinemIQ death clip would replace it.
-- No hit-stop, no sound.
+- No hit-stop. Sound: [sound.md](sound.md).
 - Enemy bars aren't occluded by walls.

@@ -40,4 +40,4 @@ hold = {'extra': HELD, 'damp': {'RightHandFingers': 1.0, 'RightHandThumb': 1.0}}
 CHARACTER = person('ship_cook', body, pieces, PALETTE,
                    posture=lean(Spine=-5, Spine1=-3, Neck=3, Head=3),                      # leans back against his own weight
                    idle=stand(body, left='belly', right=((0.250, -0.270, 1.080), (0.6, 0.7, -0.6))),
-                   talk=stand(body, left='hip'), motion={a: hold for a in CIVILIAN})
+                   talk=[], motion={**{a: hold for a in CIVILIAN}, 'talk': {**hold, 'cycle': 'talk_amused'}})

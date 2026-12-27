@@ -1,7 +1,7 @@
 // What a hit and a death look like (presentation, animate phase, after AnimationSystem):
 //   hit      a burst of blood and a few sparks from the victim's chest, thrown away from the attacker; the victim
 //            flashes; the local player's own hits kick the camera (CameraFx), hits it takes shake it
-//   death    the knockback pose, then the body tips over backwards and lies there; a corpse with a despawn time
+//   death    (without a ragdoll: RagdollSystem) the knockback pose, then the body tips over backwards and lies there; a corpse with a despawn time
 //            sinks into the ground in its last seconds; revive stands it up again
 // Reads 'health.change' / 'death' / 'revive' / 'ranged.fire'; colours and amounts are the FX table below.
 import * as THREE from 'three';
@@ -89,7 +89,7 @@ export class CombatFeedbackView {
     // the dead: hold the knockback pose, tip over, lie there, sink before the corpse goes
     const F = FX.fall;
     for (const [id, H, model] of game.world.query('health', 'model')) {
-      if (!H.dead) continue;
+      if (!H.dead || game.world.has(id, 'ragdoll')) continue;   // a ragdoll is posed by RagdollView
       const e = game.time - H.diedAt, anim = game.world.get(id, 'animator');
       if (anim?.has?.('hit_knockback')) anim.pose('hit_knockback', Math.min(F.pose, 0.05 + e * 0.9));
       const k = THREE.MathUtils.clamp((e - F.start) / F.time, 0, 1);

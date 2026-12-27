@@ -1,0 +1,21 @@
+{
+  "name": "mask_borrowed",
+  "grip": null,
+  "socket": "face",
+  "holster": null,
+  "length": 0.1412,
+  "style": {
+    "pixel": true,
+    "outline": {
+      "width": 0.002,
+      "color": [
+        0.06,
+        0.04,
+        0.035
+      ]
+    },
+    "shading": "toon",
+    "toon_steps": 3
+  },
+  "tris": 2016
+}

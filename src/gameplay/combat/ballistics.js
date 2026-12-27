@@ -68,7 +68,7 @@ export function sweep(game, p0, p1, r, ignore) {
     if (s <= 1) best = { s, point: w.point.clone(), normal: w.normal.clone(), target: null };
   }
   for (const [id, body] of game.world.query('body')) {
-    if (id === ignore || !body.isCharacterController) continue;
+    if (id === ignore || !body.isCharacterController || game.world.has(id, 'ragdoll')) continue;   // a ragdoll: its own body is hit
     const { q0, q1, r: cr } = capsuleOf(body, _q0, _q1);
     const { dist, s } = segSeg(p0, p1, q0, q1);
     if (dist > cr + r || (best && s >= best.s)) continue;

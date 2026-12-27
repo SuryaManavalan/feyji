@@ -1,6 +1,6 @@
 // Attacks as simulation state: timing, the hit moment, root motion and the contact point all come from
 // MotionData (pipeline clip facts), so damage / hit detection never depends on the animation runtime.
-// Emits attack.start / attack.hit / damage.
+// Emits attack.start / attack.hit / attack.strike / damage.
 //   combos:  the held item's melee.combo lists its strikes in order (sword: forehand -> backhand; fists: right
 //            cross -> left jab); an entry is a clip name or {clip, from}: where the clip is entered when chained
 //            (phase 0..1; the forehand after a backhand starts at its wind-up apex).
@@ -12,6 +12,7 @@
 //            the weapon's business end - lands on the aim ray (the crosshair) at the hit; tracked until the hit.
 //   hits:    at the hit, the striking segment (shoulder -> fist, grip -> contact) is tested against every other
 //            body's capsule. Room for: finishers, specials, hurtboxes, health.
+import { isFriend } from '../friends.js';
 import * as THREE from 'three';
 import { zoneOfSegment, multiplier } from '../combat/zones.js';
 import { sampleRoot } from '../../animation/MotionData.js';
@@ -48,7 +49,7 @@ export class CombatSystem {
     const eq = game.world.get(id, 'equipment'), m = game.world.get(id, 'mover');
     const item = eq?.held ? this.items.get(eq.held) : null;
     const spec = item?.melee || m?.tuning.attack.unarmed || { reach: 0.8, arc: 70, damage: 20 };
-    return { ...spec, length: item?.length ?? 0, combo: spec.combo ?? ['attack'] };
+    return { impact: item?.impact, ...spec, length: item?.length ?? 0, combo: spec.combo ?? ['attack'] };
   }
   // character-space contact point of a strike (null: the clip has no contact data -> reach / arc fallback)
   contact(motion, clip, grip, spec, legs = 1) {
@@ -65,7 +66,7 @@ export class CombatSystem {
     const A = { range: 2.6, cone: 70, ...assist }, chest = body.position.clone().setY(body.position.y + 1.2);
     let best = null, bestAng = THREE.MathUtils.degToRad(A.cone / 2);
     for (const [tid, , tb] of game.world.query('mover', 'body')) {
-      if (tid === id || game.world.get(tid, 'health')?.dead) continue;
+      if (tid === id || game.world.get(tid, 'health')?.dead || isFriend(game.world, tid)) continue;
       const aim = tb.position.clone().setY(tb.position.y + (tb.height ?? 1.8) * 0.6);
       const flat = Math.hypot(aim.x - chest.x, aim.z - chest.z);
       if (flat - tb.radius - body.radius > A.range || Math.abs(aim.y - chest.y) > 1.6) continue;
@@ -123,6 +124,8 @@ export class CombatSystem {
         const top = tb.position.clone().add(_p.set(0, Math.max(tb.radius, (tb.height ?? 1.8) - tb.radius), 0));
         if (segDist(base, tip, bot, top) <= tb.radius + tol) hits.push([tid, tb, zoneOfSegment(tb, base, tip)]);
       }
+      // scenery (DestructionSystem): a blow that lands on a character is spent on it, not on the shrubs round it
+      game.events.emit('attack.strike', { id, base, tip, tolerance: tol, impact: hits.length ? null : spec.impact ?? null, characters: hits.length });
     } else {
       const fx = Math.sin(m.facing), fz = Math.cos(m.facing);
       for (const [tid, tb] of W.query('body')) {
@@ -149,7 +152,7 @@ export class CombatSystem {
       const speed = body ? Math.hypot(body.velocity.x, body.velocity.z) : 0;
       const eq = W.get(id, 'equipment');
       if (eq?.held && this.items.get(eq.held)?.ranged) continue;        // fire draws a ranged weapon (RangedSystem)
-      const fire = I.pressed.has('fire'), firing = fire || I.held?.has('fire');
+      const fire = I.pressed.has('fire'), firing = fire || (I.held?.has('fire') && !W.get(id, 'dragging')?.pend);   // pend: about to take hold of something (DragSystem)
       let a = cb.attack;
       if (m?.mantling || m?.stagger) { if (a) a.queued = false; }
       else if (!a) {

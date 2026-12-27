@@ -33,7 +33,7 @@ export class LocalControlSystem {
     const eq = W.get(id, 'equipment');
     if (eq) {
       const bar = eq.hotbar, cur = Math.max(0, bar.indexOf(eq.held));
-      const slot = [1, 2, 3, 4, 5, 6].find((i) => input.pressed('slot' + i) && i <= bar.length);
+      const slot = [1, 2, 3, 4, 5, 6, 7].find((i) => input.pressed('slot' + i) && i <= bar.length);
       let next = slot ? slot - 1 : null;
       if (input.pressed('nextWeapon')) next = (cur + 1) % bar.length;
       if (input.pressed('prevWeapon')) next = (cur + bar.length - 1) % bar.length;

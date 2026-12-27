@@ -31,7 +31,8 @@ export const TUNING = {
     chainAfterHit: 0.1,          // default recover: a queued / held follow-up starts this long after the hit (s)
     comboReset: 0.45,            // the combo restarts if the next press comes later than this after a strike ends (s)
     pivot: 1.0, maxPitch: 55,    // strike aim: spine pitch pivot (m: mean height of the spine joints) and limit (deg)
-    unarmed: { reach: 0.8, arc: 70, damage: 20, knockback: false, combo: ['attack', 'attack2'], tolerance: 0.25, recover: 0.08 },
+    unarmed: { reach: 0.8, arc: 70, damage: 20, knockback: false, combo: ['attack', 'attack2'], tolerance: 0.25, recover: 0.08,
+      impact: { mass: 2.5, speed: 7, blunt: 0.6 } },
   },
 };
 

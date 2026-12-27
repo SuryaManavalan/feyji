@@ -31,6 +31,9 @@
               mask: radial-gradient(circle, transparent 19px, #000 20px, #000 22px, transparent 23px); }
     #draw.show { opacity: 1; }
     #draw.full { background: #ffd34d; }
+    #hint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); font: 600 15px/1 system-ui, sans-serif; color: #ffd9a0;
+      text-shadow: 0 1px 3px #000; pointer-events: none; opacity: 0; transition: opacity .2s; }
+    #hint.show { opacity: 1; }
     #ammo { position: fixed; right: 28px; bottom: 26px; font: 600 20px/1 system-ui, sans-serif; color: #fff;
       text-shadow: 0 1px 3px #000; pointer-events: none; display: none; }
     #ammo.show { display: block; } #ammo.empty { color: #ff7a5c; }
@@ -46,8 +49,9 @@
   <div id="draw"></div>
   <div id="ammo"></div>
   <div id="hidden"></div>
+  <div id="hint"></div>
   <div id="hud"><b>WASD</b> move · <b>mouse</b> look · <b>Shift</b> toggle sprint · <b>Ctrl/C</b> crouch · <b>Space</b> jump ·
-    <b>LMB</b> attack · <b>RMB</b> aim · <b>1-4/Q</b> weapon · <b>V</b> shoulder · <span id="state"></span></div>
+    <b>LMB</b> attack · <b>RMB</b> aim · <b>1-7/Q</b> weapon · <b>V</b> shoulder · <span id="state"></span></div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,34 @@
+---
+title: Static colliders and the broadphase
+type: concept
+summary: Collider types used by the level, the contract they share, and the bounding-sphere test that keeps hundreds of them cheap.
+tags: [physics, performance]
+code: [src/physics/PhysicsWorld.js, src/physics/colliders, src/physics/index.js]
+tests: [tests/island.mjs, tests/movement-combos.mjs]
+related: [destruction.md, ../gotchas/stuck-falling-on-scenery.md, island-level.md, ../pipelines/environment-kits.md]
+status: current
+confidence: verified
+updated: 2026-12-22
+---
+
+TL;DR: `PhysicsWorld` loops over all static colliders but skips any whose bounding sphere is not near the query. That is what lets the island carry about 530.
+
+## How it works
+- Contract (documented in `HullCollider.js`): `contact(p, r, out)` returns depth and normal; `raycast` and `raycastDown` fill a hit.
+- A collider may carry `center` and `bound` (radius). `nearSphere`, `nearRay` and `nearColumn` in `PhysicsWorld.js` use them; a collider without `bound` is always tested (the heightfield).
+
+| collider | used for |
+|---|---|
+| `HeightfieldCollider` | terrain |
+| `BoxCollider` | blocks, walls, decks, planks |
+| `CylinderCollider` | trunks, columns, jars |
+| `HullCollider` | rocks: a convex solid made of planes, measured from the mesh by `hull_col()` |
+| `SphereCollider` | small round things |
+
+## Invariants
+- `bound` must enclose the whole shape. Too small and players walk through it.
+- `raycastDown` must be exact: an airborne character lands only within 2 cm of the ground it reports ([gotcha](../gotchas/stuck-falling-on-scenery.md)).
+- `center` and `bound` are fixed at construction: a moving collider must update `center`.
+
+## Where to change it
+New shape: a file in `src/physics/colliders/`, an export in `src/physics/index.js`, a case in `collider()` in `Scenery.js`, and a `*_col` helper in `tools/charkit/env/kit.py`.

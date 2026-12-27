@@ -20,6 +20,46 @@ def skin(nb, pos):
     return dict(color=col, rough=rough, metal=metal, height=pores, bump=0.12, bump_dist=0.0006)
 
 
+def skin_pale(nb, pos):
+    """Depigmented, thin skin: blood showing through in rosy clouds, faint blue veins, pores."""
+    col, rough, metal, aux = _base(nb)
+    blood = nb.noise(pos, 26.0, 5, 0.6)
+    col = nb.mix(col, nb.mix(col, (0.62, 0.22, 0.18, 1), 0.6, 'MULTIPLY'), nb.math('MULTIPLY', blood, 0.32))
+    v = nb.noise(pos, 17.0, 3, 0.55)
+    vein = nb.math('LESS_THAN', nb.math('ABSOLUTE', nb.math('SUBTRACT', v, 0.5)), 0.008)
+    col = nb.mix(col, (0.30, 0.28, 0.36, 1), nb.math('MULTIPLY', vein, 0.28))
+    pores = nb.noise(pos, 700.0, 2, 0.5)
+    return dict(color=col, rough=rough, metal=metal, height=pores, bump=0.14, bump_dist=0.0006)
+
+
+def hair_pale(nb, pos):
+    """Light, unwashed hair: strands separated by darker gaps rather than by highlights."""
+    col, rough, metal, aux = _base(nb)
+    strands = nb.noise(nb.mapping(pos, scale=(330, 330, 14)), 1.0, 3, 0.55)
+    gap = nb.math('MULTIPLY', nb.math('SUBTRACT', 0.62, strands, clamp=True), 2.2, clamp=True)
+    col = nb.mix(col, (0.22, 0.17, 0.09, 1), nb.math('MULTIPLY', gap, 0.75))
+    return dict(color=col, rough=rough, metal=metal, height=strands, bump=0.7, bump_dist=0.0014)
+
+
+def rag(nb, pos):
+    """Coarse, filthy plant-fibre cloth: open weave, broad stains, bleached threads."""
+    col, rough, metal, aux = _base(nb)
+    stain = nb.noise(pos, 13.0, 5, 0.65)
+    col = nb.mix(col, (0.035, 0.028, 0.018, 1), nb.math('MULTIPLY', stain, 0.75))
+    thr = nb.noise(nb.mapping(pos, scale=(420, 420, 22)), 1.0, 2, 0.5)
+    col = nb.mix(col, (0.27, 0.20, 0.11, 1), nb.math('MULTIPLY', nb.math('GREATER_THAN', thr, 0.60), 0.45))
+    weave = nb.math('ADD', nb.wave(pos, 520.0, 'BANDS', 'X'), nb.wave(pos, 520.0, 'BANDS', 'Z'))
+    return dict(color=col, rough=rough, metal=metal, height=weave, bump=0.45, bump_dist=0.001)
+
+
+def stone(nb, pos):
+    col, rough, metal, aux = _base(nb)
+    g = nb.noise(pos, 60.0, 6, 0.7)
+    col = nb.mix(col, (0.05, 0.055, 0.045, 1), nb.math('MULTIPLY', g, 0.55))
+    col = nb.mix(col, (0.36, 0.36, 0.31, 1), nb.math('MULTIPLY', nb.math('GREATER_THAN', nb.noise(pos, 210.0, 2, 0.5), 0.64), 0.4))
+    return dict(color=col, rough=rough, metal=metal, height=g, bump=0.5, bump_dist=0.0015)
+
+
 def hair(nb, pos):
     col, rough, metal, aux = _base(nb)
     strands = nb.noise(nb.mapping(pos, scale=(420, 420, 40)), 1.0, 3, 0.5)
@@ -128,7 +168,7 @@ def wood(nb, pos):
     return dict(color=col, rough=rough, metal=metal, height=height, bump=0.4, bump_dist=0.001)
 
 
-BUILDERS = dict(wood=wood, skin=skin, hair=hair, eye=eye, cloth=cloth, linen=linen, leather=leather,
+BUILDERS = dict(skin_pale=skin_pale, hair_pale=hair_pale, rag=rag, stone=stone, wood=wood, skin=skin, hair=hair, eye=eye, cloth=cloth, linen=linen, leather=leather,
                 leather_grid=leather_grid, leather_studs=leather_studs, rope=rope, bead=bead,
                 conch=conch, brass=brass)
 _cache = {}

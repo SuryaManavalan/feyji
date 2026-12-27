@@ -75,4 +75,4 @@ export const Brain = (kind, cfg = {}) => ({ kind, cfg, state: null, since: 0, ti
 // seen: options already chosen; near: the player is by them; barkAt: when they last called out
 export const Talk = (tree, post) => ({ tree, post, seen: new Set(), near: false, barkAt: -99 });
 
-// Tags: { localPlayer: {} } (receives this client's input, camera target), later { npc: {brain} }, { remote: {peer} }
+// Tags: { friend: {} } (on the player's side: friends.js), { localPlayer: {} } (receives this client's input, camera target), later { npc: {brain} }, { remote: {peer} }

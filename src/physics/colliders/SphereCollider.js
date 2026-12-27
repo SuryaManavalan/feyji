@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3();
 
 export class SphereCollider {
-  constructor(center, radius) { this.center = center.clone(); this.radius = radius; }
+  constructor(center, radius) { this.center = center.clone(); this.radius = radius; this.bound = radius + 0.01; }
   contact(p, r, out) {
     out.subVectors(p, this.center);
     const d = out.length();

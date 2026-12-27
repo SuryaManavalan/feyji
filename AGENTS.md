@@ -6,6 +6,9 @@ clips are built from declarative specs; the game is ECS-lite with a fixed-step s
 **Project knowledge lives in [`docs/wiki/`](docs/wiki/index.md). Start at `docs/wiki/index.md`**, or grep frontmatter for
 the files you touch: `grep -rl "code: .*src/animation" docs/wiki`. Gotchas there are traps we already fell into.
 
+**World canon lives in [`docs/lore/`](docs/lore/index.md).** Read it before designing places, props, characters, dialogue or
+atmosphere. The user is its author: anything you invent is marked `(proposed)` (rules: `docs/lore/README.md`, skill: `lore-ingest`).
+
 ## Commands
 | | |
 |---|---|
@@ -17,6 +20,7 @@ the files you touch: `grep -rl "code: .*src/animation" docs/wiki`. Gotchas there
 | trace a source clip | `npm run trace -- "$(wslpath -w assets/anims/src/<File>.glb)"` |
 | KinemIQ clips | `node tools/kinemiq/kinemiq.mjs search <q>` / `download <title>` (free only; cookie via `KQ_COOKIE`) |
 | wiki | `python3 tools/wiki/wiki.py index` / `lint` |
+| lore | `python3 tools/wiki/lore.py index` / `lint` |
 
 Browser tools need a Chromium (`CHROME=` or `npx playwright-core install chromium`) and a page that loads.
 

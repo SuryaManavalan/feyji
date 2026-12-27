@@ -29,6 +29,7 @@ export class CharacterController {
     this._jump = 0;             // pending jump velocity
     this.external = new THREE.Vector3();   // extra displacement velocity this step (root motion, knockback)
     this.world = null;
+    this.carry = null;          // a rigid body this one holds and passes through (DragSystem)
   }
   // sphere centres along the capsule: bottom, middle, top
   _spheres() {
@@ -104,6 +105,7 @@ export class CharacterController {
     const r = this.radius, c = _sc.set(p.x, p.y + r - drop, p.z);
     out.set(0, 0, 0);
     for (const k of this.world.colliders) {
+      if (this.carry && k.body === this.carry) continue;
       if (k.bound !== undefined && k.center.distanceToSquared(c) > (k.bound + r) ** 2) continue;
       if (k.contact(c, r, _sk) > 1e-4) out.add(_sk);
     }
@@ -139,7 +141,7 @@ export class CharacterController {
     let best = null;
     const r = this.radius * 0.95;
     for (const [ox, oz] of FOOTPRINT) {
-      const g = this.world.raycastDown(p.x + ox * r, p.y + this.stepHeight, p.z + oz * r, maxDist);
+      const g = this.world.raycastDown(p.x + ox * r, p.y + this.stepHeight, p.z + oz * r, maxDist, undefined, this.carry);
       if (!g || g.normal.y < this.minGroundY) continue;
       if (!best || g.distance < best.distance) {
         best = { distance: g.distance, point: g.point.clone(), normal: g.normal.clone() };
@@ -156,11 +158,12 @@ export class CharacterController {
     for (const y of ys) {
       c.set(p.x, p.y + y, p.z);
       const before = c.clone();
-      w.resolveSphere(c, this.radius, (n) => {
+      w.resolveSphere(c, this.radius, (n, depth, k) => {
         // remove velocity into the surface; walls stop horizontal motion, floors/ceilings vertical
         const vn = v.dot(n);
+        if (k.body && vn < 0 && n.y < 0.5) k.body.applyImpulse(_sk.set(n.x, 0, n.z).multiplyScalar(vn * Math.min(k.body.mass, 12)), c);   // wade through rubble
         if (vn < 0) v.addScaledVector(n, -vn);
-      });
+      }, 4, this.carry);
       // only the bottom sphere may lift the capsule (upper spheres never climb what they bump into)
       c.sub(before);
       if (y !== ys[0] && c.y > 0) c.y = 0;

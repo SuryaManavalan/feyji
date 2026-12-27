@@ -10,6 +10,7 @@ export class BoxCollider {
   constructor(center, half, quaternion = new THREE.Quaternion()) {
     this.center = center.clone(); this.half = half.clone(); this.q = quaternion.clone();
     this.qi = this.q.clone().invert();
+    this.bound = this.half.length() + 0.01;   // broadphase radius
   }
   _local(p, out) { return out.subVectors(p, this.center).applyQuaternion(this.qi); }
   contact(p, r, out) {

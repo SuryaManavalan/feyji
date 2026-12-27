@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { spawnCharacter } from '../spawn.js';
 import { spawnNpc } from '../ai/index.js';
+import { spawnPerson } from '../friends.js';
 import { Health } from '../components.js';
 import { revive } from '../systems/HealthSystem.js';
 
@@ -28,6 +29,7 @@ export async function startHunt(game, spec, { character, tags = {} } = {}) {
     tags: { localPlayer: {}, health: Health(P.health ?? 100, { regen: P.regen ?? null }), ...tags },
   });
   state.player = pid;
+  for (const p of spec.people ?? []) spawnPerson(game, p).catch((e) => console.error(`hunt: ${p.who}:`, e));
   const Q = spec.quarry, chars = game.registry('character');
   const spawns = Q.spots.map(([x, z, facing, kind]) => spawnNpc(game, kind && chars.has(kind) ? kind : Q.archetype, {
     position: ground(game, x, z), facing,

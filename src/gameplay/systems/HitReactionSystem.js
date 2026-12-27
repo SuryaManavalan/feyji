@@ -17,6 +17,7 @@ export class HitReactionSystem {
     const hp = W.get(id, 'health');
     if (hp?.dead && hp.diedAt !== game.time) return;   // a corpse doesn't react (the killing blow does: knockback)
     if (m.tuning.hurtSlow) m.slowFor = Math.max(m.slowFor ?? 0, m.tuning.hurtSlow.time);
+    if (W.has(id, 'friend')) knockback = false;      // a flinch, never thrown overboard
     if (m.mantling) return;                          // mid-climb: no reaction (keeps the scripted path intact)
     if (knockback && motion?.has('hit_knockback')) {
       const cb = W.get(id, 'combat'); if (cb) cb.attack = null;

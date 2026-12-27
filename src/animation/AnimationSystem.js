@@ -96,6 +96,16 @@ export class AnimationSystem {
     const mid = tips.reduce((v, t) => v.add(new THREE.Vector3(t[0], t[2], -t[1])), new THREE.Vector3()).divideScalar(n);
     return { from: S.from, to: prop.object, toLocal: mid, target, w };
   }
+  // both hands on what is being dragged (DragSystem), either side of the grip
+  reach(game, id, m, dt) {
+    this.reachW ??= new Map();
+    const d = game.world.get(id, 'dragging'), b = d?.body, R = this.reachW.get(id) ?? { w: 0, at: new THREE.Vector3() };
+    R.w = THREE.MathUtils.damp(R.w, b ? 1 : 0, b ? 9 : 12, dt); this.reachW.set(id, R);
+    if (b) R.at.copy(d.grip).applyQuaternion(b.quaternion).add(b.position);
+    if (R.w < 1e-2) return null;
+    const x = Math.cos(m.facing) * 0.13, z = -Math.sin(m.facing) * 0.13;                  // the character's left
+    return { left: R.at.clone().add(new THREE.Vector3(x, 0.02, z)), right: R.at.clone().add(new THREE.Vector3(-x, 0.02, -z)), w: R.w };
+  }
   update(game, dt, alpha) {
     const W = game.world;
     for (const [id, model, anim] of W.query('model', 'animator')) {
@@ -120,7 +130,7 @@ export class AnimationSystem {
       anim.update(dt, {
         speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
         vy: m.mantling ? 0 : body.velocity.y, grounded, airTime: grounded ? 0 : body.airTime, crouched: m.crouched, moveAngle: m.moveAngle,
-        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w, aimLine,
+        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w, aimLine, reach: this.reach(game, id, m, dt),
       });
     }
   }

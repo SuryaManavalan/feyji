@@ -64,14 +64,15 @@ def build_armature(body, name="Armature", dangles=()):
     return ob
 
 
-def skin_auto(mesh, arm, pad=0.02):
+def skin_auto(mesh, arm, pad=0.02, exclude=()):
     """Heat-diffusion weights; returns fraction of vertices that received weights.
     Bones lying entirely outside the mesh's bounds (e.g. the Head bone for a body without a head) make
-    Blender's solver fail for the whole mesh, so they are excluded from deforming while it runs."""
+    Blender's solver fail for the whole mesh, so they are excluded from deforming while it runs.
+    exclude: further bones that must not pull on this mesh (spring bones: hair, flaps, scabbards)."""
     co = np.array([v.co[:] for v in mesh.data.vertices])
     lo, hi = co.min(0) - pad, co.max(0) + pad
     inb = lambda p: bool(np.all(np.asarray(p) >= lo) and np.all(np.asarray(p) <= hi))
-    off = [b for b in arm.data.bones if b.use_deform and not (inb(b.head_local) or inb(b.tail_local))]
+    off = [b for b in arm.data.bones if b.use_deform and (b.name in exclude or not (inb(b.head_local) or inb(b.tail_local)))]
     for b in off:
         b.use_deform = False
     kit.activate(mesh)
@@ -121,12 +122,13 @@ def clean_degenerate(mesh, dist):
 
 def skin_robust(mesh, arm, body, log=print):
     """Heat weights, retrying after progressively stronger sliver cleanup; distance weights as last resort."""
+    springs = {b.name for b in arm.data.bones} - set(bone_layout(body))      # dangles only move the pieces given to them
     for dist in (None, 0.0004, 0.0008, 0.0015):
         if dist:
             mesh.vertex_groups.clear()
             mesh.modifiers.clear()
             clean_degenerate(mesh, dist)
-        cover = skin_auto(mesh, arm)
+        cover = skin_auto(mesh, arm, exclude=springs)
         log(f"RIG {mesh.name}: heat weights cover {cover:.1%}" + (f" (after sliver cleanup {dist * 1000:.1f} mm)" if dist else ""))
         if cover >= 0.98:
             return True
@@ -149,6 +151,21 @@ def transfer_weights(target, source):
     m.layers_vgroup_select_src = 'ALL'
     m.layers_vgroup_select_dst = 'NAME'
     kit.bake_mods(target)
+
+
+def anchor_weights(mesh, bone, w0, w1, z0, z1):
+    """Blend existing weights toward `bone`: share w0 at height z0 (and below), easing to w1 at z1 (and above)."""
+    g = mesh.vertex_groups.get(bone) or mesh.vertex_groups.new(name=bone)
+    for v in mesh.data.vertices:
+        u = max(0.0, min(1.0, (v.co.z - z0) / (z1 - z0)))
+        w = w0 + (w1 - w0) * u * u * (3 - 2 * u)
+        if w <= 0:
+            continue
+        tot = sum(ge.weight for ge in v.groups) or 1.0
+        old = {ge.group: ge.weight / tot for ge in v.groups}
+        for gi, x in old.items():
+            mesh.vertex_groups[gi].add([v.index], x * (1 - w), 'REPLACE')
+        g.add([v.index], old.get(g.index, 0.0) * (1 - w) + w, 'REPLACE')
 
 
 def rigid(target, bone):

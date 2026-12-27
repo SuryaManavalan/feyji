@@ -7,9 +7,9 @@
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 export const QUALITY = {
-  low: { ratio: 1, bloom: false, shadow: 1024, motes: false },
-  medium: { ratio: 1.5, bloom: true, shadow: 2048, motes: true },
-  high: { ratio: 2, bloom: true, shadow: 4096, motes: true },
+  low: { ratio: 1, bloom: false, shadow: 1024, motes: false, dread: 0.22 },
+  medium: { ratio: 1.5, bloom: true, shadow: 2048, motes: true, dread: 0.36 },
+  high: { ratio: 2, bloom: true, shadow: 4096, motes: true, dread: 0.5 },
 };
 
 export function applyQuality(game, level = 'medium') {
@@ -21,6 +21,7 @@ export function applyQuality(game, level = 'medium') {
   R.composer?.setPixelRatio?.(Math.min(devicePixelRatio, Q.ratio));
   R.composer?.setSize(innerWidth, innerHeight);
   for (const p of R.composer?.passes ?? []) if (p instanceof UnrealBloomPass) p.enabled = Q.bloom;
+  if (R.dreadPass) R.dreadPass.detail = Q.dread;                               // how finely visions are drawn (dread/DreadView.js)
   R.scene.traverse((o) => {
     if (o.isDirectionalLight && o.castShadow && o.shadow.mapSize.x !== Q.shadow) {
       o.shadow.mapSize.set(Q.shadow, Q.shadow); o.shadow.map?.dispose(); o.shadow.map = null;

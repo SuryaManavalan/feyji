@@ -3,6 +3,7 @@
 //   - a dead character's intent is cleared every step (it stops acting); an NPC loses its brain and perception
 //   - the killing blow knocks it back (HitReactionSystem); later blows are ignored
 //   - corpses with health.corpse (s) despawn that long after death ('despawn' {id}); without, they stay
+//   - a `friend` takes no harm: 'friend.hit' {id, source} instead
 //   - regen {delay (s since the last hit), rate (hp/s)} heals the living (players)
 // Revive with revive(game, id) (respawns: game modes). Runs first in the sim phase so the dead don't act this step;
 // add it before HitReactionSystem so its 'damage' listener runs first (the killing blow's knockback).
@@ -15,6 +16,7 @@ export class HealthSystem {
   }
   hit(game, e) {
     const W = game.world, H = W.get(e.id, 'health');
+    if (W.has(e.id, 'friend')) { if (e.source != null) game.events.emit('friend.hit', { id: e.id, source: e.source }); return; }   // friends.js
     if (!H || H.dead || !(e.amount > 0)) return;
     H.hp = Math.max(0, H.hp - e.amount);
     H.hitAt = game.time; H.lastSource = e.source;

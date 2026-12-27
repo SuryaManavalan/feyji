@@ -11,8 +11,16 @@ export class HudSystem {
     this.ammo = document.getElementById('ammo');
     this.hidden = document.getElementById('hidden');
     this.last = '';
+    // a blow that bounced off: say what it takes
+    this.hint = document.getElementById('hint');
+    this.hintFor = 0;
+    game.events.on('scenery.hit', (e) => {
+      if (!this.hint || !e.blocked || !e.needs || e.source !== game.world.first('localPlayer', 'model')?.[0]) return;
+      this.hint.textContent = `Too tough: needs ${e.needs}`; this.hintFor = 1.6;
+    });
   }
-  update(game) {
+  update(game, dt) {
+    if (this.hint) { this.hintFor -= dt; this.hint.classList.toggle('show', this.hintFor > 0); }
     const W = game.world, local = W.first('localPlayer', 'model');
     if (!local) return;
     const [id, , model] = local;

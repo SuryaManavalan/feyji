@@ -15,9 +15,15 @@ tools/charkit/                       reusable sculpt kit (numpy SDFs, runs in .v
   garments.py    shell_garment, strap, tapered_drape, wrap_band, belt, rope_loop, hanging_cords, bead_ring,
                  pendant, limb_cuff, baggy_shorts, hanging_panel, cuirass, hair_cap, hair_bun, headband,
                  moustache(style), brows; tag('brass', part) labels sub-parts for paint rules
-  props.py       sheathed_sword, round_shield, conch, spear
+  anatomy.py     bony layers for Humanoid(details=(...)): ribs(count), sternum, spine_beads, scapulae, collarbones,
+                 joint_knobs(extra), tendons, hollows (starved, aged or monstrous bodies)
+  hair.py        long_hair(body, [(side, azimuth, length, opts)]): flat locks from a centre part, draped off the body
+  bones.py       long_bone, rib, human_skull, beast_jaw, snapped: bones and teeth for props, jewellery and camps
+  masks.py       mask_shell (a parametric Face hollowed to fit a wearer), grin, stitches
+  rags.py        skirt_volume, ragged_cloth: torn wraps and flaps (hem heights by angle, tatters, holes)
+  props.py       sheathed_sword, round_shield, conch, spear, mace, sword, rock, slingshot, axe, maul
   paint.py       Paint(v, tags, faces).fill/where/blend + masks (tag, zband, ellipsoid, falloff, limb_stripes,
-                 cavity/ridge from curvature, near_line, noise); Paint.face(face) = painterly face
+                 cavity/ridge from curvature, near_line, noise); patches (blotchy pigment), lesion (sores); Paint.face(face) = painterly face
                  (colour zones, lids, lash line, brows, lips, stubble); Paint.eyes(face) = iris/sclera
   spec.py        Piece(sdf, budget, mat, paint, rig, ...) / Character(...)
   mesh_character.py   meshes every SDF piece -> assets/out/<name>/sdf/*.npz
@@ -85,6 +91,13 @@ Pieces worth knowing: `Humanoid.split_at_neck()` makes the head its own finely m
 eyelids at game resolution); `keep_regions` are listed general -> specific (head, then eyes) with nested
 budgets; `hi_subdiv` subdivides a bake source so fine painted lines stay crisp.
 
+`Piece.anchor = (bone, w0, w1, z0, z1)` pulls skin weights toward one bone over a height range: use it on a separate
+head piece whose face must stay rigid with the eyeballs, or on a skirt that should follow the thighs only partly.
+Spring bones (`dangles`) never take weights on other pieces: they move only the pieces their `Dangle` lists.
+
+Whole painted sculpt without baking: `tools/lab.sh <name> all --no-mesh`. Meshing runs on several processes
+(`CHARKIT_JOBS`, default up to 12); `npm run mesh -- <name> <piece> --lo-only` skips the fine bake source.
+
 Conventions: metres, Z-up, faces -Y, A-pose. Sizes in the kit were sculpted at 1.72 m and scale with `height`.
 
 ## Swappable props (weapons)
@@ -94,6 +107,8 @@ Props live in `assets/props/<name>/spec.py` (a `Prop`) and go through the same p
 
 - **Socket space**: every prop is built with the grip centre at the origin, +Y toward the business end
   (tip/head), +Z the palm normal. Any prop fits any socket.
+- **Moving parts**: `Prop.drives` + `Piece.drive` export morph targets the game sets (slingshot pouch and cords); `Prop.meta`
+  adds facts to the JSON.
 - **Sockets**: `Character.sockets = [Socket(name, bone, origin, y_axis, z_axis)]` (rest pose). The rig stage
   adds an empty `socket_<name>` parented to the bone; it exports as a child node of the joint.
 - **Grip classes**: `Character.grips = {grip: {'ik': {cycle: [...]}, 'motion': {cycle: {...}}}}` bakes clip
@@ -130,8 +145,40 @@ rest alignment, and scaling pelvis travel by leg length. Then the usual layers a
 - `track=True`: the hand follows the prop the clip carries (sword clips), so our weapon takes the clip's aim;
   one-shots get an automatic `hit` event at the blade's fastest point
 - `root_motion=True`: horizontal pelvis travel is stripped and exported as a track (`meta.root_motion`)
+- `mirror=True` swaps left and right (one sideways clip serves both directions)
+- `ZOMBIE` in `clips.py` is a shambling set (idle, walk, run, scratch, bite); a character opts in per cycle with
+  `Character.motion = {'walk': {'cycle': 'zombie_walk'}, ...}` (see `cannibal_islander`)
 - jump take-off gets an automatic `takeoff` event (first frame the feet leave the floor)
 The procedural cycles stay available (`walk_proc`, `attack_thrust`, …) for characters without clips.
+
+## Environment kits
+
+Rocks, ruins, trees, plants, mushrooms, camp gear, the cannibals' camp and the hero's ship are **kits**: one `assets/environment/<kit>/spec.py` describes a
+family of static models that share one baked atlas and export as one GLB with a node per model, so the game can
+instance them. Setting: Southeast Asian jungle island, early first millennium CE (dry-laid laterite and sandstone,
+corbelled openings instead of true arches, lashed poles, hides, thatch; no nails, sawn boards or metal fittings).
+
+```bash
+npm run mesh:env -- ruins [model ...]    # sculpts, low meshes, leaf cards -> assets/out/ruins/sdf/  (name models to redo only those)
+npm run env -- ruins all                 # low, bake, pixel, export, review  -> public/models/env/ruins.glb + .json
+npm run pieces                            # every kit: how each model comes apart -> public/models/env/pieces.json (destruction)
+python3 tools/blender/sheet_grid.py ruins   # contact sheet of every model  -> assets/out/ruins/review/_sheet.png
+```
+Stages can be listed: `npm run env -- ruins export,review` (enough after changing colliders, or leaves with `mesh:env -- ruins --leaves`).
+
+- `tools/charkit/env/` (ships: `ship.py`, `patches.py`, `statuary.py`, see `docs/wiki/reference/chola-galley.md`): `kit.py` (Kit, Model, EnvPiece, colliders), `shapes.py` (turned / stepped profiles, `Members` for
+  blocks, poles and planks, `sheet` for hides), `stonework.py`, `growth.py`, `camp.py`, `paint.py` (stone, bark, timber, hide
+  rules + `ENV_PALETTE`), `leafart.py` (the shared foliage sprite atlas, drawn in code), `foliage.py` (`Cards`: fronds,
+  rosettes, crowns, tufts, hanging strands)
+- `tools/blender/stages/env.py` (stages), `lib/matlib_env.py` (`env_*` material classes)
+- **Model space**: metres, Z-up, origin on the ground at the footprint centre; geometry reaches a little below z = 0.
+- **A model** is `Model(pieces, foliage, colliders)`. Pieces are sculpted (`sdf`, decimated to `budget`), sculpted with a
+  hand-built low mesh (`built(Members)`), or parametric sheets (`surf=sheet(fn)`). Leaves skip the bake.
+- **Colliders** are part of the model: `box_col`, `cyl_col`, `ball_col`, or `hull_col()`, measured from the finished mesh.
+- A new variant is usually one line in the spec: `'boulder_d': rock(lambda: boulder((0.9, 0.6, 0.5), seed=44), 200, 0.018, [hull_col()])`.
+
+Masonry (many blocks) uses `Members.low_blocks()` as its low mesh and turned pottery uses `shapes.lathe()`: decimating those
+sculpts tears them. After moving things on the island or changing a kit's colliders, run `npm run test:island`.
 
 ## Runtime
 

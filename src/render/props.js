@@ -30,5 +30,11 @@ function cloneWithLook(src) {
   a.forEach((o, i) => {
     for (const k of ['pbr', 'toon']) if (o.userData[k]) b[i].userData[k] = o.userData[k];
   });
+  // moving parts (meta.drives: morph targets, e.g. a slingshot's pouch): each clone has its own pose, and its ink
+  // outline shares the mesh's influences so the two always move together
+  for (const o of b) if (o.isMesh && !o.userData.outline && o.morphTargetInfluences) {
+    const line = b.find((x) => x.userData.outline && x.name === o.name + '_outline');
+    if (line) line.morphTargetInfluences = o.morphTargetInfluences;
+  }
   return dst;
 }

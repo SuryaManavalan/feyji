@@ -4,15 +4,19 @@
 //   player    health, regen {delay s, rate hp/s}
 //   quarry    who is hunted: default archetype and health; corpse = s a body lies before it goes; spots =
 //             [x, z, facing, archetype?]. An archetype that isn't registered falls back to the default.
+//   people    who is there to talk to (content/crew.js: the ship's crew)
 //   respawn   s after the player dies before it's back at the start
 //   build     then a site to finish (content/sites.js, BuildSystem): {site, objective (HUD text), locked (shown
 //             at the site while islanders live)}; the hunt is won when it's complete
 //   end       the end screen: title, text
+import { crew } from './crew.js';
+
 export const HUNTS = {
   island: {
     title: 'Hunt the islanders',
     // the beach where the path from the masonry yard (the temple builders' supplies) comes down to the sea
-    start: { at: [24, -21], facing: -0.57 },
+    // just off the ship's plank (world/island/landing.js), its bow in view
+    start: { at: [26, -24], facing: -0.2 },
     player: { health: 100, regen: { delay: 6, rate: 6 } },
     quarry: {
       archetype: 'cannibal_islander', health: 60, corpse: 30,
@@ -27,6 +31,7 @@ export const HUNTS = {
         [-10, 6, 2.0, 'cannibal_borrowed'],
       ],
     },
+    people: crew(),
     respawn: 4,
     build: {
       site: 'shrine',

@@ -4,7 +4,7 @@ export const CAMERA = {
   hfov: 80,                       // horizontal FOV in degrees (converted to three's vertical fov per aspect)
   pitchMin: -80, pitchMax: 80,    // degrees (negative = look down); Lyra clamps at ±89
   blendIn: 0.22, blendOut: 0.5,   // seconds to blend toward a tighter (aim) / looser profile
-  collisionMargin: 0.05,          // Lyra's probe radius (m)
+  collisionMargin: 0.2,           // kept off what the boom meets (m): enough that the near plane doesn't cut into a wall beside the ray (Lyra's probe is 0.05)
   recoverTime: 0.15,              // ease back out after an occlusion clears (s)
   // vertical follow lag: stairs / kerbs raise the feet a whole step in one frame; the camera eases after them
   // (UE camera lag). The lag never exceeds maxLagY, so jumps and falls stay tight

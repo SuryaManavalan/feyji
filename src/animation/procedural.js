@@ -5,6 +5,7 @@
 //   4. aim offset: yaw twist toward the camera (feet planted while idle) and pitch to look up / down
 //   5. aim line (s.aimLine): twist and bend the spine until a line carried by the pose (head -> slingshot fork)
 //      points at a world target, so a drawn ranged weapon is sighted on the crosshair whatever the stance
+//   6. reach (s.reach): bend down and put both hands on world points (dragging)
 // Upper-body overlays that must keep their authored geometry (strikes) set s.frame = {q, w}: the hips rotation
 // the clip was authored on (world); the spine is put back on that frame, so running legs / warps don't skew
 // where the strike lands, and the chest lock yields to it.
@@ -33,7 +34,8 @@ export function rotateWorld(bone, axis, angle) {
 }
 
 export const SPINE_CHAIN = [['Spine', 0.3], ['Spine1', 0.35], ['Spine2', 0.35]];
-export const PROCEDURAL_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightHand', 'LeftHand', 'LeftHandFingers', 'LeftHandThumb'];
+export const PROCEDURAL_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightHand', 'LeftHand', 'LeftHandFingers', 'LeftHandThumb',
+  'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm'];
 export const STEADY_BONES = ['Head', 'RightHand'];
 
 // The procedural layers rotate bones on top of the sampled pose. three.js' mixer only writes a bone when its
@@ -104,6 +106,7 @@ export function postPose(root, B, s) {
   const sp = -THREE.MathUtils.degToRad(s.strikePitch ?? 0);
   if (sp) for (const [n] of SPINE_CHAIN) if (B[n]) rotateWorld(B[n], right, sp / SPINE_CHAIN.length);
   if (s.aimLine) aimLine(B, s.aimLine);
+  if (s.reach) reach(B, s.reach, right);
 }
 
 // a: {from (bone name), to (Object3D moved by the pose), toLocal (point in `to`), target (world), w (0..1)}.
@@ -123,4 +126,38 @@ export function aimLine(B, a) {
     for (const [n, k] of SPINE_CHAIN) if (B[n]) { rotateWorld(B[n], _up, yaw * k); rotateWorld(B[n], _px, -pitch * k); }
     if (Math.abs(yaw) + Math.abs(pitch) < 2e-3) return;
   }
+}
+
+// r: {left, right (world points for the wrists), w (0..1)}. The spine leans until the shoulders are close enough, then
+// each arm is solved as two bones, elbows out and down.
+const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
+export function reach(B, r, across) {
+  if (!(r.w > 1e-3) || !B.LeftArm || !B.RightArm || !B.LeftForeArm || !B.RightForeArm || !B.LeftHand || !B.RightHand) return;
+  const side = across.clone(), arms = [['Left', r.left], ['Right', r.right]];
+  B.LeftArm.getWorldPosition(_s); B.LeftForeArm.getWorldPosition(_e); B.LeftHand.getWorldPosition(_h);
+  const len = (_s.distanceTo(_e) + _e.distanceTo(_h)) * 0.93;
+  for (let i = 0, lean = 0; i < 12 && lean < 0.95; i++) {
+    const gap = Math.max(...arms.map(([n, t]) => B[n + 'Arm'].getWorldPosition(_s).distanceTo(t))) - len;
+    if (gap <= 0.005) break;
+    const a = Math.min(0.16, gap * 0.9);
+    lean += a;
+    for (const [n, k] of SPINE_CHAIN) if (B[n]) rotateWorld(B[n], side, a * k * r.w);
+    if (B.Neck) rotateWorld(B.Neck, side, -a * 0.6 * r.w);                       // keeps looking ahead
+  }
+  for (const [n, t] of arms) twoBone(B[n + 'Arm'], B[n + 'ForeArm'], B[n + 'Hand'], t, r.w, _k.copy(side).multiplyScalar(n === 'Left' ? 0.6 : -0.6).setY(-1));
+}
+// hand -> target by turning the upper arm and bending the elbow; pole: the way the elbow points
+export function twoBone(upper, lower, hand, target, w, pole) {
+  upper.getWorldPosition(_s); lower.getWorldPosition(_e); hand.getWorldPosition(_h);
+  const a = _s.distanceTo(_e), b = _e.distanceTo(_h), goal = _h.clone().lerp(target, w), dir = goal.clone().sub(_s);
+  const d = THREE.MathUtils.clamp(dir.length(), Math.abs(a - b) + 0.02, (a + b) * 0.995);
+  dir.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d), y = Math.sqrt(Math.max(0, a * a - x * x));
+  const natural = _e.clone().sub(_s).addScaledVector(dir, -_e.clone().sub(_s).dot(dir)).normalize();
+  const p = pole.clone().normalize().multiplyScalar(w).addScaledVector(natural, 1 - w);
+  p.addScaledVector(dir, -p.dot(dir)).normalize();
+  const elbow = _s.clone().addScaledVector(dir, x).addScaledVector(p, y), wrist = _s.clone().addScaledVector(dir, d);
+  rotateWorldQuat(upper, _q0.setFromUnitVectors(_e.clone().sub(_s).normalize(), elbow.clone().sub(_s).normalize()));
+  lower.getWorldPosition(_e); hand.getWorldPosition(_h);
+  rotateWorldQuat(lower, _q1.setFromUnitVectors(_h.sub(_e).normalize(), wrist.sub(_e).normalize()));
 }

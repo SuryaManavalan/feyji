@@ -35,6 +35,7 @@ export class MovementSystem {
         speed *= S ? THREE.MathUtils.lerp(1, S.mul, k) : 1;
         m.slowFor = Math.max(0, m.slowFor - h);
       }
+      if (m.load) speed *= m.load;                  // dragging something (DragSystem)
       if (m.aiming) speed *= t.aimMul;
       if (combat?.draw) speed *= ctx.game.registry('item').get(equip.held)?.ranged?.moveMul ?? 1;
       else if (ctx.attacking) speed *= t.attackMul;
@@ -57,7 +58,7 @@ export class MovementSystem {
         cancelTurn(ctx);
         m.facing += wrap(combat.strikeAim.yaw - m.facing) * Math.min(1, h * t.strikeFaceRate);
         m.turning = false;
-      } else if (mag > 0 || m.aiming || ctx.attacking || !body.grounded) {
+      } else if (mag > 0 || m.aiming || m.load || ctx.attacking || !body.grounded) {
         cancelTurn(ctx);
         m.facing += d * Math.min(1, h * t.faceRate);
         m.turning = false;

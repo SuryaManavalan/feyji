@@ -23,6 +23,13 @@ export const SETTINGS = [
   { id: 'numbers', label: 'Damage numbers', type: 'toggle', value: true, apply: (g, v) => { g.settings.numbers = v; } },
   { id: 'volume', label: 'Sound volume', type: 'range', min: 0, max: 1, step: 0.05, value: 0.5, fmt: (v) => `${Math.round(v * 100)}%`,
     apply: (g, v) => g.services.sfx?.setVolume(v) },
+  { id: 'music', label: 'Music volume', type: 'range', min: 0, max: 1, step: 0.05, value: 0.5, fmt: (v) => `${Math.round(v * 100)}%`,
+    apply: (g, v) => g.services.sfx?.setMusic(v) },
+  { id: 'ambience', label: 'Ambience volume', type: 'range', min: 0, max: 1, step: 0.05, value: 0.5, fmt: (v) => `${Math.round(v * 100)}%`,
+    apply: (g, v) => g.services.sfx?.setAmbience(v) },
+  { id: 'voice', label: 'Voice volume', type: 'range', min: 0, max: 1, step: 0.05, value: 0.7, fmt: (v) => `${Math.round(v * 100)}%`,
+    apply: (g, v) => g.services.sfx?.setVoice(v) },
+  { id: 'visions', label: 'Visions (patterns, slow flashes)', type: 'choice', options: [['full', 'Full'], ['soft', 'Soft'], ['off', 'Off']], value: 'full', apply: (g, v) => { g.settings.visions = v; } },
   { id: 'shake', label: 'Camera shake', type: 'toggle', value: true, apply: (g, v) => { g.settings.shake = v; } },
 ];
 

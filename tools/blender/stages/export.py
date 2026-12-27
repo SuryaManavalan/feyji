@@ -1,5 +1,6 @@
 """Stage export: GLB + sidecar json (characters -> public/models/, props -> public/models/props/)."""
 import os, json
+import numpy as np
 import bpy
 import kit, anim
 from .common import CH, NAME, OUT, ROOT, BODY
@@ -9,7 +10,31 @@ from .material import final_material
 def style_meta():
     return {'pixel': bool(CH.style.get('pixel')),
             'outline': {k: v for k, v in (CH.style.get('outline') or {}).items() if k != 'pieces'} or None,
-            'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3)}
+            'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3), **({'glint': True} if CH.style.get('glint') else {})}
+
+
+def add_drives(ob, drives):
+    """One shape key per drive: vertex offset = direction * weight (the 'drive' attribute, consumed here)."""
+    at = ob.data.attributes['drive']
+    w = np.zeros(len(ob.data.vertices), np.float32)
+    at.data.foreach_get('value', w)
+    ob.data.attributes.remove(at)
+    ob.shape_key_add(name='Basis')
+    co = np.array([v.co for v in ob.data.vertices])
+    for name, d in drives.items():
+        kb = ob.shape_key_add(name=name, from_mix=False)
+        kb.data.foreach_set('co', (co + np.outer(w, d)).astype(np.float32).ravel())
+        kb.value = 0.0
+
+
+def rest_skeleton(armob):
+    """The rest pose for the simulation (ragdolls: RagdollSystem): {bone: {p: head [x, y, z] (y up, game frame), parent}}.
+    Same as tools/skeleton/extract.mjs reads from a GLB already built."""
+    out = {}
+    for b in armob.data.bones:
+        p = armob.matrix_world @ b.head_local
+        out[b.name] = {'p': [round(p.x, 4), round(p.z, 4), round(-p.y, 4)], 'parent': b.parent.name if b.parent else None}
+    return out
 
 
 def stage_prop_export():
@@ -20,7 +45,14 @@ def stage_prop_export():
     for o in objs:
         o.modifiers.clear()
         kit.assign_material(o, mat)
+    if CH.drives:                                  # weights travel through the join as a vertex attribute
+        for o, pc in zip(objs, CH.pieces.values()):
+            co = np.array([o.matrix_world @ v.co for v in o.data.vertices])
+            w = pc.drive(co) if pc.drive else np.zeros(len(co))
+            o.data.attributes.new('drive', 'FLOAT', 'POINT').data.foreach_set('value', np.asarray(w, np.float32))
     ob = kit.join(objs, NAME)
+    if CH.drives:
+        add_drives(ob, CH.drives)
     for o in list(bpy.data.objects):
         if o is not ob:
             bpy.data.objects.remove(o)
@@ -34,13 +66,16 @@ def stage_prop_export():
     length = max((ob.matrix_world @ v.co).y for v in ob.data.vertices)
     meta = {'name': NAME, 'grip': CH.grip, 'socket': CH.socket, 'holster': CH.holster, 'length': round(float(length), 4),
             'style': style_meta(), 'tris': kit.tri_count(ob)}
+    if CH.drives:
+        meta['drives'] = list(CH.drives)
+    meta.update(CH.meta)
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
 
 
 # source reach bone (clip spec) -> our hand bone; unarmed strikes make contact with the fist
-REACH_BONE = {'hand_r': 'RightHand', 'hand_l': 'LeftHand'}
+REACH_BONE = {'hand_r': 'RightHand', 'hand_l': 'LeftHand', 'Head': 'Head'}
 
 
 def _three(v):
@@ -85,6 +120,8 @@ def contact_points(armob, events):
         elif reach:
             pb = armob.pose.bones[reach]
             head, tail = armob.matrix_world @ pb.head, armob.matrix_world @ pb.tail
+            if reach == 'Head':                    # a bite connects at the mouth, not the crown
+                tail = head.lerp(tail, 0.35)
             c = {'pos': tail.copy(), 'dir': _three((tail - head).normalized()), 'kind': 'fist'}
         if c is None:
             continue
@@ -140,6 +177,7 @@ def stage_export():
             'events': {k[7:]: json.loads(armob[k]) for k in armob.keys() if k.startswith('events_')}, 'sockets': [s.name for s in CH.sockets],
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     meta['contacts'] = contact_points(armob, meta['events'])
+    meta['skeleton'] = rest_skeleton(armob)
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)

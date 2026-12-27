@@ -11,7 +11,7 @@ const _o = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0), _up = new T
 export function findLedge(physics, body, dir, M) {
   const p = body.position, hv = Math.hypot(body.velocity.x, body.velocity.z);
   const wall = physics.raycast(_o.set(p.x, p.y + M.min * 0.9, p.z), dir, body.radius + M.reach + hv * M.reachPerSpeed);
-  if (!wall || Math.abs(wall.normal.y) > 0.5) return null;
+  if (!wall || Math.abs(wall.normal.y) > 0.5 || wall.collider?.climb === false) return null;   // e.g. a ship's side: board by the plank
   const into = new THREE.Vector3(-wall.normal.x, 0, -wall.normal.z).normalize();
   const probe = (d) => {
     const o = wall.point.clone().addScaledVector(into, d);
@@ -20,7 +20,7 @@ export function findLedge(physics, body, dir, M) {
     return hit && hit.normal.y >= 0.7 ? hit : null;
   };
   const top = probe(0.08);
-  if (!top) return null;
+  if (!top || top.collider?.climb === false) return null;
   const h = top.point.y - p.y;
   if (h < M.min || h > M.max) return null;
   // somewhere to stand: the top continues under the capsule's footprint, with headroom

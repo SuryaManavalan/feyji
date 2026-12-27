@@ -32,7 +32,7 @@ export function applyLook(root, style) {
 
 // ---------------------------------------------------------------- look
 const gradients = {};
-function gradient(steps) {
+export function gradient(steps) {
   // banded light ramp for MeshToonMaterial (nearest-sampled = hard value steps)
   if (gradients[steps]) return gradients[steps];
   const data = new Uint8Array(steps * 4);
@@ -46,7 +46,7 @@ function gradient(steps) {
   return (gradients[steps] = t);
 }
 
-function toonFrom(m, steps) {
+export function toonFrom(m, steps) {
   const t = new THREE.MeshToonMaterial({
     map: m.map, normalMap: m.normalMap, normalScale: m.normalScale,
     gradientMap: gradient(steps), color: m.color,
@@ -81,8 +81,8 @@ export function setShading(root, mode) {
 // (skinning then carries the offset), back faces only, flat colour. Width is world metres, widened
 // a little with camera distance so the line stays readable when zoomed out.
 const outlineUniforms = { uOutline: { value: 1.0 } };   // camera-distance scale, shared
-function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03] }) {
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.BackSide, fog: false });
+export function outlineFor(mesh, { width = 0.012, color = [0.05, 0.035, 0.03], fog = false }) {
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(...color), side: THREE.BackSide, fog });
   const weighted = !!mesh.geometry.attributes._outline;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uOutline = outlineUniforms.uOutline;

@@ -74,6 +74,9 @@ def stage_rig():
             rig.transfer_weights(o, src)
         else:
             rig.rigid(o, pc.rig)
+    for nm, pc in CH.pieces.items():
+        if pc.anchor:
+            rig.anchor_weights(bpy.data.objects[nm], *pc.anchor)
     for dg, spec_dg in zip(dangles, CH.dangles):
         for nm in spec_dg.pieces:
             o = bpy.data.objects[nm]

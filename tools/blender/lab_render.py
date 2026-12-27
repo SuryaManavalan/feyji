@@ -1,7 +1,8 @@
 """Render a lab part with its paint rule shown directly as vertex colour (no bake), plus a clay view.
 usage: tools/blender/run.sh tools/blender/lab_render.py <character> <target> [--bare] [--views front,q34,side]
+Target 'all' shows every piece from the last mesh run together (use tools/lab.sh <name> all --no-mesh).
 For target 'face' the body paint rule is used, the eyes primitive is added and, unless --bare,
-the head pieces (hair, headband, moustache, brows) are loaded from the last full mesh run."""
+every piece rigged to the Head bone (hair, headband, brows, ...) is loaded from the last full mesh run."""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -57,12 +58,22 @@ if TARGET == 'face':
             bc.set_paint(o, pc, np.array([vv.co[:] for vv in o.data.vertices]), None)
             objs.append(o)
     if not BARE:
-        for nm in ('hair', 'headband', 'moustache', 'brows'):
+        for nm in [n for n, pc in CH.pieces.items() if pc.rig == 'Head' and not pc.primitive]:
             p = os.path.join(LAB, f"{nm}.npz")
             p = p if os.path.exists(p) else os.path.join(bc.SDF, f"{nm}.npz")
             if nm in CH.pieces and os.path.exists(p):
                 objs.append(add(p, nm))
     cz, ortho = BODY.P['head'][2] - 0.02 * BODY.k, 0.30 * BODY.k
+elif TARGET == 'all':
+    # the whole painted sculpt from the last full mesh run (coarse bake sources, rest pose)
+    for nm, pc in CH.pieces.items():
+        if pc.primitive:
+            o = bc.make_primitive(pc.primitive, hi=True)
+            bc.set_paint(o, pc, np.array([vv.co[:] for vv in o.data.vertices]), None)
+            objs.append(o)
+        else:
+            objs.append(add(os.path.join(bc.SDF, f"{nm}.npz"), nm))
+    cz, ortho = BODY.height * 0.52, BODY.height * 1.12
 else:
     o = add(os.path.join(LAB, f"{TARGET}.npz"), TARGET)
     objs.append(o)

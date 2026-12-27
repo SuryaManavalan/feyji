@@ -28,3 +28,5 @@ Filmstrip actions: idle run sprint strafe back attack spam jump slide crouch; vi
 
 ## If it fails
 The page must load: other work-in-progress in the checkout can break it ([gotcha](../gotchas/vite-reload-kills-browser-audits.md)); audit an isolated worktree with `--url`.
+
+Load: under WSL headless Chromium renders in software (SwiftShader) whatever GL flags it gets (`gl-egl` and `GALLIUM_DRIVER=d3d12` tried, 2026-12-26), so an audit takes 11-14 cores for minutes. Cap it with `taskset -c 0-3` or run it when the machine is free. Killing an audit leaves its vite (`--strictPort`) behind: stop that too.

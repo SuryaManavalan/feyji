@@ -95,7 +95,8 @@ ZOMBIE = {
 def _act(source, **kw):
     return dict(source=source, ground='offset', gait=False, **kw)
 ACTING = {
-    'talk_general': _act('Mx_talking'), 'talk_hands': _act('Mx_asking_two_hands'), 'idle_old': _act('Mx_old_man_idle'),
+    'talk_general': _act('Mx_talking'), 'talk_hands': _act('Mx_asking_two_hands'), 'talk_amused': _act('Mx_talking_amused'), 'talk_one_hand': _act('Mx_asking_one_hand'),
+    'idle_old': _act('Mx_old_man_idle'),
     'pray_stand': _act('Mx_praying_standing'), 'point_forward': _act('Mx_pointing_forward', oneshot=True),
 }
 

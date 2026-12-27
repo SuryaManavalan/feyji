@@ -1,0 +1,25 @@
+---
+title: Temple builders
+type: people
+summary: The kingdom's own ancestors - an older, wiser, more spiritual form of the same civilization, which once spanned all the islands and already understood the spirit.
+status: mixed
+known: hinted
+sources: [raw/2026-12-27-ruins-curse-tribes.md, raw/2026-12-27-before-the-lore-base.md]
+updated: 2026-12-27
+---
+
+## Truth
+- An older version of [the kingdom's](../places/the-kingdom.md) own civilization. It once spanned all of the islands.
+- Smarter than the kingdom is now, or at least more spiritually inclined.
+- They already had insight into the [spirit](../beliefs/spirit-of-cannibalism.md). So the crews *rebuild* shrines.
+- They were gone from the islands for at least the last couple of centuries. Why is an [open question](../open-questions.md).
+
+## In the world
+- The ruins are the hero's own past: script, gods and proportions should be familiar, only older and finer.
+- (proposed) Finer work the further back it goes; the kingdom's new shrines are plainer copies of what it no longer
+  understands.
+- (proposed) Layouts that make sense only as containment: everything faces the stone, drains and stairs lead inward,
+  doors bar from the outside.
+- (proposed) Carvings that warn, with the reason scraped away.
+- (proposed) Dry-laid laterite and sandstone, corbelled openings, no mortar or true arches.
+- Models: the `ruins` kit in [environment models](../../wiki/reference/environment-models.md).

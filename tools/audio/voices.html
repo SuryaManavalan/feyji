@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>Feyji voices</title>
+<style>
+ body{margin:0;background:#17120e;color:#f3e6cf;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+ main{width:min(860px,94vw);padding:24px 0} h1{font-size:22px;margin:0 0 2px} p{color:#b8a88e;margin:0 0 16px}
+ #box{min-height:92px;border-radius:14px;background:#2b1c12;border:1px solid #5d4430;padding:18px 22px;font:600 21px/1.45 Georgia,serif;cursor:pointer} #box i{opacity:0;font-style:normal}
+ textarea{box-sizing:border-box;width:100%;margin-top:14px;background:#231810;color:inherit;border:1px solid #5d4430;border-radius:9px;padding:10px;font:16px/1.4 system-ui}
+ .row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0} .row>b{width:100%}
+ button{font:600 14px system-ui;color:#f3e6cf;background:#33241a;border:1px solid #5d4430;border-radius:9px;padding:9px 14px;cursor:pointer} button.on{background:#c8781e;border-color:#ffc24a;color:#1a0f06} button:focus-visible{outline:2px solid #ffc24a}
+ .dials{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 18px} label{display:grid;grid-template-columns:62px 1fr 42px;gap:8px;align-items:center} input{width:100%;accent-color:#ffc24a}
+ code{display:block;white-space:pre-wrap;color:#b8a88e;margin-top:12px}
+</style>
+<main><h1>Feyji voices</h1><p>Pick who speaks, pick or type a line. Click the box to skip. The dials change the voice; the line at the bottom goes into content/voices.js.</p>
+<div id="box">…</div><textarea id="text" rows="2"></textarea>
+<div class="row"><button id="say" class="on">Say it</button></div>
+<div class="row" id="who"><b>Voice</b></div><div class="row" id="accent"><b>Accent (same voice, different mouth)</b></div><div class="row" id="cries"><b>Cries in this voice (a new one every click)</b></div><div class="row" id="lines"><b>Lines</b></div>
+<div class="dials" id="dials"></div><code id="out"></code></main>
+<script type="module">
+import { VOICES, CALLS, REMARKS, CRIES } from '/src/content/voices.js';
+import { ACCENTS } from '/src/audio/voice/accents.js';
+import { Voices } from '/src/audio/voice/Voices.js';
+import { CRY } from '/src/audio/voice/cries.js';
+import { Sfx } from '/src/audio/sfx.js';
+const $ = (q) => document.querySelector(q), S = new Sfx(), V = new Voices(S); S.setVoice(1);
+let name = 'cannibal_islander', voice = { ...VOICES.cannibal_islander }, line = null;
+const DIALS = { pitch: [60, 340, 1], tract: [0.8, 1.5, 0.01], rate: [0.6, 1.6, 0.01], range: [0, 2, 0.05], breath: [0, 0.6, 0.01], rough: [0, 0.8, 0.01], rasp: [0, 1, 0.01], lurch: [0, 1, 0.05], wobble: [0, 1.5, 0.05], mouth: [0, 1, 0.05], clear: [0, 1, 0.05] };
+const BASE = { range: 1, breath: 0.1, rough: 0, rasp: 0, lurch: 0, wobble: 0, mouth: 0.7, clear: 0.4 };
+const say = async () => { S.wake(); await S.ctx?.resume(); line = V.say($('#text').value, voice, { id: 'lab' }); };
+const btn = (row, text, f, id = text) => { const b = Object.assign(document.createElement('button'), { textContent: text }); b.dataset.id = id; b.onclick = f; $(row).append(b); };
+const show = () => {
+  for (const b of document.querySelectorAll('#who button')) b.classList.toggle('on', b.dataset.id === name);
+  for (const b of document.querySelectorAll('#accent button')) b.classList.toggle('on', b.dataset.id === voice.accent);
+  for (const k in DIALS) { const v = voice[k] ?? BASE[k]; $(`#d_${k}`).value = v; $(`#v_${k}`).textContent = +(+v).toFixed(2); }
+  $('#out').textContent = `${name}: { ${Object.entries(voice).map(([k, v]) => `${k}: ${typeof v === 'string' ? `'${v}'` : v}`).join(', ')} },`;
+};
+for (const [k, [a, b, s]] of Object.entries(DIALS)) { $('#dials').insertAdjacentHTML('beforeend', `<label>${k}<input type="range" id="d_${k}" min="${a}" max="${b}" step="${s}"><span id="v_${k}"></span></label>`); $(`#d_${k}`).oninput = (e) => { voice[k] = +e.target.value; show(); }; $(`#d_${k}`).onchange = say; }
+for (const n of Object.keys(VOICES)) btn('#who', n.replace('cannibal_', '').replace('_', ' '), () => { name = n; voice = { ...VOICES[n] }; show(); say(); }, n);
+for (const n of Object.keys(ACCENTS)) btn('#accent', n, () => { voice.accent = n; show(); say(); });
+for (const m of Object.keys(CRIES)) btn('#cries', { light: 'light hit', heavy: 'heavy hit' }[m] ?? m, async () => { S.wake(); await S.ctx?.resume(); V.cry(m, voice, { id: 'lab' }); });
+for (const k of Object.keys(CRY)) btn('#cries', k, async () => { S.wake(); await S.ctx?.resume(); V.play('', V.render({ key: `one ${Math.random()}`, kind: k, seed: Math.floor(Math.random() * 1e6), voice }), { id: 'lab' }); });
+const LINES = ['The ship is ready, captain. Did you hear the drums tonight?', 'Bring the stone to the river, and do not wake them...', 'STOP! Do not touch the altar!', 'Vanakkam, my friend. Murugan watches the road.', ...Object.values(REMARKS).flatMap((r) => r.lines), ...Object.values(CALLS).flatMap((c) => c.lines ?? [])];
+for (const l of LINES) btn('#lines', l.length > 34 ? `${l.slice(0, 32)}…` : l, () => { $('#text').value = l; say(); }, l);
+$('#text').value = CALLS.notice.lines[0]; $('#say').onclick = say; $('#box').onclick = () => line?.finish(); show();
+(function tick() { if (line) { const n = line.letters(); $('#box').replaceChildren(line.text.slice(0, n), Object.assign(document.createElement('i'), { textContent: line.text.slice(n) })); } requestAnimationFrame(tick); })();
+window.lab = { V, S, get line() { return line; } };
+</script>

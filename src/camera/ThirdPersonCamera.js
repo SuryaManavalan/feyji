@@ -18,6 +18,8 @@ const KEYS = ['distance', 'right', 'up', 'pivot', 'fov'];
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _pivot = new THREE.Vector3(), _want = new THREE.Vector3(), _dir = new THREE.Vector3(), _off = new THREE.Vector3();
 
+const passing = (c) => c.body && c.body.bound < 1.2;      // loose rubble doesn't push the camera about
+
 export class ThirdPersonCamera {
   constructor(camera, world, cfg = CAMERA) {
     Object.assign(this, { camera, world, cfg });
@@ -74,7 +76,7 @@ export class ThirdPersonCamera {
     // collision: shoulder point first (so the camera never pops to the other side of a thin wall), then the boom
     _dir.copy(_want).sub(_pivot);
     const len = _dir.length(); _dir.divideScalar(len);
-    const hit = this.world.raycast(_pivot, _dir, len + c.collisionMargin);
+    const hit = this.world.raycast(_pivot, _dir, len + c.collisionMargin, undefined, passing);
     const allowed = hit ? Math.max(0.15, hit.distance - c.collisionMargin) : len;
     this.boom = allowed < this.boom ? allowed : this.boom + (allowed - this.boom) * Math.min(1, dt * 3 / c.recoverTime);
     this.camera.position.copy(_pivot).addScaledVector(_dir, Math.min(this.boom, len));

@@ -5,6 +5,8 @@
 //   - attack contacts: unit dir, sane height/reach, spine joints, upper variant (strike-aim)
 //   - held props export a positive length                                      (strike-aim)
 import fs from 'node:fs';
+import { restSkeleton } from '../tools/skeleton/extract.mjs';
+import { RAGDOLL } from '../src/gameplay/systems/RagdollSystem.js';
 import path from 'node:path';
 
 const PUBLIC = new URL('../public/models', import.meta.url).pathname;
@@ -27,6 +29,15 @@ for (const f of fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.json'))) {
     const mins = a.samplers.map((s) => acc[s.input].min[0]), maxs = a.samplers.map((s) => acc[s.input].max[0]);
     return [a.name, { t0: Math.min(...mins), t1: Math.max(...maxs) }];
   }));
+  // skeleton: the rest pose the ragdoll is built from (RagdollSystem) is the GLB's, and has every bone it needs
+  { const sk = meta.skeleton, need = [RAGDOLL.torso.from, RAGDOLL.torso.to, RAGDOLL.torso.width, ...Object.values(RAGDOLL.anchors), ...Object.values(RAGDOLL.points).map((p) => p.bone)];
+    const glb = restSkeleton(glbPath), bad = [];
+    if (!sk) bad.push('no skeleton (rebuild, or node tools/skeleton/extract.mjs ' + name + ')');
+    else {
+      for (const b of need) if (!sk[b]) bad.push(`no ${b}`);
+      for (const [b, v] of Object.entries(sk)) if (glb[b] && Math.hypot(...v.p.map((x, k) => x - glb[b].p[k])) > 0.01) bad.push(`${b} off the GLB`);
+    }
+    check(`${name}: rest skeleton for the ragdoll`, !bad.length, bad.slice(0, 4).join('; ')); }
   // durations: GLB keyed span == meta (the simulation times clips from meta, the mixer from the GLB)
   const bad = [];
   for (const [clip, d] of Object.entries(meta.durations)) {
