@@ -5,14 +5,14 @@
 // Ammo: equipment.ammo[ranged.ammo]; one per shot. Drawing slows movement, blocks sprint and faces the aim.
 //
 //   ranged: {ammo, drawTime (s to full), minDraw (s), speed [min, max] (m/s), damage [min, max], gravity (m/s^2),
-//            radius (m), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
+//            radius (m), lob (aim the arc so it comes down on the crosshair point), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
 //            character space: where the shot leaves while drawn), knockback,
 //            sight {from (bone), eye [x, y, z] (that bone, character space), reach (m from it to the muzzle)}}
 // sight: the drawn pose is sighted along from -> muzzle onto the crosshair point (draw.target, updated every step;
 // the presentation bends the spine to match, procedural.aimLine), so the shot leaves `reach` along that line.
 import * as THREE from 'three';
 import { toWorld, aimDir } from '../combat/aim.js';
-import { aimPoint } from '../combat/ballistics.js';
+import { aimPoint, lobDir } from '../combat/ballistics.js';
 import { spawnProjectile } from './ProjectileSystem.js';
 
 const ease = (x) => x * x * (3 - 2 * x);
@@ -81,8 +81,9 @@ export class RangedSystem {
     const p = this.power(R, cb.draw.t);
     const target = this.target(game, id, R);
     const muzzle = this.muzzle(game, id, R, target);
-    const dir = target.sub(muzzle).normalize();
     const speed = THREE.MathUtils.lerp(R.speed[0], R.speed[1], p);
+    // lob: the arc is aimed to come down on the crosshair point (in reach), else a straight line at it (drop below)
+    const dir = R.lob ? lobDir(muzzle, target, speed, R.gravity) : target.sub(muzzle).normalize();
     const damage = Math.round(THREE.MathUtils.lerp(R.damage[0], R.damage[1], p));
     const pid = spawnProjectile(game, { kind: R.ammo, owner: id, position: muzzle, velocity: dir.multiplyScalar(speed),
       gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99, headshot: R.headshot });

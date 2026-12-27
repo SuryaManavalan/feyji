@@ -66,11 +66,18 @@ const R = (S) => S.game.registry('item').get('slingshot').ranged;
   const cam = new THREE.Vector3(-0.55, 1.9, -2.6), aim = new THREE.Vector3(0.2, 1.3, 6);       // camera behind-right
   S.I.aimOrigin = cam; S.I.aimDir = aim.clone().sub(cam).normalize();
   S.held.add('fire'); S.run(0.9); S.held.delete('fire'); S.run(0.6);
-  // straight at the crosshair point, less exactly the drop over the muzzle -> wall flight
-  const h = S.of('projectile.hit')[0], f = S.of('ranged.fire')[0], P0 = toWorld({ x: R(S).muzzle[0], y: R(S).muzzle[1], z: R(S).muzzle[2] }, S.b.position, S.m.facing);
-  const want = aim.clone(); want.y -= dropAt(P0.distanceTo(aim), f.speed, R(S).gravity);
-  const off = h ? h.point.distanceTo(want) : 9;
-  check('close shot lands on the crosshair less its drop (parallax corrected)', off < 0.01, `${(off * 100).toFixed(1)} cm off; drop ${((aim.y - want.y) * 100).toFixed(1)} cm`); }
+  // the arc is lobbed onto the crosshair point: it lands there, despite the camera's offset and the drop
+  const h = S.of('projectile.hit')[0];
+  const off = h ? h.point.distanceTo(aim) : 9;
+  check('shot lands on the crosshair point (parallax and drop corrected)', off < 0.03, `${(off * 100).toFixed(1)} cm off`); }
+// 4b ...also for a quick tap (slow pebble) and a far wall: lob within reach
+for (const [D, hold] of [[20, 0.9], [12, 0.13]]) {
+  const S = await setup({ boxes: [[[0, 2, D + 0.3], [8, 4, 0.3]]] }); S.I.aimYaw = 0; S.run(0.5);
+  const cam = new THREE.Vector3(-0.55, 1.9, -2.6), aim = new THREE.Vector3(0.3, 1.4, D);
+  S.I.aimOrigin = cam; S.I.aimDir = aim.clone().sub(cam).normalize();
+  S.held.add('fire'); S.run(hold); S.held.delete('fire'); S.run(2);
+  const h = S.of('projectile.hit')[0], off = h ? h.point.distanceTo(aim) : 9;
+  check(`lobbed shot lands on the crosshair at ${D} m (${hold < 0.2 ? 'tap' : 'full draw'})`, off < 0.05, `${(off * 100).toFixed(1)} cm off`); }
 // 5 hits a character at 15 m (aimed at the chest) with full-power damage; never the shooter
 { const S = await setup(); S.I.aimYaw = 0; S.run(0.3);
   const npc = await S.spawn({ position: new THREE.Vector3(0, 0, 15), facing: Math.PI, tags: { npc: {} } });

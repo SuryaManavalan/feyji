@@ -13,6 +13,16 @@ export function positionAt(p0, v0, g, t, out = new THREE.Vector3()) {
 // how far a straight-aimed shot has fallen below its aim line after travelling `dist` metres at `speed`
 export function dropAt(dist, speed, g) { const t = dist / speed; return -0.5 * g * t * t; }
 
+// launch direction from p0 at `speed` under gravity g (< 0) whose arc passes through target: the low (flat) solution.
+// Out of reach: the 45 degree throw toward it (the farthest it can go).
+export function lobDir(p0, target, speed, g, out = new THREE.Vector3()) {
+  const dx = target.x - p0.x, dz = target.z - p0.z, d = Math.hypot(dx, dz), h = target.y - p0.y, G = -g, v2 = speed * speed;
+  if (d < 1e-4 || G <= 0) return out.copy(target).sub(p0).normalize();
+  const disc = v2 * v2 - G * (G * d * d + 2 * h * v2);
+  const th = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (G * d)) : Math.PI / 4;
+  return out.set((dx / d) * Math.cos(th), Math.sin(th), (dz / d) * Math.cos(th));
+}
+
 // closest distance between segment p0-p1 and segment q0-q1 (capsule axis), and the parameter s along p (0..1)
 export function segSeg(p0, p1, q0, q1) {
   const d1 = _d.subVectors(p1, p0), d2 = _w.subVectors(q1, q0), r = _a.subVectors(p0, q0);
