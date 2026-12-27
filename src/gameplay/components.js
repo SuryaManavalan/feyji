@@ -48,4 +48,20 @@ export const Equipment = (def) => ({
   ammo: { ...(def.ammo ?? {}) },   // ammo kind -> count (ranged weapons spend it)
 });
 
+// What an NPC knows about its threat (PerceptionSystem fills it; see there for each field). Cones in degrees
+// (full angles), ranges and hearing radii in metres.
+export const Perception = (cfg = {}) => ({
+  sight: { hfov: 150, vfov: 110, range: 35, ...cfg.sight },         // its own eyes (wide: peripheral vision)
+  watchCone: { hfov: 84, vfov: 54, range: 60, ...cfg.watchCone },   // a player's screen (camera hfov 80 + a margin)
+  hearing: { crouch: 1.2, walk: 2.5, run: 6, sprint: 10, ...cfg.hearing },
+  hostile: cfg.hostile ?? ['localPlayer', 'remote'],                // tags of what it watches for
+  hz: cfg.hz ?? 10, fade: cfg.fade ?? 0.08, backAngle: cfg.backAngle ?? 110,
+  target: null, sees: 0, heard: false, awareness: 0, seen: 0, watched: 0, dist: Infinity, facingAway: false,
+  seenFor: 0, unseenFor: 99, sawFor: 0, lostFor: 99, lastSeen: null, targetLook: null,
+});
+
+// NPC brain state (NpcBrainSystem): kind = behaviour (gameplay/ai/behaviors), state = its current state, cfg =
+// the behaviour's tuning, nav = steering memory (gameplay/ai/steer.js)
+export const Brain = (kind, cfg = {}) => ({ kind, cfg, state: null, since: 0, time: 0, home: null, goal: null, nav: {}, mem: {} });
+
 // Tags: { localPlayer: {} } (receives this client's input, camera target), later { npc: {brain} }, { remote: {peer} }

@@ -28,3 +28,7 @@ gotcha [KinemIQ popups](gotchas/kinemiq-popups-block-clicks.md). Filmstrip `--ac
 [ranged weapons](concepts/ranged-weapons.md): the drawn pose pointed ~40° left (side-on bow stance), worse while moving
 (chest lock). Fix: `frame: true` overlays + `procedural.aimLine` bends the spine so head -> fork hits `draw.target`; the
 shot leaves along the same line (`ranged.sight`).
+
+## [2026-12-26] ingest | NPC AI: perception, steering, scared islander
+[npc-ai](concepts/npc-ai.md): brains write Intent (the player's moveset), sight both ways by raycast, cover search,
+scared behaviour; NPCs keep out of the level's `water`. Tests: `tests/npc.mjs` (22).
