@@ -2,10 +2,13 @@
 // apply(game, values) pushes them into the systems that read them (look sensitivity, camera fov, the local
 // player's stance modes, HUD and camera-feel switches). New settings are new entries here.
 import { LOOK } from '../input/bindings.js';
+import { applyQuality } from '../render/quality.js';
 
 const KEY = 'feyji-settings';
 
 export const SETTINGS = [
+  { id: 'graphics', label: 'Graphics', type: 'choice', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], value: 'medium',
+    apply: (g, v) => applyQuality(g, v) },
   { id: 'sens', label: 'Mouse sensitivity', type: 'range', min: 0.02, max: 0.3, step: 0.005, value: LOOK.mouseSens,
     apply: (g, v) => { LOOK.mouseSens = v; LOOK.mouseSensY = v; } },
   { id: 'aimSens', label: 'Aiming sensitivity', type: 'range', min: 0.2, max: 1, step: 0.05, value: LOOK.aimSensMul, fmt: (v) => `${Math.round(v * 100)}%`,
