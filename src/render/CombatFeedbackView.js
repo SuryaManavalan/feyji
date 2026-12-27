@@ -11,6 +11,8 @@ export const FX = {
   blood: { colors: ['#8e1410', '#b8231a', '#5e0b08', '#d0402a'], count: 12, speed: [2, 4.5], spread: 0.55, up: 1.2, life: [0.35, 0.8], size: [0.035, 0.08], gravity: -14 },
   spark: { colors: ['#fff2c8', '#ffd27a'], count: 5, speed: [5, 9], spread: 0.7, up: 0.5, life: [0.08, 0.18], size: [0.02, 0.04], gravity: -4, drag: 6 },
   kill: { colors: ['#8e1410', '#b8231a', '#5e0b08', '#3d0806'], count: 26, speed: [2.5, 6], spread: 0.65, up: 2, life: [0.5, 1.1], size: [0.04, 0.1], gravity: -14 },
+  dig: { colors: ['#c9a878', '#b8946a', '#dcc29a', '#8a6d4a'], count: 8, speed: [1, 2.6], spread: 1, up: 1.6, life: [0.3, 0.6], size: [0.04, 0.09], gravity: -9, drag: 2 },
+  found: { colors: ['#9a9284', '#c9c2b2', '#6e675b', '#e9ffb0'], count: 12, speed: [1.5, 3], spread: 0.5, up: 4, life: [0.5, 0.9], size: [0.04, 0.08], gravity: -14, drag: 1 },
   gold: { colors: ['#ffe14a', '#ffb000', '#fff6c0', '#ff8a00'], count: 22, speed: [3, 7], spread: 1, up: 3.5, life: [0.45, 0.95], size: [0.04, 0.09], gravity: -9, drag: 1.5 },
   flash: { time: 0.14, color: '#ffffff', strength: 0.85 },
   flashSelf: { time: 0.2, color: '#ff2a12', strength: 0.4 },   // the local player, hurt: a red tint, not a white-out
@@ -29,6 +31,9 @@ export class CombatFeedbackView {
     this.queue = [];
     game.events.on('health.change', (e) => { if (e.amount > 0) this.queue.push(['hit', e]); });
     game.events.on('death', (e) => this.queue.push(['death', e]));
+    // digging (ForageSystem): dust on every ground strike, pebbles thrown up on a find
+    game.events.on('ground.strike', ({ point }) => this.particles.burst({ point: _p.copy(point).setY(point.y + 0.05), dir: null, ...FX.dig }));
+    game.events.on('ammo.found', ({ point }) => this.particles.burst({ point: _p.copy(point).setY(point.y + 0.08), dir: null, ...FX.found }));
     game.events.on('revive', ({ id }) => this.stand(game, id));
     game.events.on('ranged.fire', ({ id }) => { if (id === this.local(game)) this.fx(game)?.kick(FX.kick.fire, (Math.random() - 0.5) * 0.4); });
   }

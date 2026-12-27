@@ -36,6 +36,7 @@ import { HuntSystem, startHunt } from './gameplay/modes/hunt.js';
 import { HUNTS } from './content/hunts.js';
 import { CombatFeedbackView } from './render/CombatFeedbackView.js';
 import { MovementFxView } from './render/MovementFxView.js';
+import { ForageSystem } from './gameplay/systems/ForageSystem.js';
 import { CombatHud } from './ui/CombatHud.js';
 import { EndScreen } from './ui/EndScreen.js';
 import { OptionsMenu } from './ui/OptionsMenu.js';
@@ -75,6 +76,7 @@ game.addSystem(new NpcBrainSystem());       // sim (NPC brains write their Inten
 game.addSystem(new EquipmentSystem());      // sim
 game.addSystem(new RangedSystem());         // sim
 game.addSystem(new CombatSystem());         // sim
+game.addSystem(new ForageSystem());         // sim (a strike on the ground may turn up pebbles)
 game.addSystem(new ProjectileSystem());     // sim (after the shooters, before hit reactions)
 game.addSystem(new HitReactionSystem());    // sim (reacts to damage events)
 game.addSystem(new MovementSystem());       // sim

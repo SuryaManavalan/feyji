@@ -6,6 +6,8 @@
 //   - damage numbers rising off whoever the player hit (off with the 'numbers' setting)
 //   - headshots: a gold hitmarker, a big bouncing HEADSHOT pop (xN for a streak: headshots within HEAD.streak s
 //     of each other), gold numbers; sounds (audio/sfx.js, the 'sfx' service) climb with the streak
+//   - ammo (pebbles): a counter under the crosshair while a ranged item is out (also the quick-drawn slingshot on
+//     aim), red when empty; a find ('ammo.found') bumps it and pops "+1 pebble"
 //   - the hunt: the objective (top centre: islanders left, then the build) and banners
 // Events: health.change, death, revive, hunt.start / progress / build / won / lost / respawn.
 import * as THREE from 'three';
@@ -62,6 +64,19 @@ const CSS = `
   font: 600 30px/1.3 Georgia, serif; color: #f6e8c8; text-shadow: 0 2px 6px #000; transition: opacity .6s; }
 #banner small { display: block; font-size: 15px; color: #e8cfa0; margin-top: 6px; }
 #banner.show { opacity: 1; } #banner.bad { color: #ff8a6a; }
+#ammo { display: none !important; }
+#pebbles { position: fixed; left: calc(50% + 34px); top: calc(50% + 26px); pointer-events: none; display: none; align-items: center; gap: 6px;
+  font: italic 900 20px/1 'Arial Black', Impact, system-ui, sans-serif; color: #fff; -webkit-text-stroke: 1.5px #111; paint-order: stroke fill; }
+#pebbles.show { display: flex; }
+#pebbles i { width: 14px; height: 11px; border-radius: 50% 45% 50% 40%; background: radial-gradient(circle at 35% 30%, #d9d2c2, #8a8273 60%, #5b554b);
+  box-shadow: 0 0 0 1.5px #111; }
+#pebbles.empty { color: #ff5a3c; } #pebbles.empty i { filter: grayscale(1) brightness(.6); }
+#pebbles.bump { animation: pbump .35s cubic-bezier(.2,1.8,.4,1); } @keyframes pbump { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
+.found { position: fixed; left: 50%; top: calc(50% + 60px); pointer-events: none; white-space: nowrap; transform: translate(-50%, 0);
+  font: italic 900 22px/1 'Arial Black', Impact, system-ui, sans-serif; color: #c8f56a; -webkit-text-stroke: 1.5px #1a2a00; paint-order: stroke fill;
+  animation: found 1.1s cubic-bezier(.2,1.5,.4,1) forwards; }
+@keyframes found { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.4); } 20% { opacity: 1; transform: translate(-50%, 0) scale(1.25); }
+  35% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -34px) scale(1); } }
 `;
 
 const el = (tag, attrs = {}, parent = document.body) => Object.assign(parent.appendChild(document.createElement(tag)), attrs);
@@ -76,6 +91,12 @@ export class CombatHud {
     this.marker = el('div', { id: 'hitmarker', innerHTML: '<i></i><i></i><i></i><i></i>' });
     this.objective = el('div', { id: 'objective' });
     this.banner = el('div', { id: 'banner' });
+    this.pebbles = el('div', { id: 'pebbles' }); this.pebbles.innerHTML = '<i></i><b>0</b>';
+    game.events.on('ammo.found', ({ id, ammo, count }) => {
+      if (id !== game.world.first('localPlayer')?.[0]) return;
+      const t = el('div', { className: 'found', textContent: `+${count} ${ammo}` }); setTimeout(() => t.remove(), 1200);
+      const p = this.pebbles; p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump');
+    });
     this.headpop = el('div', { id: 'headpop' }); this.headflash = el('div', { id: 'headflash' });
     this.streak = 0; this.headAt = -1e9;
     this.bars = new Map(); this.nums = []; this.hurt = 0; this.bannerFor = 0; this.bannerTick = null;
@@ -136,6 +157,11 @@ export class CombatHud {
   update(game, dt) {
     const W = game.world, cam = game.service('camera').camera, canvas = game.service('renderer').canvas.getBoundingClientRect();
     const local = W.first('localPlayer', 'health');
+    // ammo, while a ranged item is out
+    const me = local?.[0], eq = me != null ? W.get(me, 'equipment') : null, items = game.registry('item');
+    const R = eq?.held && items.has(eq.held) ? items.get(eq.held).ranged : null, n = R ? eq.ammo?.[R.ammo] ?? 0 : 0;
+    this.pebbles.classList.toggle('show', !!R);
+    if (R) { this.pebbles.classList.toggle('empty', n <= 0); if (n !== this.ammoN) this.pebbles.lastChild.textContent = this.ammoN = n; }
     // the player's bar
     if (local) {
       const [, , H] = local, k = Math.max(0, H.hp / H.max) * 100;

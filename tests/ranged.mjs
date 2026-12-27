@@ -13,6 +13,7 @@ import { EquipmentSystem } from '../src/gameplay/systems/EquipmentSystem.js';
 import { IntentSystem } from '../src/gameplay/systems/IntentSystem.js';
 import { HitReactionSystem } from '../src/gameplay/systems/HitReactionSystem.js';
 import { StaminaSystem } from '../src/gameplay/systems/StaminaSystem.js';
+import { ForageSystem } from '../src/gameplay/systems/ForageSystem.js';
 import { spawnCharacter } from '../src/gameplay/spawn.js';
 import { dropAt } from '../src/gameplay/combat/ballistics.js';
 import { toWorld } from '../src/gameplay/combat/aim.js';
@@ -111,6 +112,34 @@ for (const strafe of [false, true]) {
   const off = start && tracked ? new THREE.Line3(eye, tracked).closestPointToPoint(start, false, new THREE.Vector3()).distanceTo(start) : 9;
   check(`shot leaves on the sight line${strafe ? ' (strafing)' : ''}`, !!tracked && off < 0.12, `${(off * 100).toFixed(1)} cm off the eye -> target line`);
 }
+
+// ---------------------------------------------------------------- quick draw and foraging
+// Q1 aim with a melee weapon takes out the slingshot; fire draws and shoots it; letting go of aim puts the spear back
+{ const S = await setup(); S.I.equip = 'spear'; S.run(0.1);
+  S.held.add('aim'); S.run(0.1); const out = S.eq.held;
+  S.held.add('fire'); S.run(0.5); S.held.delete('fire'); S.run(0.2); const shot = S.of('ranged.fire').length;
+  S.held.delete('aim'); S.run(0.1);
+  check('quick draw: aim takes out the slingshot, shoots, gives the spear back', out === 'slingshot' && shot === 1 && S.eq.held === 'spear' && !S.of('attack.start').length,
+    `${out}, shots ${shot}, then ${S.eq.held}`); }
+// Q2 picking an item by hand while quick-drawn keeps it; aiming with the slingshot itself changes nothing
+{ const S = await setup(); S.I.equip = 'spear'; S.run(0.1); S.held.add('aim'); S.run(0.1); S.I.equip = 'sword'; S.run(0.1); S.held.delete('aim'); S.run(0.1);
+  const kept = S.eq.held; S.I.equip = 'slingshot'; S.run(0.1); S.held.add('aim'); S.run(0.1); S.held.delete('aim'); S.run(0.1);
+  check('quick draw: a choice by hand wins; the slingshot stays out when it was out', kept === 'sword' && S.eq.held === 'slingshot', `${kept}, ${S.eq.held}`); }
+// Q3 the spear on the ground: a find adds a pebble (forced), a miss doesn't; strikes in the air never count
+{ const S = await setup(); const F = new ForageSystem({ random: () => 0 }); S.game.addSystem(F); S.I.equip = 'spear'; S.run(0.1);
+  const a0 = S.eq.ammo.pebble ?? 0;
+  S.game.events.emit('attack.strike', { id: S.id, tip: new THREE.Vector3(0, -0.05, 1.5), characters: 0 });
+  S.game.events.emit('attack.strike', { id: S.id, tip: new THREE.Vector3(0, 1.2, 1.5), characters: 0 });
+  S.game.events.emit('attack.strike', { id: S.id, tip: new THREE.Vector3(0, 0, 1.5), characters: 1 });
+  F.random = () => 0.99; S.game.events.emit('attack.strike', { id: S.id, tip: new THREE.Vector3(0, 0.1, 1.5), characters: 0 });
+  const found = S.of('ammo.found'), ground = S.of('ground.strike');
+  check('forage: ground strikes with the spear can turn up pebbles', S.eq.ammo.pebble === a0 + 1 && found.length === 1 && found[0].total === a0 + 1 && ground.length === 2,
+    `pebbles ${a0} -> ${S.eq.ammo.pebble}, finds ${found.length}, ground strikes ${ground.length}`); }
+// Q4 the real spear, aimed down at the ground, reaches it (so digging works in play)
+{ const S = await setup(); const F = new ForageSystem({ random: () => 0 }); S.game.addSystem(F); S.I.equip = 'spear'; S.run(0.2);
+  S.I.aimYaw = 0; S.I.aimPitch = -0.9; S.I.aimOrigin = new THREE.Vector3(0, 2.2, -2.5); S.I.aimDir = new THREE.Vector3(0, -0.75, 0.66).normalize();
+  S.I.pressed.add('fire'); S.run(1.2);
+  check('forage: a spear thrust aimed at the ground digs', S.of('ground.strike').length >= 1, `ground strikes ${S.of('ground.strike').length}, strikes ${S.of('attack.strike').length}`); }
 
 for (const r of results) console.log(r[0], r[1].padEnd(58), r[2]);
 const fails = results.filter((r) => r[0] === 'FAIL').length;
