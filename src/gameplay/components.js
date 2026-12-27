@@ -32,6 +32,8 @@ export const Mover = (tuning) => ({
 
 // Energy for sprinting (and later: melee specials, climbing...). 0..1; regenerates after a delay (StaminaSystem)
 export const Stamina = () => ({ value: 1, regenIn: 0 });
+// hit points (HealthSystem): regen {delay, rate} heals after `delay` s unhurt; corpse: s before a body despawns
+export const Health = (max = 100, { regen = null, corpse = null } = {}) => ({ hp: max, max, dead: false, regen, corpse, hitAt: null, diedAt: null });
 
 // attack: the current strike {name, t, dur, lower, hitAt, hit, track, last, combo, queued, chainAt}
 // combo: index of the next strike in the held item's combo; strikeAim: {yaw, pitch} body pose so the strike

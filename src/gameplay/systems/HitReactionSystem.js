@@ -14,6 +14,8 @@ export class HitReactionSystem {
   react(game, { id, source, knockback, dir }) {
     const W = game.world, m = W.get(id, 'mover'), motion = W.get(id, 'motion'), body = W.get(id, 'body');
     if (!m) return;
+    const hp = W.get(id, 'health');
+    if (hp?.dead && hp.diedAt !== game.time) return;   // a corpse doesn't react (the killing blow does: knockback)
     if (m.tuning.hurtSlow) m.slowFor = Math.max(m.slowFor ?? 0, m.tuning.hurtSlow.time);
     if (m.mantling) return;                          // mid-climb: no reaction (keeps the scripted path intact)
     if (knockback && motion?.has('hit_knockback')) {

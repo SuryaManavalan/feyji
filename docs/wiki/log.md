@@ -48,3 +48,9 @@ character within 2.6 m and 35° of the aim; a blow that hits a character doesn't
 ## [2026-12-26] update | Hit NPCs are slowed
 [NPC AI](concepts/npc-ai.md): a hit slows an NPC to 35% speed for 3 s (`hurtSlow`, easing back over the last 1 s),
 so it can be chased down (asked for by the user).
+
+## [2026-12-26] ingest | Game loop: the hunt, health, hit feedback
+[Game loop](concepts/game-loop.md): health on every character (HealthSystem: damage, death, regen, corpses), a
+hunt mode from content (arrive on the beach, kill 8 islanders, respawn), and hit feedback (blood burst, flash,
+camera kick and shake, hitmarker, damage numbers, health bars, vignette). Browser checks: drive the audit harness
+with step(), since it stops the loop.

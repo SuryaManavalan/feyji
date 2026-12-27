@@ -1,0 +1,29 @@
+// Hunts: the first game loop. Arrive on the beach, find and kill every islander (gameplay/modes/hunt.js).
+// Positions are level coordinates [x, z] (metres); facing in radians (0 = +Z). Content: tune here, no code.
+//   start     where the player arrives and respawns
+//   player    health, regen {delay s, rate hp/s}
+//   quarry    who is hunted: default archetype and health; corpse = s a body lies before it goes; spots =
+//             [x, z, facing, archetype?]. An archetype that isn't registered falls back to the default.
+//   respawn   s after the player dies before it's back at the start
+export const HUNTS = {
+  island: {
+    title: 'Hunt the islanders',
+    // the beach where the path from the masonry yard (the temple builders' supplies) comes down to the sea
+    start: { at: [24, -21], facing: -0.57 },
+    player: { health: 100, regen: { delay: 6, rate: 6 } },
+    quarry: {
+      archetype: 'cannibal_islander', health: 60, corpse: 30,
+      spots: [
+        [17, -13, 2.4],                          // by the yard, the first one you meet
+        [-11, -8, 0.8, 'cannibal_smiler'],       // the camp
+        [-17, -13, 1.6],
+        [-12, -15, 0.2, 'cannibal_borrowed'],
+        [-4, 21, 3.0],                           // the temple
+        [5, 26, 3.6, 'cannibal_smiler'],
+        [8, 12, 1.0],                            // the jungle between
+        [-10, 6, 2.0, 'cannibal_borrowed'],
+      ],
+    },
+    respawn: 4,
+  },
+};

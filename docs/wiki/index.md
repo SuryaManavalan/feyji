@@ -11,6 +11,7 @@ _how a subsystem works_
 - [Ranged weapons and projectiles](concepts/ranged-weapons.md): Hold fire to draw, release to shoot; the shot is a point under gravity (bullet drop), swept against the world and capsules, aimed so it lands on the crosshair minus its drop.
 
 - [Animation layering](concepts/animation-layering.md): How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.
+- [Game loop (hunt), health and hit feedback](concepts/game-loop.md): The first loop is a hunt (content/hunts.js): arrive on the beach, kill every islander, respawn at the start if killed. Health is a component every character gets; HealthSystem turns damage into hp, death and regen; hit feedback (burst, flash, kick, hitmarker, numbers, bars) is presentation only.
 - [Melee combos and click spam](concepts/melee-combos.md): Combos alternate strikes per item; one buffered click; a strike always lands before the next starts; follow-ups crossfade from the current pose.
 - [Root motion](concepts/root-motion.md): Clips play in place; the pipeline exports root travel/yaw tracks and the simulation applies them, so physics owns position.
 - [Strike aim](concepts/strike-aim.md): Melee strikes are posed (body yaw + spine pitch) so their exported contact point lands on the crosshair ray at the hit; hits test that same strike segment.

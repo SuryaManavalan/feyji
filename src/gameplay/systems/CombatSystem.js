@@ -64,7 +64,7 @@ export class CombatSystem {
     const A = { range: 2.6, cone: 70, ...assist }, chest = body.position.clone().setY(body.position.y + 1.2);
     let best = null, bestAng = THREE.MathUtils.degToRad(A.cone / 2);
     for (const [tid, , tb] of game.world.query('mover', 'body')) {
-      if (tid === id) continue;
+      if (tid === id || game.world.get(tid, 'health')?.dead) continue;
       const aim = tb.position.clone().setY(tb.position.y + (tb.height ?? 1.8) * 0.6);
       const flat = Math.hypot(aim.x - chest.x, aim.z - chest.z);
       if (flat - tb.radius - body.radius > A.range || Math.abs(aim.y - chest.y) > 1.6) continue;
@@ -117,7 +117,7 @@ export class CombatSystem {
       const base = toWorld(pitchLocal(new THREE.Vector3(a.contact.x * 0.5, 1.4, 0.1), pitch, piv), me.position, m.facing);
       const tol = spec.tolerance ?? 0.3;
       for (const [tid, tb] of W.query('body')) {
-        if (tid === id) continue;
+        if (tid === id || W.get(tid, 'health')?.dead) continue;
         const bot = tb.position.clone().add(_p.set(0, tb.radius, 0));
         const top = tb.position.clone().add(_p.set(0, Math.max(tb.radius, (tb.height ?? 1.8) - tb.radius), 0));
         if (segDist(base, tip, bot, top) <= tb.radius + tol) hits.push([tid, tb]);
@@ -125,7 +125,7 @@ export class CombatSystem {
     } else {
       const fx = Math.sin(m.facing), fz = Math.cos(m.facing);
       for (const [tid, tb] of W.query('body')) {
-        if (tid === id) continue;
+        if (tid === id || W.get(tid, 'health')?.dead) continue;
         _p.subVectors(tb.position, me.position);
         if (Math.abs(_p.y) > 1.2) continue;
         const dist = Math.hypot(_p.x, _p.z);

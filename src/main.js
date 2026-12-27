@@ -31,13 +31,20 @@ import { NpcBrainSystem } from './gameplay/systems/NpcBrainSystem.js';
 import { NpcDebugView } from './debug/NpcDebugView.js';
 import { Foliage } from './world/foliage.js';
 import { FOLIAGE } from './content/foliage.js';
+import { HealthSystem } from './gameplay/systems/HealthSystem.js';
+import { HuntSystem, startHunt } from './gameplay/modes/hunt.js';
+import { HUNTS } from './content/hunts.js';
+import { CombatFeedbackView } from './render/CombatFeedbackView.js';
+import { CombatHud } from './ui/CombatHud.js';
 import items from './content/items.js';
 import characters from './content/characters.js';
 import island from './world/island.js';
 
 const PARAMS = new URLSearchParams(location.search);
 const CHARACTER = PARAMS.get('c') || 'chola_warrior';
-// enemies: ?npcs=N scared islanders round the spawn (default 3, 0 for none); ?debug=ai labels what they think
+// ?mode=hunt (default): the game loop, content/hunts.js; ?mode=sandbox: the clearing with ?npcs=N scared islanders
+// round the spawn (default 3, 0 for none); ?debug=ai labels what they think
+const MODE = PARAMS.get('mode') || 'hunt';
 const NPCS = Number(PARAMS.get('npcs') ?? 3), NPC_ARCHETYPE = PARAMS.get('npc') || 'cannibal_islander';
 
 const game = new Game({ step: 1 / 60 });
@@ -56,6 +63,8 @@ await game.use(characters);
 // systems, in schedule order within each phase
 game.addSystem(new LocalControlSystem());   // input
 game.addSystem(new DebugSystem());          // input
+game.addSystem(new HealthSystem());         // sim (first: damage -> hp, death; the dead stop acting)
+game.addSystem(new HuntSystem());           // sim (the game loop: quarry left, the player's respawn)
 game.addSystem(new PerceptionSystem());     // sim (what NPCs see and hear, and whether they're seen)
 game.addSystem(new NpcBrainSystem());       // sim (NPC brains write their Intent, like a player's controller)
 game.addSystem(new EquipmentSystem());      // sim
@@ -68,21 +77,29 @@ game.addSystem(new StaminaSystem());        // sim
 game.addSystem(new PhysicsSystem());        // physics
 game.addSystem(new IntentSystem());         // postSim
 game.addSystem(new AnimationSystem());      // animate
+game.addSystem(new CombatFeedbackView());   // animate (after the pose: hit bursts, flashes, the dead fall)
 game.addSystem(new ProjectileViewSystem()); // animate
 game.addSystem(new RangedViewSystem());     // animate (after the pose: reads the drawing hand)
 bindEquipmentView(game);
 game.addSystem(new CameraSystem());         // camera
 game.addSystem(new RenderSystem());         // render
 const hud = game.addSystem(new HudSystem()); // ui
+game.addSystem(new CombatHud());            // ui (health bars, hitmarker, damage numbers, the hunt)
 if (PARAMS.get('debug') === 'ai') game.addSystem(new NpcDebugView());   // ui
 
 // level and local player
 const level = island(game);
 game.start();
 try {
-  const facing = 0;
-  await spawnCharacter(game, CHARACTER, { position: level.spawn, facing, tags: { localPlayer: {} } });
-  game.service('camera').yaw = facing * 180 / Math.PI;
+  if (MODE === 'hunt') {
+    const H = HUNTS[PARAMS.get('hunt') || 'island'];
+    await startHunt(game, H, { character: CHARACTER });
+    game.service('camera').yaw = H.start.facing * 180 / Math.PI;
+  } else {
+    const facing = 0;
+    await spawnCharacter(game, CHARACTER, { position: level.spawn, facing, tags: { localPlayer: {} } });
+    game.service('camera').yaw = facing * 180 / Math.PI;
+  }
 } catch (e) {
   hud.error(`failed to load ${CHARACTER}: ${e.message}`);
   console.error(e);
@@ -90,7 +107,7 @@ try {
 // leafy scenery hides (soft cover for perception), once the level's scenery is built
 Promise.resolve(level).then(() => { if (game.services.scenery) game.provide('foliage', Foliage.fromScenery(game.service('scenery'), FOLIAGE)); });
 // a few enemies in a ring 14-20 m out, standing on whatever is there
-if (NPCS > 0 && game.registry('character').get(NPC_ARCHETYPE)) {
+if (MODE === 'sandbox' && NPCS > 0 && game.registry('character').has(NPC_ARCHETYPE)) {
   for (let i = 0; i < NPCS; i++) {
     const a = (i / NPCS) * Math.PI * 2 + 0.6, r = 14 + (i % 3) * 3;
     const x = level.spawn.x + Math.sin(a) * r, z = level.spawn.z + Math.cos(a) * r;

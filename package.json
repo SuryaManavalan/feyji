@@ -11,13 +11,14 @@
     "mesh": ".venv/bin/python tools/charkit/mesh_character.py",
     "char": "tools/blender/run.sh tools/blender/build_character.py",
     "test:movement": "node tests/movement-combos.mjs",
-    "test": "node tests/assets.mjs && node tests/movement-combos.mjs && node tests/ranged.mjs && node tests/npc.mjs",
+    "test": "node tests/assets.mjs && node tests/movement-combos.mjs && node tests/ranged.mjs && node tests/npc.mjs && node tests/hunt.mjs",
     "test:assets": "node tests/assets.mjs",
     "audit:strikes": "node tools/audit/strike-aim.mjs",
     "film": "node tools/audit/filmstrip.mjs",
     "trace": "tools/blender/run.sh tools/blender/clip_trace.py",
     "test:ranged": "node tests/ranged.mjs",
-    "test:npc": "node tests/npc.mjs"
+    "test:npc": "node tests/npc.mjs",
+    "test:hunt": "node tests/hunt.mjs"
   },
   "dependencies": {
     "three": "^0.187.0",

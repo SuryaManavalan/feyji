@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CharacterController } from '../physics/index.js';
 import { MotionData } from '../animation/MotionData.js';
 import { loadJSON } from '../platform/assets.js';
-import { Intent, Mover, Combat, Equipment, Stamina } from './components.js';
+import { Intent, Mover, Combat, Equipment, Stamina, Health } from './components.js';
 import { tuningFor } from './tuning.js';
 
 export async function spawnCharacter(game, archetype, { position = new THREE.Vector3(), facing = 0, tags = {} } = {}) {
@@ -22,6 +22,7 @@ export async function spawnCharacter(game, archetype, { position = new THREE.Vec
   W.add(id, 'stamina', Stamina());
   W.add(id, 'combat', Combat());
   W.add(id, 'equipment', Equipment(def));
+  W.add(id, 'health', Health(def.health ?? 100));    // tags may replace it (game modes: regen, corpse time)
   for (const [tag, data] of Object.entries(tags)) W.add(id, tag, data);
   await game.services.views?.attach(id, def);
   // initial held item through the normal equip path (sets grip, emits 'equip' for the view)

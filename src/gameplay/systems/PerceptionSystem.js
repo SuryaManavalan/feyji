@@ -46,7 +46,7 @@ export class PerceptionSystem {
   threat(game, id, P, body) {
     let best = null, bd = Math.max(P.sight.range, P.watchCone.range);
     for (const tag of P.hostile) for (const [tid, , tb] of game.world.query(tag, 'body')) {
-      if (tid === id) continue;
+      if (tid === id || game.world.get(tid, 'health')?.dead) continue;
       const d = tb.position.distanceTo(body.position);
       if (d < bd) { bd = d; best = tid; }
     }
