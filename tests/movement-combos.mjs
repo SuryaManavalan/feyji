@@ -54,6 +54,11 @@ async function sprintUp(S, sec = 1.0) { fwd(S); S.held.add('sprint'); S.run(sec)
 { const S = await setup(); await sprintUp(S); S.press('crouch'); S.run(0.2); const v0 = S.hv(); S.press('jump'); let minV = 99; S.run(0.4, () => { if (!S.b.grounded) minV = Math.min(minV, S.hv()); });
   check('slide jump keeps momentum', minV >= Math.min(v0, 6.0) - 0.4, `slide v ${v0.toFixed(2)} min air v ${minV.toFixed(2)} | ${S.st()}`);
   S.run(0.6); check('slide jump lands standing (sprint held -> sprinting)', !S.m.crouched && S.m.sprinting, S.st()); }
+// 3b a slide jump goes higher and faster than a sprint jump
+{ const peak = async (slide) => { const S = await setup(); await sprintUp(S); if (slide) { S.press('crouch'); S.run(0.2); }
+    const y0 = S.b.position.y; S.press('jump'); let top = 0, v = 0; S.run(0.7, () => { top = Math.max(top, S.b.position.y - y0); if (!S.b.grounded) v = Math.max(v, S.hv()); }); return [top, v]; };
+  const [hs, vs] = await peak(false), [hl, vl] = await peak(true);
+  check('slide jump: higher and faster than a sprint jump', hl > hs * 1.2 && vl > vs + 0.5, `sprint ${hs.toFixed(2)} m ${vs.toFixed(2)} m/s, slide ${hl.toFixed(2)} m ${vl.toFixed(2)} m/s`); }
 // 4 slide off a ledge -> resumes on landing
 { const S = await setup({ boxes: [[[0, 0.5, 4], [3, 0.5, 4]]] }); S.b.position.set(0, 1.0, 0.5); S.run(0.2);
   await sprintUp(S, 0.9); S.press('crouch'); S.run(0.05); const was = !!S.m.sliding; let air = false, resumed = false;

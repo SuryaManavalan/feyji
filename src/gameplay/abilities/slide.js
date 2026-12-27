@@ -44,6 +44,7 @@ export default {
       jump || sprint || (S.t > 0.2 && I.pressed.has('crouch'));
     if (end) {
       m.sliding = null; body.traction = 1;
+      m.slideEnd = { at: game.time, speed: S.speed, dir: S.dir.clone() };   // jump.js: a slide jump
       if (airborne) m.slideQueued = { resume: true };          // slid off a ledge: keep sliding on landing
       game.events.emit('slide.end', { id, recover: body.grounded && !jump, airborne });
       // getting up: jump / sprint press, or the slide ran out while sprint is held -> straight back to a sprint
