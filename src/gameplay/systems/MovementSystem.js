@@ -30,6 +30,11 @@ export class MovementSystem {
       const dirMul = a <= 0.5 ? THREE.MathUtils.lerp(1, t.sideMul, a * 2) : THREE.MathUtils.lerp(t.sideMul, t.backMul, (a - 0.5) * 2);
       let speed = (m.sprinting ? t.sprint : mag < 0.5 ? t.walk : t.run) * dirMul;
       if (m.crouched) speed *= t.crouchMul;
+      if (m.slowFor > 0) {                          // hurt (HitReactionSystem): slow, easing back over the last `recover` s
+        const S = t.hurtSlow, k = S ? THREE.MathUtils.clamp(m.slowFor / Math.max(1e-3, S.recover), 0, 1) : 0;
+        speed *= S ? THREE.MathUtils.lerp(1, S.mul, k) : 1;
+        m.slowFor = Math.max(0, m.slowFor - h);
+      }
       if (m.aiming) speed *= t.aimMul;
       if (combat?.draw) speed *= ctx.game.registry('item').get(equip.held)?.ranged?.moveMul ?? 1;
       else if (ctx.attacking) speed *= t.attackMul;

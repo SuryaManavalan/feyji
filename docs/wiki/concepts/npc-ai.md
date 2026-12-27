@@ -49,7 +49,7 @@ Randomness is seeded per brain (`rand(nav)`), so runs repeat.
 - **stalk:** cover to cover toward a turned back, pausing 0.6-1.6 s in each.
 - **attack:** rushes the back for one combo, then scurries off.
 
-From hide it leaves only when it believes it's spotted, when its spot no longer hides it while the player looks its way, or, after `courage` s feeling safe, by chance (`boldness`) to stalk. It also ambushes a player who passes close with their back turned. Fear (set by being spotted or hit) ebbs slowly, so it doesn't settle back to calm right away. Being hit sends it scurrying from any state. Within `commit` (3.5 m) of a turned back it goes through with the attack.
+From hide it leaves only when it believes it's spotted, when its spot no longer hides it while the player looks its way, or, after `courage` s feeling safe, by chance (`boldness`) to stalk. It also ambushes a player who passes close with their back turned. Fear (set by being spotted or hit) ebbs slowly, so it doesn't settle back to calm right away. Being hit sends it scurrying from any state, **slowed**: `hurtSlow` (default `HURT_SLOW` in `ai/index.js`: speed x0.35 for 3 s, easing back over the last 1 s, restarted by each hit; archetype `hurtSlow` or spawn opts override) is applied by `HitReactionSystem`, and `MovementSystem` scales speed by it, so a wounded enemy can be run down. Any character whose tuning has `hurtSlow` gets it; players don't by default. Within `commit` (3.5 m) of a turned back it goes through with the attack.
 
 ## Watch it
 `?debug=ai` labels each NPC: state, sees, thinks seen (really on screen / centred), exposed, hidden, awareness, back. The label is red when it believes it's spotted, and yellow when it's on screen but doesn't know it. `?npcs=N` (default 3) and `?npc=<archetype>` choose the spawns.
@@ -57,4 +57,4 @@ From hide it leaves only when it believes it's spotted, when its spot no longer 
 ## Known gaps (2026-12-26)
 - Character capsules don't collide with each other, so an NPC can walk through the player (perception measures flat distance so strikes still trigger at reach).
 - No path planning: the steering is local. A goal behind a long unclimbable wall works by detours only.
-- No health or death yet; a hit only makes it flee.
+- No health or death yet; a hit makes it flee, slowed.

@@ -217,6 +217,13 @@ async function swing(assist) {
 { const on = await swing(null), off = await swing({ cone: 1 });
   check('the swing locks on to an enemy near the crosshair', on > 0 && off === 0, `hits with lock ${on}, without ${off}`); }
 
+// 32 hit, it scurries off much slower for a few seconds, then gets its speed back
+{ const S = await setup({ npc: { at: [0, 6], yaw: Math.PI } }); S.run(0.5);
+  const speed = () => Math.hypot(S.nb.velocity.x, S.nb.velocity.z), peak = (sec) => { let v = 0; S.run(sec, () => { v = Math.max(v, speed()); }); return v; };
+  S.game.events.emit('damage', { id: S.nid, source: S.pid, amount: 10, knockback: false, dir: { x: 0, z: 1 } });
+  S.run(0.5); const hurt = peak(1.5); S.run(1.2); const healed = peak(1.5);
+  check('hit, it is badly slowed for a while', hurt < healed * 0.5 && healed > 4, `hurt ${hurt.toFixed(1)} m/s, after ${healed.toFixed(1)} m/s`); }
+
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 const fails = results.filter((r) => r[0] === 'FAIL').length;
 console.log(`${fails} failures of ${results.length}`);

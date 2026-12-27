@@ -1,6 +1,8 @@
 // Hit reactions (simulation side): turns 'damage' events into a reaction. Light hits flinch (presentation only,
 // movement continues); knockback hits stagger: the victim turns to face the attacker and the knockback clip's
-// root motion carries them back (abilities/stagger.js). Emits 'hit.react' for animation, VFX, audio, UI.
+// root motion carries them back (abilities/stagger.js). Any hit also slows a character whose tuning has `hurtSlow`
+// {mul, time, recover} (NPCs: ai/index.js): mover.slowFor counts down, MovementSystem scales speed. A new hit
+// restarts it. Emits 'hit.react' for animation, VFX, audio, UI.
 // Room for: health, death, armour / poise thresholds, directional reactions, i-frames.
 import { startStagger } from '../abilities/stagger.js';
 
@@ -11,7 +13,9 @@ export class HitReactionSystem {
   }
   react(game, { id, source, knockback, dir }) {
     const W = game.world, m = W.get(id, 'mover'), motion = W.get(id, 'motion'), body = W.get(id, 'body');
-    if (!m || m.mantling) return;                    // mid-climb: no reaction (keeps the scripted path intact)
+    if (!m) return;
+    if (m.tuning.hurtSlow) m.slowFor = Math.max(m.slowFor ?? 0, m.tuning.hurtSlow.time);
+    if (m.mantling) return;                          // mid-climb: no reaction (keeps the scripted path intact)
     if (knockback && motion?.has('hit_knockback')) {
       const cb = W.get(id, 'combat'); if (cb) cb.attack = null;
       startStagger({ mover: m, motion }, { name: 'hit_knockback', facing: dir ? Math.atan2(-dir.x, -dir.z) : null });

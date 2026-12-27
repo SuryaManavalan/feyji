@@ -44,3 +44,7 @@ player's gaze when they can see it (`thinksSeen`, lagged and noisy); the screen 
 [NPC AI](concepts/npc-ai.md): a chased NPC runs until about 1.5 s pass with no chase or close watching, then
 hides. Running/sprinting footsteps are now heard at 9/13 m. [Strike aim](concepts/strike-aim.md): soft lock on a
 character within 2.6 m and 35° of the aim; a blow that hits a character doesn't cut the shrubs round it.
+
+## [2026-12-26] update | Hit NPCs are slowed
+[NPC AI](concepts/npc-ai.md): a hit slows an NPC to 35% speed for 3 s (`hurtSlow`, easing back over the last 1 s),
+so it can be chased down (asked for by the user).
