@@ -13,6 +13,8 @@ import { clarity } from '../gameplay/ai/perception.js';
 
 const BAR = { range: 25, recent: 10, seen: 0.3, every: 0.2 };
 const HEAD = { streak: 4 };
+// damage numbers: screen-space arc (px/s, px/s^2), pop-in scale, life (s)
+const NUM = { side: [55, 110], up: 260, gravity: 520, pop: 1.8, popTime: 0.12, life: 0.85, fade: 0.25 };
 
 const CSS = `
 #hp { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); width: 300px; height: 14px; pointer-events: none;
@@ -43,13 +45,12 @@ const CSS = `
   50% { transform: translate(-50%, -50%) scale(1.05) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -110%) scale(1); } }
 #headflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 50%, #ffc21a66 130%); }
 #headflash.go { animation: hflash .35s ease-out; } @keyframes hflash { 0% { opacity: 1; } 100% { opacity: 0; } }
-.dmg.head { color: #ffe14a; font: 900 24px/1 Impact, 'Arial Black', sans-serif; -webkit-text-stroke: 1.5px #6b2a00; animation: dpop .35s cubic-bezier(.2,1.8,.4,1); }
-@keyframes dpop { 0% { transform: translate(-50%, -50%) scale(2.2); } 100% { transform: translate(-50%, -50%) scale(1); } }
 @keyframes hm { 0% { opacity: 1; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1); } }
 @keyframes hmk { 0% { opacity: 1; transform: scale(1.7); } 60% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
-.dmg { position: fixed; pointer-events: none; font: 700 17px/1 Georgia, serif; color: #fff3d6; text-shadow: 0 1px 0 #000, 0 0 4px #000;
-  transform: translate(-50%, -50%); white-space: nowrap; }
-.dmg.kill { color: #ff6a4a; font-size: 21px; }
+.dmg { position: fixed; pointer-events: none; white-space: nowrap; will-change: transform, opacity;
+  font: italic 900 26px/1 'Arial Black', Impact, system-ui, sans-serif; letter-spacing: .01em; color: #fff;
+  -webkit-text-stroke: 2px #111; paint-order: stroke fill; text-shadow: 0 3px 0 #000a; }
+.dmg.head { color: #ffd21f; font-size: 34px; -webkit-text-stroke: 2.5px #2b1600; text-shadow: 0 3px 0 #000a, 0 0 12px #ffae0088; }
 .ebar { position: fixed; width: 58px; height: 6px; transform: translate(-50%, -100%); pointer-events: none; background: #160e0bcc;
   border: 1px solid #000; transition: opacity .4s; }
 .ebar i { display: block; height: 100%; background: linear-gradient(#e86a3e, #a5261a); }
@@ -94,8 +95,13 @@ export class CombatHud {
       if (dead) sfx?.kill(head);
       this.mark(head ? 'head' : dead ? 'kill' : 'hit');
       const b = game.world.get(e.id, 'body');
-      if (b && game.settings?.numbers !== false) this.nums.push({ el: el('div', { className: head ? 'dmg head' : dead ? 'dmg kill' : 'dmg', textContent: Math.round(e.amount) + (head ? '!' : '') }),
-        p: b.position.clone().setY(b.position.y + (b.height ?? 1.8) + 0.1).add(_v.set(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(0.5)), t: 0 });
+      if (b && game.settings?.numbers !== false) {
+        // Fortnite-style: pops in at the hit, arcs up and to one side (alternating), same size at any distance
+        const side = (this.side = -(this.side ?? 1)), N = NUM;
+        this.nums.push({ el: el('div', { className: head ? 'dmg head' : 'dmg', textContent: Math.round(e.amount) }),
+          p: b.position.clone().setY(b.position.y + (b.height ?? 1.8) * (head ? 0.95 : 0.7)), t: 0,
+          vx: side * (N.side[0] + Math.random() * (N.side[1] - N.side[0])), vy: -N.up * (0.85 + Math.random() * 0.3) });
+      }
     });
     game.events.on('hunt.start', ({ total }) => this.show('Arrived on the island', `${total} islanders live here. Hunt them down.`, 4.5));
     game.events.on('hunt.progress', ({ killed, total }) => {
@@ -166,13 +172,20 @@ export class CombatHud {
       b.style.opacity = H.dead ? 0 : 1;
     }
     for (const [id, b] of this.bars) if (!live.has(id)) { b.remove(); this.bars.delete(id); }
-    // damage numbers: rise and fade
+    // damage numbers: pop, arc, fade
     this.nums = this.nums.filter((n) => {
       n.t += dt;
-      if (n.t > 0.9) { n.el.remove(); return false; }
-      const s = screen(_v.copy(n.p).setY(n.p.y + n.t * 0.9));
+      const N = NUM, t = n.t;
+      if (t > N.life) { n.el.remove(); return false; }
+      const s = screen(_v.copy(n.p));
       n.el.style.display = s ? 'block' : 'none';
-      if (s) { n.el.style.left = `${s[0]}px`; n.el.style.top = `${s[1]}px`; n.el.style.opacity = (1 - Math.max(0, n.t - 0.5) / 0.4).toFixed(2); }
+      if (s) {
+        const x = s[0] + n.vx * t, y = s[1] + n.vy * t + 0.5 * N.gravity * t * t;
+        const k = t < N.popTime ? N.pop + (1 - N.pop) * (t / N.popTime) ** 0.6 : 1;
+        n.el.style.left = `${x}px`; n.el.style.top = `${y}px`;
+        n.el.style.transform = `translate(-50%, -50%) scale(${k.toFixed(3)})`;
+        n.el.style.opacity = Math.min(1, (N.life - t) / N.fade).toFixed(2);
+      }
       return true;
     });
     // the hunt
