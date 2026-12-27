@@ -33,5 +33,5 @@ pieces = {
                                arm_ring(body.forearm_sdf(-1), body.L('elbow', -1), body.L('wrist', -1), 0.93, 0.0055)), 260, 'bead', GOLD, lo_step=0.0020),
 }
 
-CHARACTER = person('ship_master', body, pieces, PALETTE, posture=lean(Spine=-3, Spine1=-2, Spine2=-2, Head=5),
+CHARACTER = person('ship_master', body, pieces, PALETTE, anims=CIVILIAN + ('point_forward',), posture=lean(Spine=-3, Spine1=-2, Spine2=-2, Head=5),
                    idle=stand(body, left='behind', right=((0.045, 0.205, 1.000), (1.0, 0.25, -0.2))), talk=[], motion={'talk': {'cycle': 'talk_general'}})

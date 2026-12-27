@@ -21,7 +21,7 @@ TL;DR: a new townsman or sailor = body numbers + `SKIN` tone + hair + clothes, t
 
 - **Skin:** `skin_tones(base)` derives every face and body colour from one; palms, soles and lips change less than the rest. `sun` darkens shoulders, forearms and face only.
 - **Fat** goes in `Humanoid.soft` (`paunch`, `soft_chest`): part of the torso itself, so cloth drapes over it. Bones and muscle grooves (`definition`) go in `details`.
-- **Talking:** Ilango (`talk_general`) and Sattan (`talk_hands`, idle `idle_old`) use Mixamo clips (`ACTING` in `tools/blender/lib/anim/clips.py`), set per person with `motion={'talk': {'cycle': ...}}`. Nambi and Maran still use the procedural `talk` and `idle_proc`.
+- **Talking:** Ilango (`talk_general`) and Sattan (`talk_hands`, idle `idle_old`) use Mixamo clips (`ACTING` in `tools/blender/lib/anim/clips.py`), set per person with `motion={'talk': {'cycle': ...}}`. Nambi has `talk_amused`, Maran `talk_one_hand`. All but Sattan stand in the procedural `idle_proc`.
 - **A chosen clip brings its own posture:** `people.py` leaves its posture tweaks out for that cycle; a stoop added to an old man's clip bent him double.
 - **Nambi** stands in the hold (`deck: 'hold'` in `src/content/crew.js`), by the hearth.
 - **Cloth is solid inside** (`veshti`): as a thin shell its unseen inner wall poked through the outer one after decimation, as dark slivers.

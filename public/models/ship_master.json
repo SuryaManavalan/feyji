@@ -23,13 +23,15 @@
     "walk",
     "turn_l",
     "turn_r",
-    "hit_chest"
+    "hit_chest",
+    "point_forward"
   ],
   "grips": [],
   "oneshots": [
     "turn_l",
     "turn_r",
-    "hit_chest"
+    "hit_chest",
+    "point_forward"
   ],
   "durations": {
     "idle": 7.0,
@@ -37,7 +39,8 @@
     "walk": 1.3,
     "turn_l": 2.0,
     "turn_r": 2.0,
-    "hit_chest": 0.3333
+    "hit_chest": 0.3333,
+    "point_forward": 4.7
   },
   "root_motion": {
     "turn_l": {

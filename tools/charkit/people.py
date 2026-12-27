@@ -191,7 +191,7 @@ CIVILIAN = ('idle', 'talk', 'walk', 'turn_l', 'turn_r', 'hit_chest')          # 
 def person(name, body, pieces, colours, posture=(), idle=(), talk=(), motion=None, anims=CIVILIAN, dangles=(), sockets=None, outline=None, **kw):
     """The Character: stands (procedural idle under the arm holds `idle`), talks with its hands, walks and turns.
     posture: lean() channels worn in every cycle. talk: holds for the arm that keeps still while the other gestures."""
-    M = {a: {'extra': list(posture)} for a in anims}
+    M = {a: {'extra': list(posture) if a in CIVILIAN else []} for a in anims}          # acting clips come with a posture of their own
     M['idle']['cycle'] = 'idle_proc'
     for a, o in (motion or {}).items():
         M[a] = {**M.get(a, {}), **o, 'extra': [*(() if 'cycle' in o else posture), *o.get('extra', [])]}      # a clip chosen for them brings its own posture

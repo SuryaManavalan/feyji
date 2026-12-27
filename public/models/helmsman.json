@@ -23,7 +23,9 @@
     "walk",
     "turn_l",
     "turn_r",
-    "hit_chest"
+    "hit_chest",
+    "look_nervous",
+    "pray_stand"
   ],
   "grips": [],
   "oneshots": [
@@ -37,7 +39,9 @@
     "walk": 1.3,
     "turn_l": 2.0,
     "turn_r": 2.0,
-    "hit_chest": 0.3333
+    "hit_chest": 0.3333,
+    "look_nervous": 6.2667,
+    "pray_stand": 3.2333
   },
   "root_motion": {
     "turn_l": {

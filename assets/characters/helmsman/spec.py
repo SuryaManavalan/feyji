@@ -30,5 +30,5 @@ pieces = {
     'beads': Piece(lambda: bead_ring(torso(), T(0, 0.010, 1.452), 0.082 * k, count=32, bead_r=0.0062, drop=0.085), 460, 'bead', solid('seed_bead', 0.6), lo_step=0.0020),
 }
 
-CHARACTER = person('helmsman', body, pieces, PALETTE, posture=lean(Spine=5, Spine1=5, Spine2=4, Neck=5, Head=-13),
+CHARACTER = person('helmsman', body, pieces, PALETTE, anims=CIVILIAN + ('look_nervous', 'pray_stand'), posture=lean(Spine=5, Spine1=5, Spine2=4, Neck=5, Head=-13),
                    idle=stand(body, right='rail'), talk=[], motion={'idle': {'cycle': 'idle_old', 'extra': grip_hand(-1, 40)}, 'talk': {'cycle': 'talk_hands', 'extra': lean(Neck=-8, Head=-14)}})
