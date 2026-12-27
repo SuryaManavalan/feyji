@@ -5,7 +5,7 @@
 // Ammo: equipment.ammo[ranged.ammo]; one per shot. Drawing slows movement, blocks sprint and faces the aim.
 //
 //   ranged: {ammo, drawTime (s to full), minDraw (s), speed [min, max] (m/s), damage [min, max], gravity (m/s^2),
-//            radius (m), lob (aim the arc so it comes down on the crosshair point), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
+//            radius (m), lob {zero} (the arc comes down on the crosshair point up to `zero` m, then drops), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
 //            character space: where the shot leaves while drawn), knockback,
 //            sight {from (bone), eye [x, y, z] (that bone, character space), reach (m from it to the muzzle)}}
 // sight: the drawn pose is sighted along from -> muzzle onto the crosshair point (draw.target, updated every step;
@@ -82,8 +82,14 @@ export class RangedSystem {
     const target = this.target(game, id, R);
     const muzzle = this.muzzle(game, id, R, target);
     const speed = THREE.MathUtils.lerp(R.speed[0], R.speed[1], p);
-    // lob: the arc is aimed to come down on the crosshair point (in reach), else a straight line at it (drop below)
-    const dir = R.lob ? lobDir(muzzle, target, speed, R.gravity) : target.sub(muzzle).normalize();
+    // lob {zero}: sighted in at `zero` m like a zeroed sight: the arc comes down on the crosshair point up to that
+    // distance (whatever the draw), and drops below it farther out; no lob: straight at it, all drop
+    let dir;
+    if (R.lob) {
+      const d = muzzle.distanceTo(target), at = d > R.lob.zero ? muzzle.clone().lerp(target, R.lob.zero / d) : target;
+      const up = lobDir(muzzle, at, speed, R.gravity), flat = at.clone().sub(muzzle).normalize();
+      dir = target.sub(muzzle).normalize().add(up.sub(flat)).normalize();          // the loft for `zero`, along the true line
+    } else dir = target.sub(muzzle).normalize();
     const damage = Math.round(THREE.MathUtils.lerp(R.damage[0], R.damage[1], p));
     const pid = spawnProjectile(game, { kind: R.ammo, owner: id, position: muzzle, velocity: dir.multiplyScalar(speed),
       gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99, headshot: R.headshot });

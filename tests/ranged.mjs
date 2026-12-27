@@ -71,13 +71,23 @@ const R = (S) => S.game.registry('item').get('slingshot').ranged;
   const off = h ? h.point.distanceTo(aim) : 9;
   check('shot lands on the crosshair point (parallax and drop corrected)', off < 0.03, `${(off * 100).toFixed(1)} cm off`); }
 // 4b ...also for a quick tap (slow pebble) and a far wall: lob within reach
-for (const [D, hold] of [[20, 0.9], [12, 0.13]]) {
+for (const [D, hold] of [[11, 0.9], [11, 0.13]]) {
   const S = await setup({ boxes: [[[0, 2, D + 0.3], [8, 4, 0.3]]] }); S.I.aimYaw = 0; S.run(0.5);
   const cam = new THREE.Vector3(-0.55, 1.9, -2.6), aim = new THREE.Vector3(0.3, 1.4, D);
   S.I.aimOrigin = cam; S.I.aimDir = aim.clone().sub(cam).normalize();
   S.held.add('fire'); S.run(hold); S.held.delete('fire'); S.run(2);
   const h = S.of('projectile.hit')[0], off = h ? h.point.distanceTo(aim) : 9;
   check(`lobbed shot lands on the crosshair at ${D} m (${hold < 0.2 ? 'tap' : 'full draw'})`, off < 0.05, `${(off * 100).toFixed(1)} cm off`); }
+// 4c past the zero distance it drops, more for a weak shot
+{ const low = [];
+  for (const hold of [0.9, 0.13]) {
+    const S = await setup({ boxes: [[[0, 2, 25.3], [8, 6, 0.3]]] }); S.I.aimYaw = 0; S.run(0.5);
+    const cam = new THREE.Vector3(-0.55, 1.9, -2.6), aim = new THREE.Vector3(0.3, 1.8, 25);
+    S.I.aimOrigin = cam; S.I.aimDir = aim.clone().sub(cam).normalize();
+    S.held.add('fire'); S.run(hold); S.held.delete('fire'); S.run(2.5);
+    const h = S.of('projectile.hit')[0]; low.push(h ? aim.y - h.point.y : -9);
+  }
+  check('past the zero it drops, a tap more than a full draw', low[0] > 0.1 && low[1] > low[0] + 0.3, `at 25 m: full draw ${(low[0] * 100).toFixed(0)} cm low, tap ${(low[1] * 100).toFixed(0)} cm low`); }
 // 5 hits a character at 15 m (aimed at the chest) with full-power damage; never the shooter
 { const S = await setup(); S.I.aimYaw = 0; S.run(0.3);
   const npc = await S.spawn({ position: new THREE.Vector3(0, 0, 15), facing: Math.PI, tags: { npc: {} } });
