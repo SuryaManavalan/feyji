@@ -176,3 +176,166 @@ def mace(butt=-0.10, top=0.47, shaft_r=0.0135, head_r=0.050, head_len=0.105, fla
     head = tag('blade', U(core, *blades, cone(hc + Y_AXIS * head_len * 0.45, t + Y_AXIS * 0.012, head_r * 0.3, 0.004),
                           k=0.004))
     return U(shaft, wrap, pommel, collar, head)
+
+
+def rock(size=(0.052, 0.062, 0.048), centre=(0, 0.012, 0.030), facets=34, seed=3, chip=0.0025):
+    """Hand-sized knapped stone: an ellipsoid cut by irregular flat facets. Sits against the palm (+Z)."""
+    rng = np.random.default_rng(seed)
+    i = np.arange(facets) + 0.5
+    ph, th = np.arccos(1 - 2 * i / facets), np.pi * (1 + 5 ** 0.5) * i
+    N = np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1) + rng.normal(0, 0.16, (facets, 3))
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    r, c = A(*size), A(*centre)
+    h = np.linalg.norm(N * r, axis=1) * rng.uniform(0.86, 1.0, facets)      # support distance of each facet
+    return lambda p: ((p - c) @ N.T - h).max(1) + chip * fbm(p * 55.0, 2, seed=seed)
+
+
+def slingshot_fork(tip=(0.0, 0.158, 0.060), crotch=0.050, butt=-0.082, handle_r=0.0135, arm_r=0.0115, tip_r=0.0085,
+                   grip=(-0.058, 0.036), bend=0.007, seed=5):
+    """Forked branch, arms mirrored across Z with tips at (x, y, +-z): hide-wrapped grip, brass butt cap, red cord
+    binding under the crotch and sinew whipping round notched tips.
+    Tags: 'grip' (hide), 'brass', 'cord' (red binding), 'sinew', 'cut' (sawn tip faces)."""
+    T, b, c = A(*tip), A(0, butt, 0), A(0, crotch, 0)
+    handle = chain([b, A(0, butt * 0.5, 0), A(0, 0, 0), c], [handle_r * 1.12, handle_r * 0.95, handle_r, handle_r * 1.18])
+    arms, whip, cut = [], [], []
+    for s in (1, -1):
+        t = T * A(1, 1, s)
+        side = 1.0 + 0.10 * s                                      # a real branch: one arm a little heavier
+        pts = [c, A(0, crotch + (T[1] - crotch) * 0.30, s * T[2] * 0.62), A(0, crotch + (T[1] - crotch) * 0.66, s * (T[2] + bend)), t]
+        rad = [handle_r * 0.95, arm_r * side, arm_r * 0.95 * side, tip_r * side]
+        d = nrm(pts[3] - pts[2])
+        arm = SUB(chain(pts, rad), torus(t - d * 0.012, tip_r * 1.25, 0.0022, R=align_z(d)), k=0.001)
+        end = t + d * 0.006
+        arms.append(INT(arm, lambda p, e=end, n=d: (p - e) @ n, k=0.0015))
+        whip.append(rope_twist(cone(t - d * 0.021, t - d * 0.004, tip_r * 1.42 * side, tip_r * 1.32 * side), amp=0.0008, freq=1100))
+        cut.append(INT(sphere(end, tip_r * 0.95), slab(end, d, 0.0012)))
+    wood = U(handle, *arms, k=0.010)
+    wood = displace(wood, lambda p: 0.0016 * fbm(p * A(70, 22, 70), 2, seed=seed))
+    g0, g1 = grip
+    wrap = INT(offset(handle, 0.0030), slab(A(0, (g0 + g1) / 2, 0), Y_AXIS, (g1 - g0) / 2), k=0.002)
+    wrap = displace(wrap, lambda p: 0.0008 * np.sin(p[:, 1] * 480 + np.arctan2(p[:, 2], p[:, 0])))       # a strip wound upward
+    cord = rope_twist(cone(A(0, g1 - 0.001, 0), A(0, g1 + 0.012, 0), handle_r * 1.42, handle_r * 1.50), amp=0.0010, freq=900)
+    cap = U(ellipsoid(b, A(handle_r * 1.32, handle_r * 0.85, handle_r * 1.32)),
+            torus(b + Y_AXIS * 0.011, handle_r * 1.12, 0.0026, R=align_z(Y_AXIS)), k=0.003)
+    return U(wood, tag('grip', wrap), tag('brass', cap), tag('cord', cord), *[tag('sinew', w) for w in whip],
+             *[tag('cut', x) for x in cut], k=0.0012)
+
+
+def slingshot_cord(tip, end, r=0.0034):
+    """One twisted sinew cord from a fork tip to its pouch end (straight, so it stays straight when drawn)."""
+    tip, end = A(*tip), A(*end)
+    return rope_twist(cone(tip, end, r, r), amp=0.0007, freq=900)
+
+
+def slingshot_pouch(centre, half=(0.0050, 0.0165, 0.026), wall=0.0021, cup=0.010):
+    """Hide pouch: an oval patch cupped along X by `cup` (signed), folded over the cords at both ends (tag 'sinew')."""
+    C, h = A(*centre), A(*half)
+    def patch(p):
+        q = p - C
+        x = q[:, 0] - cup * (1 - np.clip((q[:, 1] / h[1]) ** 2 * 0.55 + (q[:, 2] / h[2]) ** 2, 0, 1.3)) + cup
+        rim = (np.sqrt((q[:, 1] / h[1]) ** 2 + (q[:, 2] / h[2]) ** 2) - 1) * h[1]
+        return np.maximum(np.abs(x) - wall, rim) * 0.6
+    ends = [ellipsoid(C + A(0, 0, s * h[2] * 0.96), (0.0058, 0.0075, 0.0065)) for s in (1, -1)]
+    return U(patch, *[tag('sinew', e) for e in ends], k=0.002)
+
+
+def jawbone_club(butt=-0.13, top=0.40, r=0.0155, jaw=(0.235, 0.545), seed=4):
+    """A crooked branch, bark still on, with half a beast's jaw tied to its end, teeth toward +X (the striking edge).
+    Tags: 'tooth', 'tusk', 'bone', 'cord' (gut lashing), 'hair' (tuft)."""
+    from .bones import beast_jaw
+    pts = [A(0.004, butt, 0), A(-0.003, butt * 0.4, 0.002), A(0, 0.04, 0), A(0.007, 0.18, -0.006), A(-0.004, 0.30, 0.004), A(0.002, top, 0)]
+    haft = chain(pts, [r * 1.25, r * 0.95, r * 0.92, r * 1.10, r * 1.05, r * 0.80])
+    stubs = [cone(A(0.004, 0.155, -0.004), A(-0.026, 0.178, -0.012), r * 0.55, r * 0.34), cone(A(0, butt * 0.55, 0), A(0.008, butt * 0.55 - 0.008, 0.024), r * 0.5, r * 0.30)]
+    haft = displace(U(haft, *stubs, k=0.010), lambda p: 0.0022 * fbm(p * A(80, 24, 80), 3, seed=seed))
+    haft = snapped_(haft, A(0, butt - 0.004, 0), A(0, -1, 0), r, seed)
+    bone = tag('bone', beast_jaw((0.020, jaw[0], 0.002), (0.034, jaw[1], -0.002), (1, 0.10, 0), size=1.28))
+    lash = []
+    for y, n, w in ((0.268, 5, 0.030), (0.352, 6, 0.030)):
+        for i in range(n):
+            t = (i - (n - 1) / 2) * 0.0058
+            tilt = 9 * (-1) ** i
+            lash.append(torus(A(0.013, y + t, 0), w, 0.0027, R=align_z(nrm(A(np.sin(np.radians(tilt)), 1, 0.12 * (-1) ** i)))))
+    lash = tag('cord', U(*lash))
+    rng = np.random.default_rng(seed)
+    hair = [chain([A(-0.012, 0.252, 0.012), A(-0.020 + rng.normal(0, 0.008), 0.215, 0.022 + rng.normal(0, 0.006)), A(-0.016 + rng.normal(0, 0.012), 0.165 + rng.uniform(-0.02, 0.02), 0.018 + rng.normal(0, 0.008))],
+                  [0.0045, 0.0035, 0.0012]) for _ in range(6)]
+    return U(haft, bone, lash, tag('hair', U(*hair)))
+
+
+def snapped_(f, at, d, r, seed):
+    from .bones import snapped
+    return snapped(f, at, d, r, seed)
+
+
+def blowpipe(back=-0.42, front=1.02, r=0.0125, seed=6):
+    """A long hollow cane, not quite straight, burnt at the joints: bone mouthpiece at -Y, gut bindings, a hank of hair and
+    three thorn darts tied alongside. Tags: 'node', 'bone', 'cord', 'hair', 'dart', 'bore', 'fluff'."""
+    ys = np.linspace(back, front, 7)
+    wob = [0, 0.004, -0.003, 0.005, -0.002, 0.004, 0]
+    path = [A(w, y, w * 0.6) for w, y in zip(wob, ys)]
+    tube = chain(path, list(np.linspace(r * 1.06, r * 0.88, 7)))
+    nodes = [ellipsoid(p, A(r * 1.28, r * 0.34, r * 1.28)) for p in path[1:-1]]
+    f = U(tube, tag('node', U(*nodes)), k=0.003)
+    f = INT(f, lambda p: p[:, 1] - front + 0.002)
+    mouth = tag('bone', U(cone(A(0, back - 0.030, 0), A(0, back + 0.018, 0), r * 1.45, r * 1.18), torus(A(0, back - 0.030, 0), r * 1.25, 0.0035, R=align_z(Y_AXIS)), k=0.003))
+    bore = U(cone(A(0, front - 0.03, 0), A(0, front + 0.03, 0), r * 0.55, r * 0.55), cone(A(0, back - 0.07, 0), A(0, back - 0.015, 0), r * 0.85, r * 0.5))
+    f = SUB(U(f, mouth), bore)
+    tag('bore', offset(bore, 0.0015))
+    bind = [rope_twist(cone(A(0, y, 0), A(0, y + h, 0), r * 1.30, r * 1.26), amp=0.0011, freq=800) for y, h in ((-0.055, 0.105), (0.30, 0.030), (0.72, 0.045))]
+    darts, fl = [], []
+    for i, a in enumerate((-32, 0, 32)):
+        d = A(np.sin(np.radians(a)), 0, np.cos(np.radians(a))) * (r + 0.0055)
+        darts.append(cone(d + A(0, 0.262, 0), d * 1.05 + A(0, 0.452 + 0.010 * i, 0), 0.0024, 0.0008))
+        fl.append(ellipsoid(d + A(0, 0.262, 0), (0.0062, 0.014, 0.0062)))
+    rng = np.random.default_rng(seed)
+    hair = [chain([A(0, 0.735, -r), A(rng.normal(0, 0.008), 0.700, -r - 0.016), A(rng.normal(0, 0.016), 0.635 + rng.uniform(-0.03, 0.02), -r - 0.014 + rng.normal(0, 0.008))],
+                  [0.0045, 0.0036, 0.0012]) for _ in range(7)]
+    return U(f, tag('cord', U(*bind)), tag('dart', U(*darts)), tag('fluff', U(*fl)), tag('hair', U(*hair)))
+
+
+def axe(butt=-0.12, top=0.46, haft=(0.0165, 0.0135), bit=0.150, edge=0.066, poll=0.034, thick=0.0155, wrap=(-0.075, 0.075)):
+    """Felling axe along +Y, edge toward +X (the knuckles, like the jawbone club's teeth): curved wooden haft,
+    iron head with a flared bit and a hammer-like poll, lashed on with hide. Tags: 'grip', 'blade', 'edge', 'cord'."""
+    b, t, hy = A(0, butt, 0), A(0, top, 0), top - 0.045
+    mid = A(0, (butt + top) * 0.5, 0.008)
+    shaft = U(cone(b, mid, haft[0] * 1.12, haft[1]), cone(mid, t, haft[1], haft[0] * 0.95), k=0.002)
+    knob = ellipsoid(b, A(haft[0] * 1.5, 0.016, haft[0] * 1.6))
+    g0, g1 = wrap
+    grip = INT(offset(shaft, 0.002), slab(A(0, (g0 + g1) / 2, 0), Y_AXIS, (g1 - g0) / 2), k=0.001)
+    grip = tag('grip', displace(grip, lambda p: 0.0008 * np.sin(p[:, 1] * 520 + np.arctan2(p[:, 2], p[:, 0]))))
+
+    def head(p):
+        # a wedge in x: thick at the eye, sharp at the edge; its height flares toward the edge
+        x = p[:, 0]                                         # 0 at the haft, `bit` at the edge
+        f = np.clip(x / bit, 0, 1)
+        h = 0.026 + (edge - 0.026) * f ** 1.7
+        w = thick * (1 - f) ** 0.75 + 0.0012
+        arc = bit - 1.5 * (p[:, 1] - hy + 0.006) ** 2 / bit  # the edge is a curve
+        d = np.stack([np.abs(p[:, 2]) - w, np.abs(p[:, 1] - hy + 0.012 * f) - h, x - arc, -x - poll], 1)
+        return np.linalg.norm(np.maximum(d, 0), axis=1) * 0.8 + np.minimum(d.max(1), 0) * 0.8
+
+    iron = tag('blade', head)
+    bright = tag('edge', INT(offset(head, 0.0006), lambda p: bit * 0.80 - p[:, 0], k=0.0005))
+    cord = tag('cord', displace(INT(offset(shaft, 0.0045), slab(A(0, hy - 0.045, 0), Y_AXIS, 0.017), k=0.003), lambda p: 0.0012 * np.sin(p[:, 1] * 800)))
+    return U(shaft, knob, grip, iron, bright, cord)
+
+
+def maul(butt=-0.13, top=0.47, haft_r=0.0165, stone=(0.098, 0.058, 0.062), wrap=(-0.08, 0.08), seed=9):
+    """Quarryman's maul along +Y: a grooved river stone, long across the haft (X), set in a split branch and
+    bound with crossed rawhide. Tags: 'grip', 'stone', 'cord'."""
+    b, hy = A(0, butt, 0), top - 0.055
+    shaft = U(cone(b, A(0, hy, 0), haft_r * 1.05, haft_r * 0.95), ellipsoid(b, A(haft_r * 1.5, 0.017, haft_r * 1.5)), k=0.008)
+    g0, g1 = wrap
+    grip = INT(offset(shaft, 0.002), slab(A(0, (g0 + g1) / 2, 0), Y_AXIS, (g1 - g0) / 2), k=0.001)
+    grip = tag('grip', displace(grip, lambda p: 0.0008 * np.sin(p[:, 1] * 520 + np.arctan2(p[:, 2], p[:, 0]))))
+    body = rock(size=stone, centre=(0, 0, 0), facets=40, seed=seed, chip=0.002)
+
+    def head(p):                                             # waisted where the binding runs
+        q = p - A(0, hy, 0)
+        return body(q) * 0.8 + 0.007 * np.exp(-(q[:, 0] / 0.018) ** 2)
+    band = tag('cord', displace(INT(offset(head, 0.0062), slab(A(0, hy, 0), A(1, 0, 0), 0.017), k=0.002),
+                                lambda p: 0.0012 * np.sin(p[:, 0] * 700)))
+    arms = tag('cord', U(*[capsule(A(0, hy - 0.115, sx * haft_r * 0.7), A(sz * 0.010, hy - 0.012, sx * stone[2] * 0.95), 0.0062)
+                           for sx in (-1, 1) for sz in (-1, 1)], k=0.004))
+    collar = tag('cord', displace(INT(offset(shaft, 0.006), slab(A(0, hy - 0.098, 0), Y_AXIS, 0.020), k=0.003), lambda p: 0.0014 * np.sin(p[:, 1] * 700)))
+    return U(shaft, grip, tag('stone', head), band, arms, collar)

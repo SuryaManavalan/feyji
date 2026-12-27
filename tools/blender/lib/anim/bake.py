@@ -9,7 +9,7 @@ from .channels import apply_channels
 from .holds import apply_hold
 from .ground import contact_points, lowest_contact
 from .dangles import simulate_dangles
-from .clips import SOURCES, sample_source
+from .clips import source_file, sample_source
 from .library import CYCLES, merge
 
 
@@ -34,7 +34,7 @@ def bake_cycle(arm_ob, name, body, params=None, dangles=(), ik=None, clip=None):
     src = None
     if 'source' in spec:                                  # pre-made clip: retarget it, then layer on top
         import retarget
-        src = retarget.Source(os.path.join(SOURCES, spec['source'] + '.glb'), spec.get('bone_map', 'ue_mannequin'))
+        src = retarget.Source(source_file(spec['source']), spec.get('bone_map', 'ue_mannequin'))
         t0, t1 = spec.get('trim', (0.0, src.duration))
         spec['seconds'] = (t1 - t0) / spec.get('speed', 1.0)
     seconds = over.get('seconds', spec['seconds'])

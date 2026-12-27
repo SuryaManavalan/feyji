@@ -27,7 +27,7 @@ Motion parameters (Character.motion) scale channel groups, e.g. {'walk': {'strid
 from .poser import X, Y, Z, AXES, Poser, base_pose
 from .channels import cyc, apply_channels
 from .procedural import A_, J_, WALK, RUN, IDLE, ATTACK_PUNCH, ATTACK_SWING, ATTACK_THRUST, JUMP
-from .clips import (SOURCES, CLIP_IDLE, CLIP_WALK, CLIP_RUN, CLIP_JUMP_UP, CLIP_JUMP_LAND, CLIP_SLASH, CLIP_PUNCH,
+from .clips import (SOURCES, source_file, CLIP_IDLE, CLIP_WALK, CLIP_RUN, CLIP_JUMP_UP, CLIP_JUMP_LAND, CLIP_SLASH, CLIP_PUNCH,
                     CLIP_DRAW, _gait, DIRECTIONAL, MOVES, sample_source)
 from .holds import _keyed_dir, apply_hold
 from .ground import contact_points, lowest_contact

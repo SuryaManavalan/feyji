@@ -289,6 +289,16 @@ def offset(a, d):
     return lambda p: a(p) - d
 
 
+def memo(a):
+    """a, remembering its last answer: for a costly shape several layers are cut from (each asks at the same points)."""
+    last = [None, None]
+    def f(p):
+        if last[0] is not p:
+            last[1], last[0] = a(p), p
+        return last[1]
+    return f
+
+
 def shell(a, out, thick):
     """Shell of thickness `thick` whose inner surface sits `out` outside a."""
     return lambda p: np.abs(a(p) - out - thick * 0.5) - thick * 0.5
@@ -309,12 +319,35 @@ def warp(a, fn):
 
 
 # ------------------------------------------------------------- meshing
+_JOB = None      # work function inherited by forked workers (SDFs are closures, so they can't be pickled)
+
+
+def _run_job(i):
+    return _JOB(i)
+
+
+def _pmap(fn, items):
+    """[fn(i) for i in items], over CHARKIT_JOBS forked processes when set (see mesh_character.py)."""
+    import os
+    jobs = min(int(os.environ.get('CHARKIT_JOBS', '1')), len(items))
+    if jobs <= 1:
+        yield from map(fn, items)
+        return
+    import multiprocessing as mp
+    global _JOB
+    _JOB = fn
+    with mp.get_context('fork').Pool(jobs) as pool:
+        yield from pool.imap(_run_job, items)
+
+
 def _grid_eval(f, lo, n, step, chunk=400_000):
     xs, ys, zs = [lo[i] + np.arange(n[i]) * step for i in range(3)]
     P = np.stack(np.meshgrid(xs, ys, zs, indexing='ij'), axis=-1).reshape(-1, 3)
     out = np.empty(len(P), dtype=np.float32)
-    for i in range(0, len(P), chunk):
-        out[i:i + chunk] = f(P[i:i + chunk])
+    chunk = min(chunk, 60_000)
+    starts = range(0, len(P), chunk)
+    for i, d in zip(starts, _pmap(lambda i: f(P[i:i + chunk]), starts)):
+        out[i:i + chunk] = d
     return out.reshape(n)
 
 
@@ -336,12 +369,16 @@ def mesh(f, lo, hi, step, block=4, chunk=400_000):
     vol = np.where(vol > 0, np.maximum(vol, step * 3), np.minimum(vol, -step * 3)).astype(np.float32)
     bi = np.argwhere(bd[:-1, :-1, :-1])
     off = np.stack(np.meshgrid(*[np.arange(block + 1)] * 3, indexing='ij'), axis=-1).reshape(-1, 3)
-    for c0 in range(0, len(bi), max(1, chunk // len(off))):
-        blk = bi[c0:c0 + chunk // len(off)]
+    per = max(1, min(chunk, 60_000) // len(off))
+
+    def refine(c0):
+        blk = bi[c0:c0 + per]
         fi = (blk[:, None, :] * block + off[None, :, :]).reshape(-1, 3)
         fi = np.unique(fi, axis=0)
         fi = fi[(fi < n).all(axis=1)]
-        vol[fi[:, 0], fi[:, 1], fi[:, 2]] = f(lo + fi * step)
+        return fi, f(lo + fi * step)
+    for fi, d in _pmap(refine, range(0, len(bi), per)):
+        vol[fi[:, 0], fi[:, 1], fi[:, 2]] = d
     from skimage.measure import marching_cubes   # lazy: Blender's python has no skimage
     v, fc, _, _ = marching_cubes(vol, level=0.0, spacing=(step, step, step))
     v += lo

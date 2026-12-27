@@ -6,7 +6,20 @@ from mathutils import Vector, Quaternion
 
 SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'assets', 'anims', 'src')
 
-# ---- pre-made clips (assets/anims/src/<source>.glb, retargeted). Procedural layers still apply on top.
+PRIVATE = os.path.join(SOURCES, '..', 'private')       # git-ignored: clips we may use but not pass on as files (Mixamo)
+
+
+def source_file(name):
+    """The file of a source clip, whichever folder and format it is in; None if it isn't on this machine."""
+    for d in (SOURCES, PRIVATE):
+        for ext in ('.glb', '.fbx'):
+            p = os.path.join(d, name + ext)
+            if os.path.exists(p):
+                return p
+    return None
+
+
+# ---- pre-made clips (source_file(<source>), retargeted). Procedural layers still apply on top.
 CLIP_IDLE = dict(source='Idle_-_with_a_sword', ground='offset', track=True)
 CLIP_WALK = dict(source='Walk_-_forwards', ground='offset', set='walk')
 CLIP_RUN = dict(source='Run_-_jog_forwards', ground='offset', set='run')
@@ -64,6 +77,29 @@ MOVES = {
 }
 
 
+# shambling set (gaunt / undead characters): pick per character with motion={'walk': {'cycle': 'zombie_walk'}, ...}
+ZOMBIE = {
+    'zombie_idle': dict(source='Idle_-_zombie', ground='offset'),
+    'zombie_walk': _gait('Walk_-_zombie_forwards_left', 'walk'),
+    'zombie_walk_r': _gait('Walk_-_zombie_sideways_right', 'walk'),
+    'zombie_walk_l': dict(_gait('Walk_-_zombie_sideways_right', 'walk'), mirror=True),
+    'zombie_run': _gait('Run_-_zombie_forwards_right', 'run'),
+    'zombie_run_l': _gait('Run_-_zombie_sideways_left', 'run'),
+    'zombie_run_r': dict(_gait('Run_-_zombie_sideways_left', 'run'), mirror=True),
+    'zombie_scratch': dict(source='Strike_-_zombie_scratch', ground='offset', oneshot=True, root_motion=True, reach='hand_r'),
+    'zombie_bite': dict(source='Strike_-_zombie_bite', ground='offset', oneshot=True, root_motion=True, reach='Head'),
+}
+
+
+# acting (Mixamo; files in PRIVATE): loops for people who stand and talk
+def _act(source, **kw):
+    return dict(source=source, ground='offset', gait=False, **kw)
+ACTING = {
+    'talk_general': _act('Mx_talking'), 'talk_hands': _act('Mx_asking_two_hands'), 'idle_old': _act('Mx_old_man_idle'),
+    'pray_stand': _act('Mx_praying_standing'), 'point_forward': _act('Mx_pointing_forward', oneshot=True),
+}
+
+
 def sample_source(src, p, spec, n, loop, damp):
     """Retarget a source clip onto the Poser at n (+1 for one-shots) evenly spaced times.
     Loops are made in place (linear drift removed; speed measured from it). One-shots with root_motion
@@ -82,6 +118,8 @@ def sample_source(src, p, spec, n, loop, damp):
     raw, disps, axes, feet = [], [], [], []
     for t in ts:
         rot, disp, _ = retarget.sample(src, p, t, C, k)
+        if spec.get('mirror'):
+            rot, disp = retarget.mirror_pose(rot, disp)
         raw.append(rot)
         disps.append(disp * k)
         a = src.prop_axes() if spec.get('track') else None
@@ -113,7 +151,10 @@ def sample_source(src, p, spec, n, loop, damp):
     info, rm = {'events': {}}, None
     dur = (t1 - t0)
     if loop:
-        drift = (retarget.sample(src, p, t1, C, k)[1] * k - disps[0])
+        end = retarget.sample(src, p, t1, C, k)[1]
+        if spec.get('mirror'):
+            end = Vector((-end.x, end.y, end.z))
+        drift = end * k - disps[0]
         drift = np.array([drift.x, drift.y, 0.0])
         D = D - np.outer(np.arange(cnt) / n, drift)
         info['speed'] = float(np.hypot(drift[0], drift[1]) / dur * spec.get('speed', 1.0))
@@ -140,7 +181,7 @@ def sample_source(src, p, spec, n, loop, damp):
         for t in ts:
             M = src.evaluate(t)
             fw.append(M['foot_r'].translation.z - M['foot_l'].translation.z)
-        info['events']['lstep'] = round(float(np.argmax(fw) / n), 3)
+        info['events']['lstep'] = round(float((np.argmin(fw) if spec.get('mirror') else np.argmax(fw)) / n), 3)
         # travel direction in character space (three.js local: 0 = forward, +90 = toward the character's left)
         info['angle'] = round(float(np.degrees(np.arctan2(drift[0], -drift[1]))), 1)
     fh = np.array(feet)

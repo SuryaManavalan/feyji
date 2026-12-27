@@ -11,5 +11,13 @@ export default function characters(game) {
       held: 'spear',
       ammo: { pebble: 30 },
       tuning: {},
-    });
+    })
+    // the ship's crew (content/crew.js): people to talk to
+    .register('ship_master', civilian('ship_master', 1.75, 0.31))
+    .register('ship_cook', civilian('ship_cook', 1.60, 0.36))
+    .register('oarsman', civilian('oarsman', 1.85, 0.30))
+    .register('helmsman', civilian('helmsman', 1.62, 0.27));
 }
+
+// someone who doesn't fight: empty hands, a capsule their own size
+const civilian = (model, height, radius) => ({ model, hotbar: [null], held: null, tuning: { capsule: { height: height - 0.02, radius } } });

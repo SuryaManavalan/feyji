@@ -89,6 +89,25 @@ IDLE = dict(seconds=7.0, ground='always', channels=[
     ('LeftForeArm', 'rot', X, [(0, -12)], 'arm', False),
 ])
 
+# talking: weight settled, the right hand making the points (four beats, none alike), the left joining in twice, the head
+# nodding on the beats and tilting side to side between them. A loop, played over the idle while someone speaks.
+G_ = 'gesture'
+TALK = dict(seconds=6.4, ground='always', channels=[
+    *[c for c in IDLE['channels'] if c[4] in ('sway', 'twist', 'stance', 'breath')],
+    ('RightArm', 'rot', X, [(0.0, -16), (0.10, -34), (0.22, -28), (0.34, -42), (0.46, -20), (0.60, -38), (0.72, -30), (0.86, -14)], G_, False),
+    ('RightArm', 'rot', Y, [(0.0, -4), (0.10, -9), (0.34, -16), (0.46, -6), (0.60, -12), (0.86, -4)], G_, False),
+    ('RightForeArm', 'rot', X, [(0.0, -48), (0.10, -82), (0.17, -66), (0.24, -84), (0.34, -58), (0.46, -72), (0.60, -92), (0.67, -72), (0.74, -88), (0.86, -50)], G_, False),
+    ('RightForeArm', 'rot', Z, [(0.0, 8), (0.10, 24), (0.34, -14), (0.46, 12), (0.60, 26), (0.86, 8)], G_, False),
+    ('RightHand', 'rot', X, [(0.0, -8), (0.10, 12), (0.17, -16), (0.24, 10), (0.34, -20), (0.60, 14), (0.67, -14), (0.74, 8), (0.86, -8)], G_, False),
+    ('LeftArm', 'rot', X, [(0.0, -4), (0.28, -6), (0.36, -26), (0.46, -10), (0.66, -5), (0.74, -20), (0.86, -5)], G_, False),
+    ('LeftForeArm', 'rot', X, [(0.0, -22), (0.28, -26), (0.36, -66), (0.46, -34), (0.66, -26), (0.74, -58), (0.86, -24)], G_, False),
+    ('Spine1', 'rot', Z, [(0.0, 0), (0.12, 3), (0.34, -4), (0.60, 4), (0.86, 0)], G_, False),
+    ('Spine2', 'rot', X, [(0.0, 0), (0.12, 2.5), (0.24, 0.5), (0.36, 3), (0.60, 2.5), (0.86, 0)], G_, False),
+    ('Head', 'rot', X, [(0.0, 0), (0.05, 4), (0.11, -2), (0.17, 5), (0.26, 0), (0.36, 6), (0.44, -1), (0.62, 5), (0.68, -2), (0.75, 4), (0.88, 0)], G_, False),
+    ('Head', 'rot', Y, [(0.0, 0), (0.20, 5), (0.28, -5), (0.40, 3), (0.50, 7), (0.56, -7), (0.62, 6), (0.68, 0), (0.88, -3)], G_, False),
+    ('Neck', 'rot', Z, [(0.0, 0), (0.34, 4), (0.60, -4), (0.86, 0)], G_, False),
+])
+
 # ---- one-shots (first pose = neutral, so they blend in and out of any loop). Bones named explicitly.
 A_ = 'attack'
 ATTACK_PUNCH = dict(seconds=0.75, ground='always', oneshot=True, events={'hit': 0.42}, channels=[

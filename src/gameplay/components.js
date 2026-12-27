@@ -12,6 +12,7 @@ export const Intent = () => ({
   aimDir: null,                    // Vector3: the aim ray direction (null = from aimYaw / aimPitch)
   held: new Set(),                 // 'sprint' | 'crouch' | 'aim' | 'fire' | ...
   pressed: new Set(),              // edge-triggered this step
+  talk: null,                      // in a talk (DialogueSystem): 'next' | {choose: option index} | 'leave'
   equip: undefined,                // item id | null (empty hands) | undefined (no request)
 });
 
@@ -69,5 +70,9 @@ export const Perception = (cfg = {}) => ({
 // NPC brain state (NpcBrainSystem): kind = behaviour (gameplay/ai/behaviors), state = its current state, cfg =
 // the behaviour's tuning, nav = steering memory (gameplay/ai/steer.js)
 export const Brain = (kind, cfg = {}) => ({ kind, cfg, state: null, since: 0, time: 0, home: null, goal: null, nav: {}, mem: {} });
+
+// Someone who can be spoken to (DialogueSystem): tree in content/dialogue.js; post {at, facing}: where they stand;
+// seen: options already chosen; near: the player is by them; barkAt: when they last called out
+export const Talk = (tree, post) => ({ tree, post, seen: new Set(), near: false, barkAt: -99 });
 
 // Tags: { localPlayer: {} } (receives this client's input, camera target), later { npc: {brain} }, { remote: {peer} }

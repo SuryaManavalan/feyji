@@ -139,6 +139,29 @@ class Paint:
         """0..1 falloff around a polyline."""
         return np.clip(1 - _segments_dist(self.v, np.asarray(pts)) / radius, 0, 1)
 
+    def patches(self, col, scale=12.0, cover=0.4, soft=0.18, amount=0.5, seed=0, mask=1.0):
+        """Irregular soft-edged pigment patches (vitiligo, blotches, bruising, stains).
+        scale: patches per metre; cover: 0..1 share of the surface; mask: extra per-vertex weight."""
+        from .sdf import fbm
+        n = fbm(self.v * scale, 3, seed=seed) * 1.6 * 0.5 + 0.5
+        return self.blend(np.clip((n - (1 - cover)) / soft + 0.5, 0, 1) * amount * mask, col)
+
+    def lesion(self, c, radius, core='scab', rim='sore', seed=0, amount=1.0):
+        """Ragged sore around c: inflamed speckled halo, dark crusted core, rough and dry."""
+        from .sdf import fbm
+        d = np.linalg.norm(self.v - np.asarray(c), axis=1) / radius
+        near = d < 2.2
+        n = np.zeros(len(d))
+        n[near] = fbm(self.v[near] * (2.2 / radius), 4, seed=seed)
+        halo = np.clip(1.55 - d + 0.9 * n, 0, 1) * near
+        self.blend(halo * 0.75 * amount, rim)
+        hard = np.clip((0.62 - d + 1.0 * n) / 0.15, 0, 1) * near
+        speck = np.clip((n - 0.25 - 0.25 * np.maximum(d - 0.8, 0)) / 0.1, 0, 1) * (d < 1.4)
+        m = np.maximum(hard, speck * 0.8) * amount
+        self.blend(m, core)
+        self.rough = self.rough * (1 - m) + 0.9 * m
+        return self
+
     # ---- painterly face (reusable across characters; colours are palette names)
     def face(self, face, base='skin', red='skin_red', gold='skin_gold', cool='skin_cool', crease='skin_crease',
              light='skin_light', lips='lips', brow='hair', lash='lash', lid='skin_dark', duct='duct',

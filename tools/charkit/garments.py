@@ -404,3 +404,172 @@ def cuirass(body, bottom=1.005, armhole=(0.215, 0.010, 1.330, 0.070, 0.115, 0.12
                     mask=lambda p: smooth01(1 - (p[:, 2] - body.T(0, 0, bottom)[2]) / (0.08 * k)))
     return shell_garment(base, out * k, thick * k, region=plane((0, 0, -1), -body.T(0, 0, bottom)[2]), cuts=cuts,
                          hem=(binding[0] * k, binding[1] * k), surface=(lambda p: surf(p) + wr(p)) if surf else wr)
+
+
+# ================================================================== wrapped clothes: veshti, headcloth, shoulder cloth
+def veshti_volume(body, hem, waist=1.00, width=1.0, clearance=0.012):
+    """The hang of a wrapped waistcloth: snug at the waist (over whatever belly is there), falling straight."""
+    from .rags import skirt_volume
+    w = width
+    return skirt_volume(body, ((waist + 0.02, 0.112 * w, 0.084 * w), (0.92, 0.148 * w, 0.108 * w), (0.70, 0.158 * w, 0.118 * w),
+                               (min(hem, 0.60), 0.146 * w, 0.122 * w)), clearance)
+
+
+def veshti(body, hem=0.13, waist=1.00, width=1.0, fold=None, lap=0.030, folds=1.0, thick=0.006, volume=None, seed=4):
+    """A veshti: one long cloth wound round the waist, its free edge lapped down the front.
+    hem, waist, fold: reference heights. fold: the cloth is doubled up for work and its turned-up edge hangs at this
+    height (hem at the knee, fold at mid-thigh). lap: how far to the wearer's right the free edge falls."""
+    T, k = body.T, body.k
+    vol = memo(volume or veshti_volume(body, hem, waist, width))
+    zh, zw = T(0, 0, hem)[2], T(0, 0, waist)[2]
+    drop = lambda p: smooth01((zw - p[:, 2]) / (0.16 * k))
+    pipe = _sdf_folds(17.0 / k, 0.0085 * k * folds, along=(0, 0, 1), stretch=6.0, mask=drop, seed=seed)
+    # folds that run from the knot at the front of the waist out across the thighs
+    drags = [_sdf_folds(24.0 / k, 0.0062 * k * folds, along=(0.55 * s, 0, 1), stretch=4.0, seed=seed + 1 + i,
+                        mask=lambda p, s=s: (p[:, 0] * s > -0.02) * (p[:, 1] < 0) * smooth01(1 - (zw - p[:, 2]) / (0.42 * k)))
+             for i, s in enumerate((1, -1))]
+    gather = _sdf_folds(64.0 / k, 0.0022 * k * folds, along=(0, 0, 1), stretch=2.5, mask=lambda p: 1 - drop(p), seed=seed + 3)
+    base = memo(displace(vol, lambda p: pipe(p) + drags[0](p) + drags[1](p) + gather(p)))
+    wave = lambda p: 0.006 * k * fbm(p * (11.0 / k), 2, seed=seed + 5)
+    band = lambda z0: lambda p: np.maximum(z0 + wave(p) - p[:, 2], p[:, 2] - zw)
+    parts = [shell_garment(base, 0.0, thick * k, region=band(zh), hem=(0.008 * k, 0.0025 * k))]
+    # solid above the hem: an inner wall is never seen, costs triangles, and pokes through the outer one once decimated
+    parts.append(lambda p: np.maximum(base(p) - 0.002 * k, np.maximum(zh + 0.07 * k - p[:, 2], p[:, 2] - zw + 0.004 * k)))
+    edge = lambda p: -lap * k - 0.10 * (zw - p[:, 2]) + 0.006 * k * np.sin(p[:, 2] * 26 / k)          # the free edge, slanting
+    over = lambda p: np.maximum(edge(p) - p[:, 0], np.maximum(p[:, 1], p[:, 0] - 0.16 * k))
+    parts.append(INT(shell(base, 0.0045 * k, thick * k), INT(over, band(zh + 0.012 * k)), k=0.004))
+    if fold is not None:
+        parts.append(tag('fold', shell_garment(displace(base, _sdf_folds(30.0 / k, 0.004 * k, along=(0, 0, 1), stretch=3.0, seed=seed + 8)), 0.008 * k, thick * k,
+                                   region=band(T(0, 0, fold)[2]), hem=(0.010 * k, 0.003 * k))))
+    return U(*parts, k=0.003)
+
+
+def waist_roll(body, z=0.995, r=0.013, volume=None, knot=(-0.03, 0.020), seed=6):
+    """The rolled and tucked top edge that holds a veshti up, with the tuck standing out beside the navel."""
+    T, k = body.T, body.k
+    vol = volume or veshti_volume(body, 0.5, z)
+    zz = T(0, 0, z)[2]
+    ring = rope_loop(vol, zz, tilt=0.010 * k, r=r * k, gap=r * 0.55 * k, twist=0.0)
+    ring = displace(ring, _sdf_folds(75.0 / k, 0.0030 * k, along=(0.6, 0.6, 0.35), stretch=3.0, seed=seed))
+    if knot is None:
+        return ring
+    c = surface_along(vol, (knot[0] * k, -0.6, zz - 0.004 * k), (0, 1, 0), tmax=1.0) + A(0, -0.012, 0) * k
+    return U(ring, ellipsoid(c, A(knot[1] * 1.3, knot[1] * 0.75, knot[1]) * k), k=0.012 * k)
+
+
+def head_ring(body, z, out, tilt=(0.0, 0.0), n=30, centre_y=0.006):
+    """Points of a loop round the skull at head-local height z, lifted `out` off it. tilt: rise toward (left, back)."""
+    head, H, k = body.face.sdf(), body.face.H, body.face.k
+    pts = []
+    crown = (surface_along(head, H(0, centre_y, 0.30), (0, 0, -1))[2] - H(0, centre_y, 0)[2]) / k - 0.016      # higher, and a ray misses the skull
+    for i in range(n + 1):
+        a = 2 * np.pi * i / n
+        d = A(np.cos(a), np.sin(a), 0)
+        o = H(0, centre_y, min(z + tilt[0] * d[0] + tilt[1] * d[1], crown))
+        pts.append(surface_along(head, o + d * 0.22 * k, -d) + d * out * k)
+    return np.array(pts)
+
+
+def turban(body, wraps=5, r=0.0135, z=0.040, rise=0.013, cap=True, tail=0.10, seed=7):
+    """Cloth wound round the head: `wraps` rolls that climb and cross. Few wraps, no cap = a worker's sweat cloth.
+    tail: length of the loose end behind the left ear (0 = tucked in)."""
+    from .anatomy import tube
+    H, k, head = body.face.H, body.face.k, body.face.sdf()
+    parts = []
+    for i in range(wraps):
+        s = 1 if i % 2 else -1
+        P = head_ring(body, z + rise * i, (r * 0.55 + 0.003 * (i % 2)), tilt=(0.012 * s, -0.022 + 0.006 * i))
+        parts.append(tube(P, np.array([r * k * (0.86 + 0.20 * np.sin(j * 0.9 + i * 2.1)) for j in range(len(P))])))
+    f = U(*parts, k=0.007 * k)
+    if cap:
+        f = U(f, INT(shell(head, -0.002 * k, 0.016 * k), above(H(0, 0, z + 0.012), (0, 0.10, 1)), k=0.006), k=0.012 * k)
+    if tail:
+        a = surface_along(head, H(0.060, 0.30, z - 0.010), (0, -1, 0)) + A(0, 0.010, 0) * k
+        b = a + A(0.016, 0.018, -tail) * k
+        f = U(f, ellipsoid(a, A(0.017, 0.012, 0.016) * k),
+              box((a + b) / 2, A(0.017, 0.0032, tail / 2) * k, r=0.003 * k, R=align_z(nrm(b - a))), k=0.006 * k)
+    f = displace(f, _sdf_folds(95.0 / k, 0.0026 * k, across=(0.15, 0.1, 1), stretch=5.0, seed=seed))
+    return SUB(f, offset(head, -0.002 * k))
+
+
+def shoulder_cloth(body, s=1, x=0.122, width=0.050, front=1.16, back=1.20, out=0.008, thick=0.009, seed=9):
+    """A folded cloth hung over one shoulder (s = +1 left): down the chest to `front`, down the back to `back`."""
+    T, k = body.T, body.k
+    base = U(body.torso_sdf(with_neck=False), body.arm_sdf(s), k=0.03 * body.k)          # over the shoulder, not up the neck
+    zf, zb, cx = T(0, 0, front)[2], T(0, 0, back)[2], x * body.shoulder_width * k * s
+    surf = displace(base, _sdf_folds(42.0 / k, 0.0050 * k, along=(0, 0.2, 1), stretch=5.0, seed=seed))
+    def region(p):
+        lean = 0.012 * k * np.sin(p[:, 2] * 17 / k)
+        lo = np.where(p[:, 1] < 0.02 * k, zf, zb) + 0.008 * k * fbm(p * (30.0 / k), 2, seed=seed + 1)
+        return np.maximum(np.abs(p[:, 0] - cx - lean) - width * k, lo - p[:, 2])
+    return INT(shell(surf, out * k, thick * k), region, k=0.004)
+
+
+def rope_coil(body, a, b, turns=4, r=0.0085, out=0.006, sag=0.012, seed=3):
+    """Rope worn coiled across the trunk from shoulder a to hip b: `turns` loops lying beside and over each other."""
+    k, base = body.k, memo(body.torso_sdf())
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    n = nrm(np.cross(nrm(b - a), A(0, 1, 0)))
+    parts = []
+    for i in range(turns):
+        o = n * (i - (turns - 1) / 2) * r * 1.75 * k
+        slack = A(0, 0, -sag * k * (i % 3) / 2)
+        c, lift = a + o + slack * 0.5, (out + r + 0.9 * r * (i % 2)) * k
+        parts.append(rope_twist(lambda p, c=c, lift=lift: np.hypot(base(p) - lift, (p - c) @ n) - r * k, 0.0008 * k, 420 / k))      # round in section
+    return U(*parts, k=0.0015)
+
+
+# ================================================================== hair and jewellery
+def beard(body, length=0.010, thick=0.010, cheeks=0.0, seed=13):
+    """Beard along the jaw from ear to ear and under the lip, `length` below the chin. cheeks: raises its upper edge."""
+    face, H, k = body.face, body.face.H, body.face.k
+    head, c, mw = face.sdf(), face.c, face.mouth_width
+    def region(p):
+        q = (p - c) / k
+        top = -0.026 + 0.36 * np.minimum(q[:, 1], 0) + 0.012 * cheeks                 # ear to mouth corner
+        d = q[:, 2] - top
+        d = np.maximum(d, q[:, 1] - 0.006 - 0.10 * (q[:, 2] + 0.05))                  # stops before the ear
+        d = np.maximum(d, -(q[:, 2] + 0.122))                                       # and above the throat
+        mouth = (np.hypot(q[:, 0] / (0.0285 * mw), (q[:, 2] + 0.0645) / 0.0150) - 1) * 0.014
+        return np.maximum(d, np.where(q[:, 1] < -0.06, -mouth, -1.0)) * k
+    f = INT(shell(head, -0.002 * k, thick * k), region, k=0.006 * k)
+    if length > 0:
+        f = U(f, SUB(ellipsoid(H(0, -0.078, -0.112 - length * 0.55), A(0.027, 0.020, 0.018 + length * 0.75) * k), offset(head, 0.0), k=0.003), k=0.012 * k)
+    return displace(f, _sdf_folds(150.0 / k, 0.0018 * k, along=(0, 0.2, 1), stretch=5.0, seed=seed))
+
+
+def curls(f, amp=0.0035, freq=120.0, seed=17):
+    """Curly or wavy hair: lumps over a hair volume (freq per metre: 60 = waves, 130 = tight curls)."""
+    return displace(f, lambda p: amp * fbm(p * freq, 2, seed=seed))
+
+
+def earrings(body, style='ring', size=1.0, sides=(1, -1)):
+    """Gold in the lobes. ring: a hoop; stud: a round plug; drop: a heavy ring hanging from a long lobe."""
+    H, k, er, cw = body.face.H, body.face.k, body.face.ear_size, body.face.cranium_width
+    parts = []
+    for s in sides:
+        lobe = H((0.0750 * cw + 0.0025 * er) * s, 0.012 - 0.005 * er, -0.004 - 0.030 * er)
+        if style == 'stud':
+            parts.append(ellipsoid(lobe + A(0.004 * s, 0, 0) * k, A(0.0050, 0.0085, 0.0085) * k * size))
+        else:
+            R = (0.0110 if style == 'ring' else 0.0095) * size
+            c = lobe + A(0.002 * s, 0, -R - (0.0 if style == 'ring' else 0.006)) * k
+            parts.append(torus(c, R * k, (0.0022 if style == 'ring' else 0.0040) * k * size, R=rot((0, 1, 0), 90)))
+            if style == 'drop':
+                parts.append(capsule(lobe, c + A(0, 0, R) * k, 0.0032 * k))
+    return U(*parts)
+
+
+def arm_ring(limb, a, b, t, r=0.0050, out=0.001):
+    """A plain metal band round a limb at fraction t of a -> b (bangle, armlet, anklet)."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    return INT(shell(limb, out, r * 1.3), slab(a + (b - a) * t, nrm(b - a), r), k=r * 0.8)
+
+
+def ladle(grip, axis, up, length=0.42, back=0.10, r=0.0085, bowl=0.040):
+    """A coconut-shell ladle held at `grip`: the handle runs along `axis`, the bowl opens toward `up`."""
+    g, d, u = np.asarray(grip, float), nrm(np.asarray(axis, float)), nrm(np.asarray(up, float))
+    c = g + d * (length + bowl * 0.8)
+    cup = SUB(sphere(c, bowl), sphere(c + u * bowl * 0.16, bowl * 0.90), k=0.002)
+    cup = INT(cup, plane(u, c @ u + bowl * 0.30), k=0.002)
+    return U(tag('handle', cone(g - d * back, g + d * length, r * 1.1, r * 0.85)), tag('bowl', cup), k=0.004)

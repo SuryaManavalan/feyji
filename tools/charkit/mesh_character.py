@@ -1,6 +1,9 @@
 """Mesh every SDF piece of a character spec into .npz files (WSL python).
-usage: .venv/bin/python -m tools.charkit.mesh_character <character> [piece ...] [--hi-only]"""
+usage: .venv/bin/python -m tools.charkit.mesh_character <character> [piece ...] [--hi-only | --lo-only]"""
 import os, sys, time, importlib.util
+for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS'):      # many tiny arrays: BLAS threads only fight each other
+    os.environ.setdefault(_v, '1')
+os.environ.setdefault('CHARKIT_JOBS', str(max(1, min(12, (os.cpu_count() or 2) - 4))))     # sdf._pmap
 import numpy as np
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -61,7 +64,7 @@ def main():
             v, fc = drop_islands(*mesh(f, lo, hi, pc.lo_step))
             save(os.path.join(out, f"{nm}.npz"), v, fc, tags)
             print(f"MESH {nm:12s} {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)
-        if pc.hi_step:
+        if pc.hi_step and "--lo-only" not in sys.argv:
             v, fc = drop_islands(*mesh(f, lo, hi, pc.hi_step))
             save(os.path.join(out, f"{nm}.hi.npz"), v, fc, tags)
             print(f"MESH {nm}.hi  {len(fc):7d} tris  ({time.time() - t0:.1f}s)", flush=True)

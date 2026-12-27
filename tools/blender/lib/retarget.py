@@ -5,7 +5,8 @@ alignment (the source bone's rest direction is mapped onto ours), so T-pose sour
 The pelvis translation is scaled by leg length. Results come back as Poser-ready (rot, loc) dicts per frame,
 so the procedural layers (channel tweaks, IK / aim holds, grounding, spring bones) apply on top unchanged.
 
-Bone maps are data: add one per source skeleton family."""
+Bone maps are data. Everything here speaks the UE mannequin's bone names; another skeleton family only needs an entry in
+ALIASES (its bone -> the UE name), recognized by itself from the bones a file has. Files: .glb / .gltf / .fbx."""
 import os
 import bpy
 import numpy as np
@@ -29,6 +30,36 @@ UE_MANNEQUIN = {
 MAPS = {'ue_mannequin': UE_MANNEQUIN}
 
 
+def _mixamo():
+    out = {'Hips': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_02', 'Spine2': 'spine_03', 'Neck': 'neck_01', 'Head': 'Head', 'HeadTop_End': 'head_leaf'}
+    for side, s in (('Left', 'l'), ('Right', 'r')):
+        for a, b in {'Shoulder': 'clavicle', 'Arm': 'upperarm', 'ForeArm': 'lowerarm', 'Hand': 'hand', 'HandMiddle1': 'middle_01', 'HandMiddle2': 'middle_02',
+                     'HandThumb1': 'thumb_01', 'HandThumb2': 'thumb_02', 'UpLeg': 'thigh', 'Leg': 'calf', 'Foot': 'foot', 'ToeBase': 'ball', 'Toe_End': 'ball_leaf'}.items():
+            out[side + a] = f'{b}_{s}'
+    return out
+
+
+ALIASES = {'mixamo': _mixamo()}            # family -> {its bone (without a 'mixamorig:' style prefix): UE name}
+
+
+def bone_names(names):
+    """Bone name in the file -> the name used here (UE mannequin's), whichever family the skeleton is."""
+    bare = {n: n.split(':')[-1] for n in names}
+    for family in ALIASES.values():
+        if {b for b, ue in family.items() if ue in ('pelvis', 'thigh_l', 'hand_r')} <= set(bare.values()):
+            return {n: family.get(b, b) for n, b in bare.items()}
+    return {n: n for n in names}
+
+
+def load(path):
+    if path.lower().endswith('.fbx'):
+        r = bpy.context.scene.render
+        bpy.ops.import_scene.fbx(filepath=path, use_anim=True, automatic_bone_orientation=False)
+        return r.fps / r.fps_base          # the importer sets the scene to the file's rate and keys whole frames at it
+    bpy.ops.import_scene.gltf(filepath=path)
+    return bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+
+
 def _q(m):
     return m.to_3x3().normalized().to_quaternion()
 
@@ -39,7 +70,10 @@ class Source:
     def __init__(self, path, bone_map='ue_mannequin'):
         self.map = MAPS[bone_map] if isinstance(bone_map, str) else bone_map
         before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=path)
+        r = bpy.context.scene.render
+        rate = (r.fps, r.fps_base)
+        self.fps = load(path)
+        r.fps, r.fps_base = rate
         self.objects = [o for o in bpy.data.objects if o not in before]
         self.arm = next(o for o in self.objects if o.type == 'ARMATURE')
         ad = self.arm.animation_data
@@ -50,14 +84,19 @@ class Source:
         self.arm.animation_data_create().action = self.action
         f0, f1 = self.action.frame_range
         self.f0, self.f1 = float(f0), float(f1)
-        self.fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
         self.duration = (self.f1 - self.f0) / self.fps
         # props parented under a bone (e.g. the sword under hand_r): meshes whose parent chain hits the armature
         self.props = [o for o in self.objects if o.type == 'MESH' and o.parent is not None and o.parent_type == 'BONE'
                       or (o.type == 'MESH' and o.parent is not None and o.parent.type == 'EMPTY' and o.parent.parent_type == 'BONE')]
         mw = self.arm.matrix_world
         bones = self.arm.data.bones
-        self.rest = {b.name: mw @ b.matrix_local for b in bones}
+        self.names = bone_names([b.name for b in bones])
+        self.rest = {self.names[b.name]: mw @ b.matrix_local for b in bones}
+        # rotations are measured from the rest pose; an FBX without a body has none and rests in some frame of the clip
+        if path.lower().endswith('.fbx') and {'hand_l', 'upperarm_l'} <= self.rest.keys():
+            arm = (self.rest['hand_l'].translation - self.rest['upperarm_l'].translation).normalized()
+            if arm.x < 0.6:
+                raise ValueError(f"{os.path.basename(path)}: no neutral pose in the file. Download it again with 'With Skin'.")
 
     def evaluate(self, t):
         """Pose at time t (seconds from the clip start): world matrices of every source bone."""
@@ -65,7 +104,7 @@ class Source:
         f = self.f0 + t * self.fps
         sc.frame_set(int(np.floor(f)), subframe=float(f - np.floor(f)))
         mw = self.arm.matrix_world
-        return {pb.name: mw @ pb.matrix for pb in self.arm.pose.bones}
+        return {self.names[pb.name]: mw @ pb.matrix for pb in self.arm.pose.bones}
 
     def prop_axes(self):
         """Principal axes of the carried prop at the current frame: (grip point, long axis toward the far end,
@@ -135,6 +174,12 @@ def sample(src, poser, t, C, scale):
             W[n] = Wp
     disp = M['pelvis'].translation - src.rest['pelvis'].translation
     return rot, disp, W
+
+
+def mirror_pose(rot, disp):
+    """Swap left and right: a sideways-right clip becomes sideways-left (our rig is symmetric about x = 0)."""
+    swap = lambda n: 'Right' + n[4:] if n.startswith('Left') else 'Left' + n[5:] if n.startswith('Right') else n
+    return ({swap(n): Quaternion((q.w, q.x, -q.y, -q.z)) for n, q in rot.items()}, Vector((-disp.x, disp.y, disp.z)))
 
 
 def foot_heights(src, t):

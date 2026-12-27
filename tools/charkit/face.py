@@ -51,6 +51,7 @@ class Face:
     # surface
     age: float = 0.25              # forehead lines, crow's feet, under-eye
     ear_size: float = 1.0
+    lines: bool = True             # False: no surface strokes at all (folds, creases, crow's feet): a face without age
 
     EYE_R = 0.0122
 
@@ -232,6 +233,8 @@ class Face:
 
     def _strokes(self, f):
         """Surface detail laid on with brush strokes projected from the front."""
+        if not self.lines:
+            return f
         H, k = self.H, self.k
         es, nl, ag = self.eye_spacing, self.nasolabial, self.age
         carve = []

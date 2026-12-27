@@ -18,7 +18,11 @@ class Piece:
     density_regions: list = field(default_factory=list)  # [(lo, hi, weight)] boxes with their own density
     keep_regions: list = field(default_factory=list)     # [(lo, hi, tris)] boxes decimated to their own budget
     primitive: Optional[Callable] = None   # Blender-side builder instead of an SDF (e.g. 'eyes')
+    # (bone, w0, w1, z0, z1): pull skin weights toward one bone, by w0 at height z0 ramping to w1 at z1 (world z),
+    # e.g. a face that must stay rigid with its eyeballs, or a skirt that should follow the thighs only partly
+    anchor: Optional[tuple] = None
     hi_subdiv: int = 0                     # midpoint-subdivide bake sources before painting (crisper paint)
+    drive: Optional[Callable] = None       # props: (points) -> 0..1, how far each vertex follows the prop's `drives`
 
 
 @dataclass
@@ -97,14 +101,19 @@ class Prop:
         'pixel': dict(res=256, colors=32, contrast=1.08, saturation=1.0),
         'outline': dict(width=0.009, color=(0.05, 0.035, 0.03)),
     })
+    # moving parts as morph targets: {name: direction in socket space}; influence 1.0 moves a vertex by direction * its
+    # piece's `drive` weight (metres), so game code can put e.g. a slingshot pouch exactly where the hand is
+    drives: dict = field(default_factory=dict)
+    meta: dict = field(default_factory=dict)          # extra facts for the runtime JSON (attachment points, limits)
     body = None
     kind = 'prop'
 
 
 def load(name, root):
-    """Load assets/characters/<name>/spec.py (CHARACTER) or assets/props/<name>/spec.py (PROP)."""
+    """Load assets/characters/<name>/spec.py (CHARACTER), assets/props/<name>/spec.py (PROP) or
+    assets/environment/<name>/spec.py (KIT)."""
     import importlib.util, os
-    for folder, attr in (("characters", "CHARACTER"), ("props", "PROP")):
+    for folder, attr in (("characters", "CHARACTER"), ("props", "PROP"), ("environment", "KIT")):
         path = os.path.join(root, "assets", folder, name, "spec.py")
         if os.path.exists(path):
             sp = importlib.util.spec_from_file_location(f"spec_{name}", path)

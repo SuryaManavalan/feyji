@@ -41,6 +41,8 @@ class Humanoid:
     hip_width: float = 1.0
     chest: float = 1.0          # rib-cage girth
     waist: float = 1.0
+    pecs: float = 1.0           # chest plate depth (low = flat, sunken chest)
+    upper_chest: float = 0.0    # fills the step between ribs and collar (rounded, hunched backs; 0 = off)
     belly: float = 1.0          # abdomen forward bulge
     seat: float = 1.0           # glutes
     # limbs
@@ -51,6 +53,15 @@ class Humanoid:
     neck_girth: float = 1.0
     hand_size: float = 1.0
     foot_size: float = 1.0
+    head_size: float = 1.0
+    finger_length: float = 1.0
+    phalanges: tuple = (0.44, 0.31, 0.25)   # finger segment lengths (fractions); add one for an uncanny extra joint
+    knuckles: float = 0.0       # bony swelling at every finger joint (0 = off)
+    # sculpt layers (body, sdf) -> sdf laid on the finished body below the head (see anatomy.py: ribs, scapulae, ...)
+    details: tuple = ()
+    # soft-tissue layers (body, torso sdf) -> sdf that are part of the torso itself, so garments drape over them too
+    # (anatomy.py: paunch, soft_chest, ...). They must not call body.torso_sdf().
+    soft: tuple = ()
     arm_angle: float = 36.0     # A-pose, degrees from vertical
     face: Face = field(default_factory=Face)
 
@@ -88,9 +99,11 @@ class Humanoid:
         P['wrist'] = P['elbow'] + self.ARM_DIR * fa
         hs = k * self.hand_size
         P['knuckle'] = P['wrist'] + self.HAND_DIR * 0.098 * hs
-        P['fingertip'] = P['wrist'] + self.HAND_DIR * 0.19 * hs
+        P['fingertip'] = P['wrist'] + self.HAND_DIR * (0.098 + 0.092 * self.finger_length) * hs
         self.P = P
-        self.face.attach(P['head'], k)
+        # a scaled head grows from the chin up, so the neck joint stays put
+        self.face.attach(P['head'] + A(0, 0, 0.10 * k * (self.head_size - 1)), k * self.head_size)
+        P['headtop'] = P['headtop'] + A(0, 0, 0.21 * k * (self.head_size - 1))
 
     def L(self, name, s=1):
         """Landmark for side s (+1 left, -1 right)."""
@@ -122,7 +135,9 @@ class Humanoid:
                      0.045 * k * self.muscle, 0.030 * k),                                           # trap
             ]
         t = U(t, *parts, k=0.045 * k)
-        t = U(t, ellipsoid(T(0, -0.050, 1.318), A(0.150 * cw, 0.056, 0.072) * k), k=0.02 * k)     # chest plate
+        t = U(t, ellipsoid(T(0, -0.050, 1.318), A(0.150 * cw, 0.056 * self.pecs, 0.072) * k), k=0.02 * k)     # chest plate
+        if self.upper_chest:
+            t = U(t, ellipsoid(T(0, -0.022, 1.375), A(0.128 * cw, 0.062 * self.upper_chest, 0.075) * k), k=0.035 * k)
         t = SUB(t, capsule(T(0, -0.118, 1.36), T(0, -0.112, 1.27), 0.006 * k), k=0.012 * k)          # sternum
         t = U(t, ellipsoid(T(0, -0.030 * self.belly, 1.115), A(0.100, 0.060 * self.belly, 0.090) * k), k=0.04 * k)
         clav = [capsule(side(T(0.03, -0.048, 1.440), s), side(T(0.155 * self.shoulder_width, -0.012, 1.445), s),
@@ -131,6 +146,8 @@ class Humanoid:
         if with_neck:
             ng = self.neck_girth * k
             t = U(t, cone(T(0, 0.012, 1.40), T(0, 0.020, 1.565), 0.063 * ng, 0.056 * ng), k=0.035 * k)
+        for layer in self.soft:
+            t = layer(self, t)
         return t
 
     def forearm_sdf(self, s):
@@ -186,6 +203,14 @@ class Humanoid:
         foot = U(foot, *toes, k=0.010 * k)
         return INT(foot, plane((0, 0, -1), 0.0), k=0.004 * k)            # flat sole on the ground
 
+    def hand_frame(self, s):
+        """(wrist, grip centre, palm normal) of a hand in the rest pose: the frame of a hand socket."""
+        wr, down, hs = self.L('wrist', s), self.hand_dir(s), self.k * self.hand_size
+        out = nrm(np.cross(down, A(0, -1, 0)))
+        if out @ A(-s, 0, 0) < 0:
+            out = -out
+        return wr, wr + (down * 0.068 + out * 0.026) * hs, out
+
     def hand_sdf(self, s, curl=0.16):
         k = self.k * self.hand_size
         wr, down = self.L('wrist', s), self.hand_dir(s)
@@ -202,10 +227,14 @@ class Humanoid:
         for off, L, r in ((-0.028, 0.086, 0.0095), (-0.0095, 0.095, 0.0098), (0.0095, 0.089, 0.0093),
                           (0.027, 0.071, 0.0082)):
             pts, d = [wr + (down * 0.093 + fwd * off) * k], down.copy()
-            for frac in (0.44, 0.31, 0.25):
+            L = L * self.finger_length
+            for frac in self.phalanges:
                 d = nrm(d + out * curl)
                 pts.append(pts[-1] + d * L * frac * k)
-            fingers.append(chain(pts, [r * k, r * 0.92 * k, r * 0.84 * k, r * 0.76 * k]))
+            taper = 0.24 / len(self.phalanges)
+            fingers.append(chain(pts, [r * (1 - taper * i) * k for i in range(len(pts))]))
+            if self.knuckles:
+                fingers += [sphere(q - out * 0.0018 * k, r * (1.06 + 0.14 * self.knuckles) * k) for q in pts[:-1]]
         tb = wr + (down * 0.030 + fwd * 0.030 + out * 0.010) * k
         td = nrm(down * 0.75 + fwd * 0.55 + out * 0.35)
         td2 = nrm(td + out * 0.35)
@@ -220,6 +249,8 @@ class Humanoid:
             limbs += [self.arm_sdf(s), self.leg_sdf(s)]
         b = U(b, *limbs, k=0.03 * self.k)
         b = U(b, self.hand_sdf(1), self.hand_sdf(-1), k=0.012 * self.k)
+        for layer in self.details:
+            b = layer(self, b)
         return U(b, self.face.sdf(), k=0.03 * self.k)
 
     def split_at_neck(self, z=1.50, overlap=0.015, shrink=0.0006):
@@ -242,8 +273,14 @@ class Humanoid:
     # ------------------------------------------------------------ meshing regions
     def bbox(self, pad=0.04):
         xs = max(abs(self.P['fingertip'][0]), abs(self.P['wrist'][0])) + pad
-        return (-xs, -0.20 * self.k - pad, -0.01), (xs, 0.17 * self.k + pad, self.P['headtop'][2] + 0.04)
+        front = -0.20 * self.k
+        if self.soft:                                   # a belly may stand out further than any other body's front
+            zs = np.linspace(self.T(0, 0, 0.92)[2], self.T(0, 0, 1.40)[2], 25)
+            hits = project(self.torso_sdf(with_neck=False), [(0, -0.6, z) for z in zs], (0, 1, 0), back=0, tmax=0.7, step=0.002)
+            front = min(front, float(hits[hits[:, 1] > -0.59][:, 1].min()) - 0.03)
+        return (-xs, front - pad, -0.01), (xs, 0.17 * self.k + pad, self.P['headtop'][2] + 0.04)
 
     def head_box(self):
         c = self.P['head']
-        return c + A(-0.10, -0.135, -0.155) * self.k, c + A(0.10, 0.125, 0.145) * self.k
+        h = self.k * self.head_size
+        return c + A(-0.10, -0.135, -0.155) * h, c + A(0.10, 0.125, 0.145) * h

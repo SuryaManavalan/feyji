@@ -3,6 +3,9 @@ usage: .venv/bin/python tools/charkit/lab.py <character> <target> [--step 0.0016
 targets: face (head SDF only, in the head box; skips the body for speed) | any piece name
 Render with: tools/blender/run.sh tools/blender/lab_render.py <character> <target>"""
 import os, sys, time
+for _v in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS'):      # many tiny arrays: BLAS threads only fight each other
+    os.environ.setdefault(_v, '1')
+os.environ.setdefault('CHARKIT_JOBS', str(max(1, min(12, (os.cpu_count() or 2) - 4))))     # sdf._pmap
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from charkit.sdf import mesh, auto_box

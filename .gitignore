@@ -7,3 +7,6 @@ dist/
 # whiteboard scratch (./wb)
 boards/*/.wb/
 boards/**/*.tmp
+
+# source clips whose licence forbids passing on the raw files (Mixamo): this repo is public
+assets/anims/private/
