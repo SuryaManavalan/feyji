@@ -35,6 +35,7 @@ import { HealthSystem } from './gameplay/systems/HealthSystem.js';
 import { HuntSystem, startHunt } from './gameplay/modes/hunt.js';
 import { HUNTS } from './content/hunts.js';
 import { CombatFeedbackView } from './render/CombatFeedbackView.js';
+import { MovementFxView } from './render/MovementFxView.js';
 import { CombatHud } from './ui/CombatHud.js';
 import { EndScreen } from './ui/EndScreen.js';
 import { OptionsMenu } from './ui/OptionsMenu.js';
@@ -82,6 +83,7 @@ game.addSystem(new PhysicsSystem());        // physics
 game.addSystem(new IntentSystem());         // postSim
 game.addSystem(new AnimationSystem());      // animate
 game.addSystem(new CombatFeedbackView());   // animate (after the pose: hit bursts, flashes, the dead fall)
+game.addSystem(new MovementFxView());      // animate (dust and wind: jumps, slide jumps, landings, slides)
 game.addSystem(new ProjectileViewSystem()); // animate
 game.addSystem(new RangedViewSystem());     // animate (after the pose: reads the drawing hand)
 bindEquipmentView(game);
