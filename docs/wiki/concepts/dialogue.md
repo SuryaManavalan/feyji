@@ -24,3 +24,8 @@ TL;DR: write what someone says in `src/content/dialogue.js`, put them in the lev
 - **Friends:** the `friend` tag means no damage, no knockback, no soft lock, no bars. They never get the `npc` tag: that one brings cannibal screams.
 - **People take up room:** characters don't collide with each other in the physics; the talk system pushes the player out of whoever stands there.
 - The test walks every tree: unreachable nodes, dead ends, unknown conditions, flags nobody sets, lines too long for the panel.
+
+## How people talk
+The user (2026-12-27): lines were too vague, all analogy. Say things outright: who, what, where, why. Every answer must answer its question; no riddles or
+metaphors for the spirit, the cannibals or the shrine. Before the last kill the crew know only *that* there is a curse on it; after it Sattan explains the rule.
+The hero has no opening line (`REMARKS` in `src/content/voices.js`): the user asked for it to go.

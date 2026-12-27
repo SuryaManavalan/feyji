@@ -12,6 +12,7 @@ export const Intent = () => ({
   aimDir: null,                    // Vector3: the aim ray direction (null = from aimYaw / aimPitch)
   held: new Set(),                 // 'sprint' | 'crouch' | 'aim' | 'fire' | ...
   pressed: new Set(),              // edge-triggered this step
+  skip: false,                     // end the cutscene (CutsceneSystem)
   talk: null,                      // in a talk (DialogueSystem): 'next' | {choose: option index} | 'leave'
   equip: undefined,                // item id | null (empty hands) | undefined (no request)
 });

@@ -96,8 +96,8 @@ check('what they shout about', callFor('calm', 'scurry') === 'notice' && callFor
   game.events.emit('health.change', { id: a, hp: 60, amount: 0 }); game.events.emit('health.change', { id: me, hp: 60, amount: 10 }); check('  healing and the hero do not', said.length === 4);
   sys.later = []; said.length = 1; said[0].mood = null;
   W.get(a, 'health').dead = true; sys.last.clear(); sys.any = -99; game.events.emit('npc.state', { id: a, from: 'calm', to: 'scurry' }); check('the dead say nothing', said.length === 1);
-  game.events.emit('hunt.start', { total: 1 }); sys.update(game); const before = said.length; game.time = (game.time ?? 0) + 10; sys.queue.forEach((q) => { q.at = 0; }); sys.update(game);
-  check('the hero remarks on the hunt, a moment later', before === 1 && said.at(-1).id === me && said.at(-1).voice === 'warrior' && REMARKS['hunt.start'].lines.includes(said.at(-1).text)); }
+  game.events.emit('hunt.start', { total: 1 }); game.events.emit('hunt.build', {}); sys.update(game); const before = said.length; game.time = (game.time ?? 0) + 10; sys.queue.forEach((q) => { q.at = 0; }); sys.update(game);
+  check('the hero remarks on the last kill, a moment later, and says nothing at the start', before === 1 && said.at(-1).id === me && said.at(-1).voice === 'warrior' && !REMARKS['hunt.start'] && REMARKS['hunt.build'].lines.includes(said.at(-1).text)); }
 
 for (const r of results) console.log(r[0], r[1].padEnd(70), r[2]);
 const bad = results.filter((r) => r[0] === 'FAIL').length; console.log(`${bad} failures of ${results.length}`); process.exit(bad ? 1 : 0);

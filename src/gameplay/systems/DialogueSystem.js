@@ -115,6 +115,7 @@ export class DialogueSystem {
     return best;
   }
   update(game) {
+    if (game.services.cutscene?.active) { this.S.focus = null; return; }
     const W = game.world, S = this.S, P = W.first('localPlayer', 'body', 'intent');
     if (S.active && !(W.has(S.active.id, 'talk') && W.has(S.active.who, 'intent') && !W.get(S.active.who, 'health')?.dead)) this.end(game, 'broken');
     if (P) {

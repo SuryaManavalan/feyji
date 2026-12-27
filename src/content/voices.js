@@ -49,7 +49,6 @@ export const PAIN = { heavy: 30, every: 0.22, ref: 11, range: 55, laugh: { chanc
 
 // What the player's character says when something happens: event -> lines (one at random). `after` s.
 export const REMARKS = {
-  'hunt.start': { after: 5, lines: ['So this is the island... Keep the ship ready. I will find them.'] },
   'hunt.build': { after: 1.5, lines: ['It is done. Now, the shrine. The stone must stand again.'] },
   'build.complete': { after: 3, lines: ['There. After so many years, it stands!'] },
 };

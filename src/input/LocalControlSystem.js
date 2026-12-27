@@ -14,6 +14,7 @@ export class LocalControlSystem {
     input.update(dt, local ? W.get(local[0], 'mover')?.aiming : false);
     if (!local) return;
     const [id, , I] = local;
+    if (game.services.cutscene?.active) { I.move.set(0, 0); I.held.clear(); I.pressed.clear(); return; }      // ui/CutsceneView.js reads the skip key
     // in a talk the same keys turn pages and pick answers (ui/DialogueView.js writes Intent.talk)
     if (game.services.dialogue?.active) { I.move.set(0, 0); I.held.clear(); I.pressed.clear(); I.aimYaw = THREE.MathUtils.degToRad(cam.yaw); I.aimPitch = 0; return; }
     cam.look(input.lookDelta.x, input.lookDelta.y);

@@ -16,7 +16,4 @@ Not changed yet; for the user to decide.
 
 | where | says | canon |
 |---|---|---|
-| `src/content/hunts.js` end screen | "The spirit is banished" | it is imprisoned, not gone |
-| `src/content/dialogue.js` master | a private errand; an island "nobody writes on their charts" | a state mission to islands known for years |
-| `src/content/dialogue.js` helmsman | the stone "would not stay" while cannibals live | the danger is what happens to whoever kills the last one |
 | music (`src/content/audio.js`) | joyful between swells; the dread has its own music | should sour as the spirit nears |

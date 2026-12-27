@@ -40,3 +40,6 @@ four sailors from shared parts for everyday people (`tools/charkit/people.py`: s
 
 ## [2026-12-27] ingest | The dread as a trip
 [Dread](concepts/dread.md): the world folds into patterns of itself, visions of a ray-marched entity, its own diminished music. [Research](sources/psychedelic-spaces-research.md).
+
+## [2026-12-27] ingest | Cutscenes
+[Cutscenes](concepts/cutscenes.md): shots and cues as data, a clock, a camera and a view; the arrival opens the hunt. Mocap talking for all four of the crew.

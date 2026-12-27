@@ -13,6 +13,7 @@ export class NpcBrainSystem {
     });
   }
   update(game, h) {
+    if (game.services.cutscene?.active) return;             // nobody hunts anybody during a scene
     const W = game.world;
     for (const [id, B, I] of W.query('brain', 'intent')) {
       const beh = BEHAVIORS[B.kind], body = W.get(id, 'body'), m = W.get(id, 'mover');

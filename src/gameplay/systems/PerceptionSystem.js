@@ -28,6 +28,7 @@ export class PerceptionSystem {
   steps = 0;
   concealHz = 2;
   update(game, h) {
+    if (game.services.cutscene?.active) return;
     const W = game.world;
     this.steps++;
     for (const [id, P, body] of W.query('perception', 'body')) {

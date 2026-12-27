@@ -39,6 +39,9 @@ import { Foliage } from './world/foliage.js';
 import { FOLIAGE } from './content/foliage.js';
 import { HealthSystem } from './gameplay/systems/HealthSystem.js';
 import { DialogueSystem } from './gameplay/systems/DialogueSystem.js';
+import { CutsceneSystem } from './gameplay/systems/CutsceneSystem.js';
+import { CutsceneCamera } from './camera/CutsceneCamera.js';
+import { CutsceneView } from './ui/CutsceneView.js';
 import { HuntSystem, startHunt } from './gameplay/modes/hunt.js';
 import { DreadSystem } from './gameplay/systems/DreadSystem.js';
 import { DreadView } from './render/dread/DreadView.js';
@@ -94,6 +97,7 @@ game.addSystem(new HealthSystem());         // sim (first: damage -> hp, death; 
 game.addSystem(new HuntSystem());           // sim (the game loop: quarry left, the player's respawn)
 game.addSystem(new DreadSystem());          // sim (the spirit at the back of the mind: when it swells and lets go)
 game.addSystem(new DialogueSystem());       // sim (before anything reads the player's Intent: a talk holds it back)
+game.addSystem(new CutsceneSystem());       // sim (a scene's clock; after the talks, which it holds back)
 game.addSystem(new PerceptionSystem());     // sim (what NPCs see and hear, and whether they're seen)
 game.addSystem(new NpcBrainSystem());       // sim (NPC brains write their Intent, like a player's controller)
 game.addSystem(new EquipmentSystem());      // sim
@@ -121,6 +125,7 @@ game.addSystem(new BuildViewSystem());      // animate
 game.addSystem(new RangedViewSystem());     // animate (after the pose: reads the drawing hand)
 bindEquipmentView(game);
 game.addSystem(new CameraSystem());         // camera
+game.addSystem(new CutsceneCamera());       // camera (a scene's shots, over the player's camera)
 game.addSystem(new DreadView());            // camera (the dread: the world folds into patterns, and what comes through)
 game.addSystem(new RenderSystem());         // render
 game.addSystem(new PromptViewSystem());     // ui
@@ -133,6 +138,7 @@ game.addSystem(new DreadSounds());          // ui (one footstep too many)
 game.addSystem(new AmbienceSystem());       // ui (jungle, sea, fires)
 game.addSystem(new VoiceSystem());          // ui (who says what, when)
 game.addSystem(new DialogueView());         // ui (the talk: words, answers, the keys for them)
+game.addSystem(new CutsceneView());         // ui (bars, subtitles, the crew's clips, skip)
 game.addSystem(new SpeechView());           // ui (what is said, letter by letter)
 game.addSystem(new OptionsMenu());          // ui (Esc: controls, settings, pause, restart)
 if (PARAMS.get('debug') === 'ai') game.addSystem(new NpcDebugView());   // ui
@@ -145,6 +151,9 @@ try {
     const H = HUNTS[PARAMS.get('hunt') || 'island'];
     await startHunt(game, H, { character: CHARACTER });
     game.service('camera').yaw = H.start.facing * 180 / Math.PI;
+    // the opening scene: once per visit (not after 'play again'), not in automated browsers; ?intro=1 / 0 decides
+    const intro = PARAMS.get('intro') ?? (navigator.webdriver || sessionStorage.getItem('intro') ? '0' : '1');
+    if (H.intro && intro !== '0') { sessionStorage.setItem('intro', '1'); game.service('cutscene').play(H.intro); }
   } else {
     const facing = 0;
     await spawnCharacter(game, CHARACTER, { position: level.spawn, facing, tags: { localPlayer: {} } });

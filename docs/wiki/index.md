@@ -9,6 +9,7 @@
 _how a subsystem works_
 
 - [Animation layering](concepts/animation-layering.md): How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.
+- [Cutscenes](concepts/cutscenes.md): Scenes are data (shots and cues); a simulation clock, a camera on top of the player's, and a view for words and clips.
 - [Destructible scenery](concepts/destruction.md): One energy model for blows, shots and falling weight; materials decide what bounces off, models come apart into measured pieces that are rigid bodies.
 - [Dialogue](concepts/dialogue.md): Talks are data trees run by a simulation system through Intent; the panel, the voice and the gestures only show them.
 - [Dragging things and building sites (the shrine)](concepts/dragging-and-building.md): Empty hands + hold fire drags any loose or rigid thing; sites in content take pieces that are let go near their slot, which is how the lingam finishes the shrine.

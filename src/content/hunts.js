@@ -14,6 +14,7 @@ import { crew } from './crew.js';
 export const HUNTS = {
   island: {
     title: 'Hunt the islanders',
+    intro: 'arrival',                          // the scene it opens with (content/cutscenes.js)
     // the beach where the path from the masonry yard (the temple builders' supplies) comes down to the sea
     // just off the ship's plank (world/island/landing.js), its bow in view
     start: { at: [26, -24], facing: -0.2 },
@@ -38,6 +39,6 @@ export const HUNTS = {
       objective: 'Raise the shrine: carry the lingam from the masonry yard to the temple',
       locked: 'The islanders still live. Hunt them all first.',
     },
-    end: { title: 'The spirit is banished', text: 'The islanders are dead and the shrine stands. The island is quiet.' },
+    end: { title: 'The spirit is trapped', text: 'All the cannibals are dead. The shrine is rebuilt, and it holds the spirit under the lingam.' },
   },
 };
