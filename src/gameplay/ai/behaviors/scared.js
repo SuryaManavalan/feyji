@@ -1,19 +1,24 @@
-// Variant 1, the scared islander: never takes a fair fight. It scurries away from a player who can see it,
-// hides where it can't be seen, and creeps back to strike only when it thinks it's unseen and the player's back
-// is turned; then it runs again.
+// Variant 1, the scared islander: never takes a fair fight, and doesn't run about in the open either. It hides
+// (crouched in a bush, behind a rock), scurries from one hiding place to the next when it's spotted, creeps up
+// cover to cover while the player isn't looking, and goes in for the attack only from behind; then it scurries
+// off to hide again.
 //
-//   calm   --notices the player-------------------------------------------> wary
-//   wary   (crouched, frozen, watching)  --seen / player close-----------> flee
-//   flee   (sprint to cover the player can't see)  --there, unseen------> hide
-//   hide   (crouched, watching)  --unseen a while, back turned, near----> stalk
-//   stalk  (creeps up behind)  --seen / player turns----------------------> flee
-//                              (not once it's within `commit` of a turned back: an attacker showing at
-//                              the bottom of a third-person screen just before the hit is fair warning)
-//                              --in reach-----------------------------------> strike
-//   strike (one combo, then runs)  ----------------------------------------> flee
-//   any    --hit---------------------------------------------------------------> flee
+//   calm    idles and potters near home; a glimpse or a sound stops it to look  --notices the player--> wary
+//   wary    freezes, crouched, watching  --spotted / exposed & player coming---------> scurry
+//                                        --already well hidden-----------------------> hide
+//   scurry  a short dash to the best hiding spot (bush, far side of a rock)  --there---> hide
+//   hide    crouched, still, peeking at the player
+//             --spotted clearly / found out (its spot no longer hides it) / too close-> scurry
+//             --unseen a while and the player's back is turned (bolder each second)--> stalk
+//             --the player passes close with its back turned------------------------> attack
+//   stalk   cover to cover toward the player, pausing in each   --spotted-----------> scurry
+//             --close behind a turned back---------------------------------------------> attack
+//   attack  rushes the player's back, one combo   ------------------------------------> scurry
+//   any     --hit-------------------------------------------------------------------------> scurry
 //
-// "Seen" is perception.seen (on the player's screen, nothing in between); "looked at" adds perception.watched.
+// It never knows the player's screen. It judges from what it can see itself: perception.thinksSeen (the player's
+// gaze toward it x how exposed it is, lagging and sometimes wrong), .exposure (how visible it would be if the
+// player looked its way: solid cover blocks, foliage dims), .facingAway (the player's back, when last seen).
 import * as THREE from 'three';
 import { steer, stop, lookAt, rand } from '../steer.js';
 import { findCover } from '../cover.js';
@@ -21,94 +26,126 @@ import { viewOf } from '../perception.js';
 
 export const defaults = {
   notice: 0.35,           // awareness at which it notices the player (calm -> wary)
-  forget: 0.12,           // awareness below which it calms down
-  spotted: 0.25,          // watched (closeness to the player's screen centre) that counts as being looked at
-  closeFlee: 6,           // m: seen this close always sends it running
-  courage: 2.0,           // s unseen before it dares to creep up
-  stalkRange: 22,         // m: only creeps up on a player this near
-  commit: 3.5,            // m: this close behind a turned back it goes through with it, even if it pops on screen
-  reach: 1.2,             // m: strikes from here (its fists / rock)
-  combo: 2,               // strikes per attack before it runs
-  safe: 28,               // m: this far and unseen, it stops running
-  coverEvery: 1.0,        // s between cover searches while fleeing
-  wander: 5,              // m around home while calm
+  forget: 0.1,            // awareness below which it calms down
+  spotted: 0.4,           // perception.thinksSeen at which it believes it's been spotted
+  unnoticed: 0.2,         // ... and below which it believes it isn't being looked at
+  closeFlee: 3.5,         // m: the player this close and not turned away: it bolts
+  exposed: 0.55,          // its spot's exposure above this means it's no longer hidden
+  courage: 2.5,           // s unseen before it may start creeping up
+  boldness: 0.25,         // per second after that: chance it starts the stalk
+  stalkRange: 24,         // m: only creeps up on a player this near
+  rush: 6,                // m behind a turned back: it goes in for the attack
+  commit: 3.5,            // m: this close in the attack it goes through with it even if it shows on screen
+  reach: 1.2,             // m: strikes from here
+  combo: 2,               // strikes per attack
+  pause: [0.6, 1.6],      // s it waits in each cover while stalking
+  scurryMax: 4,           // s: a dash that hasn't arrived by then looks for somewhere nearer
+  wander: 4,              // m around home while calm
+  calmDown: 0.04,         // fear lost per second (spotted or hit = 1): it only calms down once fear is low too
 };
 
 export const initial = 'calm';
 
 const threatOf = (game, P) => (P.target != null ? game.world.get(P.target, 'body') : null);
-const seenNow = (P, c) => P.seen > 0 && (P.watched >= c.spotted || P.dist < c.closeFlee);
+// it believes it's been spotted (perception.thinksSeen: read off the player's gaze, never the player's screen),
+// or the player is right there facing it
+const spotted = (P, c) => P.thinksSeen >= c.spotted || (P.dist < c.closeFlee && !P.facingAway && P.sees > 0.3);
+const between = (B, [a, b]) => a + rand(B.nav) * (b - a);
+
+// find a hiding spot (away) or the next cover in (toward) and remember it
+function pick(game, id, B, P, mode) {
+  const view = viewOf(game, P.target, P.watchCone, { camera: true });
+  const spot = findCover(game, id, view, { mode, mem: B.nav, exclude: B.mem.spot });
+  B.goal = spot?.point ?? null; B.mem.spot = spot?.point ?? null; B.mem.spotKind = spot?.kind ?? null;
+  return spot;
+}
 
 export function update(ctx) {
   const { game, id, I, B, P, body, cb } = ctx, c = B.cfg, t = B.time - B.since;
   const tb = threatOf(game, P);
   const hurt = B.mem.hurtAt != null && B.time - B.mem.hurtAt < 0.2;
-  if (hurt && B.state !== 'flee') return 'flee';
+  if (hurt && B.state !== 'scurry' && tb) return 'scurry';
+  const watch = () => { if (P.lastSeen) lookAt(I, body, P.lastSeen.clone().setY(P.lastSeen.y + 1.2)); };
+  // fear: a scare (spotted, hit) fills it, it ebbs slowly; calm needs both fear and awareness low
+  B.mem.fear = Math.max(0, (B.mem.fear ?? 0) - c.calmDown * ctx.h);
+  if (hurt || spotted(P, c)) B.mem.fear = 1;
+  const settled = P.awareness < c.forget && B.mem.fear < 0.2;
 
   switch (B.state) {
     case 'calm': {
-      if (P.awareness >= c.notice) return seenNow(P, c) ? 'flee' : 'wary';
-      if (!B.goal || t > (B.mem.wanderFor ?? 0)) {
+      if (P.awareness >= c.notice) return spotted(P, c) ? 'scurry' : 'wary';
+      // a glimpse or a sound: stop and look that way ("hm?")
+      if ((P.sees > 0 || P.heard) && P.awareness > 0.05) { stop(I); watch(); B.goal = null; B.mem.idleUntil = t + 2; return 'calm'; }
+      // potter about: stand a while, a short walk, stand again
+      B.mem.idleUntil ??= 1 + rand(B.nav) * 3;
+      if (!B.goal && t > B.mem.idleUntil) {
         const a = rand(B.nav) * Math.PI * 2, r = rand(B.nav) * c.wander;
         B.goal = new THREE.Vector3(B.home.x + Math.sin(a) * r, body.position.y, B.home.z + Math.cos(a) * r);
-        B.mem.wanderFor = t + 4 + rand(B.nav) * 4;
       }
-      steer(game, id, B.goal, { speed: 0.35 });
+      if (B.goal && steer(game, id, B.goal, { speed: 0.3 }).arrived) { B.goal = null; B.mem.idleUntil = t + 3 + rand(B.nav) * 5; }
       return 'calm';
     }
     case 'wary': {
-      stop(I); I.held.add('crouch');
-      if (P.lastSeen) lookAt(I, body, P.lastSeen);
-      if (seenNow(P, c) || (tb && P.dist < c.closeFlee * 0.7)) return 'flee';
-      if (P.awareness < c.forget) { B.home = body.position.clone(); return 'calm'; }
-      if (tb && P.unseenFor > c.courage && P.facingAway && P.dist < c.stalkRange) return 'stalk';
+      stop(I); I.held.add('crouch'); watch();
+      if (!tb) return settled ? 'calm' : 'wary';
+      if (spotted(P, c)) return 'scurry';
+      if (P.exposure < c.exposed * 0.7) return 'hide';                       // already somewhere it can't be seen
+      if (P.awareness > 0.6 && P.dist < c.stalkRange) return 'scurry';        // standing in the open: get under cover
+      if (settled) { B.home = body.position.clone(); return 'calm'; }
       return 'wary';
     }
-    case 'flee': {
+    case 'scurry': {
       if (!tb) return 'hide';
-      const view = viewOf(game, P.target, P.watchCone, { camera: true });
-      if (!B.goal || B.time - (B.mem.coverAt ?? -9) > c.coverEvery) {
-        const spot = findCover(game, id, view, { mem: B.nav });
-        B.goal = spot?.point ?? B.goal; B.mem.coverAt = B.time; B.mem.coverHidden = !!spot?.hidden;
-      }
-      const r = B.goal ? steer(game, id, B.goal, { sprint: true, arrive: 0.8 }) : { arrived: true };
-      if (P.unseenFor > 0.6 && (r.arrived || P.dist > c.safe)) return 'hide';
-      if (r.arrived) B.mem.coverAt = -9;                            // there but still seen: find somewhere else
-      return 'flee';
+      if (!B.goal || (t > c.scurryMax && !B.mem.retried)) { B.mem.retried = t > c.scurryMax; if (!pick(game, id, B, P, 'away')) return 'hide'; }
+      const r = steer(game, id, B.goal, { sprint: true, arrive: 0.5 });
+      // there, or out of sight in a good spot on the way: hide
+      if (r.arrived || (P.safeFor > 1 && P.exposure < c.exposed * 0.6 && t > 0.8)) { B.mem.retried = false; return 'hide'; }
+      return 'scurry';
     }
     case 'hide': {
-      stop(I); I.held.add('crouch');
-      if (P.lastSeen) lookAt(I, body, P.lastSeen);
-      if (seenNow(P, c) || (tb && P.dist < c.closeFlee * 0.5)) return 'flee';
-      if (tb && P.unseenFor > c.courage && P.facingAway && P.dist < c.stalkRange) return 'stalk';
-      if (P.awareness < c.forget) { B.home = body.position.clone(); return 'calm'; }
+      stop(I); I.held.add('crouch'); watch();
+      if (!tb) return settled ? 'calm' : 'hide';
+      if (spotted(P, c) && t > 0.3) return 'scurry';
+      // found out: its spot no longer hides it and the player is looking about its way (no cover anywhere: stay put)
+      if (P.exposure > c.exposed && P.thinksSeen > c.unnoticed && t > 1.5) return 'scurry';
+      // the player walks by with its back turned: ambush
+      if (P.facingAway && P.thinksSeen < c.unnoticed && P.dist < c.rush * 0.6) return 'attack';
+      if (P.safeFor > c.courage && P.facingAway && P.dist < c.stalkRange && rand(B.nav) < c.boldness * ctx.h) return 'stalk';
+      if (settled) { B.home = body.position.clone(); return 'calm'; }
       return 'hide';
     }
     case 'stalk': {
       if (!tb) return 'hide';
-      const committed = P.dist < c.commit && P.facingAway;
-      if (!committed && (seenNow(P, c) || (P.seen > 0 && !P.facingAway))) return 'flee';
-      // come up behind it: a point just back from where it's looking
-      const look = P.targetLook ?? new THREE.Vector3(0, 0, 1);
-      const behind = tb.position.clone().addScaledVector(look.clone().normalize(), -0.8);
-      if (P.dist <= c.reach + 0.3) return 'strike';
-      steer(game, id, P.dist < 5 ? tb.position : behind, { speed: 1, sprint: P.dist < 5, arrive: 0.1 });
+      if (spotted(P, c)) return 'scurry';
+      if (P.facingAway && P.dist < c.rush && P.thinksSeen < c.unnoticed) return 'attack';
+      // in a cover: wait a moment, peeking, then on to the next one in
+      if (B.mem.pauseUntil != null && B.time < B.mem.pauseUntil) { stop(I); I.held.add('crouch'); watch(); return 'stalk'; }
+      if (!B.goal) {
+        const spot = pick(game, id, B, P, 'toward');
+        if (!spot) B.goal = tb.position.clone();                             // no cover on the way in: creep straight
+      }
+      const crouch = P.dist < 12 || !P.facingAway;
+      const r = steer(game, id, B.goal, { speed: crouch ? 1 : 0.7, crouch, arrive: 0.5 });
+      if (r.arrived) { B.goal = null; B.mem.pauseUntil = B.time + between(B, c.pause); }
       return 'stalk';
     }
-    case 'strike': {
-      if (!tb) return 'flee';
-      lookAt(I, body, tb.position.clone().setY(tb.position.y + tb.height * 0.6));
-      if (P.dist > c.reach + 0.6) stop(I); else I.move.set(0, 0.2);
+    case 'attack': {
+      if (!tb) return 'scurry';
+      const committed = P.dist < c.commit && P.facingAway;
+      if (!committed && spotted(P, c) && !B.mem.swung) return 'scurry';
       B.mem.strikes ??= 0;
-      if (!cb?.attack && B.mem.strikes < c.combo && (t < 0.05 || B.mem.lastStrikeEnd != null)) {
-        I.pressed.add('fire'); B.mem.strikes++; B.mem.lastStrikeEnd = null;
+      if (P.dist > c.reach + 0.2 && !cb?.attack) {
+        steer(game, id, tb.position, { sprint: P.dist > 2.5, arrive: 0.1 });
+      } else {
+        lookAt(I, body, tb.position.clone().setY(tb.position.y + tb.height * 0.6));
+        I.move.set(0, 0.2);
+        if (!cb?.attack && B.mem.strikes < c.combo && !B.mem.waitEnd) { I.pressed.add('fire'); B.mem.strikes++; B.mem.waitEnd = true; B.mem.swung = true; }
       }
-      if (cb?.attack) B.mem.swinging = true;
-      else if (B.mem.swinging) { B.mem.swinging = false; B.mem.lastStrikeEnd = B.time; }
-      if ((B.mem.strikes >= c.combo && !cb?.attack && B.mem.lastStrikeEnd != null) || t > 2.5) {
-        B.mem.strikes = 0; B.mem.lastStrikeEnd = null; return 'flee';
-      }
-      return 'strike';
+      if (cb?.attack) B.mem.inSwing = true;
+      else if (B.mem.inSwing) { B.mem.inSwing = false; B.mem.waitEnd = false; }
+      const done = B.mem.strikes >= c.combo && !cb?.attack && !B.mem.inSwing;
+      if (done || t > 4) { B.mem.strikes = 0; B.mem.waitEnd = false; B.mem.swung = false; B.goal = null; return 'scurry'; }
+      return 'attack';
     }
   }
   return 'calm';

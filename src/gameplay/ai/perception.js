@@ -3,7 +3,8 @@
 //   NPC eyes: from the head along its facing, a wide peripheral cone (perception.sight)
 //   a player's eyes: the camera (intent.aimOrigin / aimDir) with the screen's field of view, so "seen" means
 //   "on the player's screen and not behind anything"
-// Character capsules don't block sight (only the world does). Pure functions: PerceptionSystem runs them.
+// Solid scenery blocks sight; foliage (the 'foliage' service, world/foliage.js) dims it, so sight is a scalar:
+// 0 (hidden) .. 1 (in plain view). Character capsules don't block it. Pure functions: PerceptionSystem runs them.
 import * as THREE from 'three';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -44,21 +45,52 @@ export function lineOfSight(physics, a, b) {
   return !physics.raycast(a, _n.divideScalar(dist), dist - 0.05);
 }
 
-// how much of a character the view sees: { vis (0..1, share of body samples seen), central (0..1, how close
-// to the view's centre the best-seen sample is), dist (m) }
+// how clearly a point shows from a point: 0 behind something solid, else what the foliage between lets through
+export function clarity(game, a, b) {
+  if (!lineOfSight(game.service('physics'), a, b)) return 0;
+  return game.services.foliage?.transmittance(a, b) ?? 1;
+}
+
+// how much of a character the view sees: { vis (0..1: mean clarity of its body samples inside the cone),
+// central (0..1: how near the view's centre its best-seen sample is), dist (m) }
 export function sight(game, view, targetId) {
-  const body = game.world.get(targetId, 'body'), physics = game.service('physics');
-  let seen = 0, central = 0;
+  const body = game.world.get(targetId, 'body');
+  let vis = 0, central = 0;
   for (const f of BODY_SAMPLES) {
     _p.copy(body.position).addScaledVector(UP, body.height * f);
     const c = inCone(view, _p);
-    if (c <= 0 || !lineOfSight(physics, view.eye, _p)) continue;
-    seen++; central = Math.max(central, c);
+    if (c <= 0) continue;
+    const k = clarity(game, view.eye, _p);
+    vis += k;
+    if (k > 0.3) central = Math.max(central, c);
   }
-  return { vis: seen / BODY_SAMPLES.length, central, dist: view.eye.distanceTo(body.position) };
+  return { vis: vis / BODY_SAMPLES.length, central, dist: view.eye.distanceTo(body.position) };
 }
 
-// is a world point hidden from a view? (outside its cone, or behind something)
-export function hiddenFrom(game, view, point) {
-  return inCone(view, point) <= 0 || !lineOfSight(game.service('physics'), view.eye, point);
+// how much of a character shows to an eye whichever way it looks (0 hidden .. 1 plain view): no cone, just lines
+export function bodyExposure(game, eye, id) {
+  const body = game.world.get(id, 'body');
+  let s = 0;
+  for (const f of BODY_SAMPLES) s += clarity(game, eye, _p.copy(body.position).addScaledVector(UP, body.height * f));
+  return s / BODY_SAMPLES.length;
+}
+
+// how exposed a world point is to a view (0 hidden .. 1 in plain view); hiddenFrom: barely visible
+export function exposure(game, view, point) {
+  return inCone(view, point) <= 0 ? 0 : clarity(game, view.eye, point);
+}
+export function hiddenFrom(game, view, point, under = 0.25) { return exposure(game, view, point) < under; }
+
+// how hidden a character is, whoever looks (0 in the open .. 1 buried in cover): the share of its body that
+// can't be seen by someone standing `dist` m away, averaged round the compass. Crouching lowers the samples.
+const _e = new THREE.Vector3();
+export function concealment(game, id, { dist = 8, dirs = 8, eye = 1.6 } = {}) {
+  const body = game.world.get(id, 'body'), p = body.position;
+  let seen = 0, n = 0;
+  for (let k = 0; k < dirs; k++) {
+    const a = (k / dirs) * Math.PI * 2;
+    _e.set(p.x + Math.sin(a) * dist, p.y + eye, p.z + Math.cos(a) * dist);
+    for (const f of BODY_SAMPLES) { seen += clarity(game, _e, _p.copy(p).addScaledVector(UP, body.height * f)); n++; }
+  }
+  return 1 - seen / n;
 }

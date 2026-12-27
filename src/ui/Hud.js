@@ -9,6 +9,7 @@ export class HudSystem {
     this.staminaFill = this.stamina?.firstElementChild;
     this.draw = document.getElementById('draw');
     this.ammo = document.getElementById('ammo');
+    this.hidden = document.getElementById('hidden');
     this.last = '';
   }
   update(game) {
@@ -19,6 +20,12 @@ export class HudSystem {
     const text = `${model.meta.name} · ${eq?.held ?? 'unarmed'} · ${input.locked ? 'Esc releases mouse' : 'click to play'}`;
     if (text !== this.last) this.state.textContent = this.last = text;
     this.crosshair?.classList.toggle('aim', !!m?.aiming);
+    // how hidden the player is (PerceptionSystem's concealment: in a bush, behind a rock), shown once it counts
+    if (this.hidden) {
+      const h = W.get(id, 'concealment')?.value ?? 0, k = Math.round(h * 10) / 10;
+      this.hidden.classList.toggle('show', h >= 0.25);
+      if (k !== this.hiddenLast) { this.hiddenLast = k; this.hidden.style.setProperty('--h', k); this.hidden.textContent = `hidden ${Math.round(k * 100)}%`; }
+    }
     // ranged: draw power ring and ammo
     const R = eq?.held ? game.registry('item').get(eq.held)?.ranged : null, cb = W.get(id, 'combat');
     if (this.draw) {

@@ -4,16 +4,29 @@
 //                      builds while it does (faster up close) and fades when it doesn't
 //   seen / watched     the threat sees it: it's on the threat's screen (watchCone, from the camera) and in clear
 //                      view; watched = how near the screen centre (being looked at, not just in frame)
-//   facingAway         the threat looks away from it (its back is turned, from its body)
+//                      Ground truth, for the debug view and tests: brains don't get to know the player's screen.
+//   thinksSeen         what it believes instead (0..1): read only from what it can see itself, the threat's gaze
+//                      (head direction: 1 looking straight at it, 0 past gaze.way degrees off) times how exposed it
+//                      is; lagging by gaze.react s and misjudged by up to gaze.misjudge. When it can't see the
+//                      threat it can't read its gaze: the belief holds and slowly ebbs. safeFor: s since it last
+//                      thought itself seen
+//   facingAway         it believes the threat's back is turned (read off its body when it last saw or heard it)
+//   exposure           how visible it would be if the threat looked its way (0 hidden .. 1 plain view; solid
+//                      cover blocks, foliage dims): how good its hiding place is against this threat
 //   lastSeen           where it last saw or heard the threat
+// Every character (players too) also gets `concealment` {value}: how hidden it is whoever looks (ai/perception
+// concealment: inside a bush, behind a rock), refreshed at concealHz.
 //   dist               flat distance, body to body (m)
 // Times (seenFor, unseenFor, sawFor, lostFor) are seconds since the state began. Brains read all of this.
 import * as THREE from 'three';
-import { viewOf, sight } from '../ai/perception.js';
+import { viewOf, sight, concealment, bodyExposure } from '../ai/perception.js';
+import { rand } from '../ai/steer.js';
+
 
 export class PerceptionSystem {
   phase = 'sim';
   steps = 0;
+  concealHz = 2;
   update(game, h) {
     const W = game.world;
     this.steps++;
@@ -21,6 +34,12 @@ export class PerceptionSystem {
       const every = Math.max(1, Math.round(1 / (h * P.hz)));
       if ((this.steps + id) % every) continue;
       this.sense(game, id, P, body, every * h);
+    }
+    const every = Math.max(1, Math.round(1 / (h * this.concealHz)));
+    for (const [id] of W.query('mover', 'body')) {
+      if ((this.steps + id * 7) % every) continue;
+      const C = W.get(id, 'concealment') ?? W.add(id, 'concealment', { value: 0 });
+      C.value = concealment(game, id);
     }
   }
   // the nearest hostile within the longest range that matters
@@ -36,6 +55,7 @@ export class PerceptionSystem {
   sense(game, id, P, body, dt) {
     const W = game.world, tid = this.threat(game, id, P, body);
     P.target = tid;
+    P.seed ??= (id * 2654435761) | 0;
     if (tid == null) { this.forget(P, dt); return; }
     const tb = W.get(tid, 'body'), tm = W.get(tid, 'mover');
     // my eyes on it, and its (camera) eyes on me
@@ -59,14 +79,27 @@ export class PerceptionSystem {
     }
     P.seen = back.vis; P.watched = back.vis > 0 ? back.central : 0;
     if (P.seen > 0) { P.seenFor += dt; P.unseenFor = 0; } else { P.unseenFor += dt; P.seenFor = 0; }
-    // back turned: the threat's look (horizontal) points well away from me, measured from its body (from the
-    // camera, something right behind the character would count as in front of the camera's eye)
-    const to = new THREE.Vector3().subVectors(body.position, tb.position).setY(0), look = theirs.dir.clone().setY(0);
-    P.facingAway = to.lengthSq() > 1e-4 && look.lengthSq() > 1e-4 && to.normalize().dot(look.normalize()) < Math.cos(THREE.MathUtils.degToRad(P.backAngle));
-    P.targetLook = (P.targetLook ?? new THREE.Vector3()).copy(look);
+    // from the threat's head, all round: how exposed I am if it looks my way
+    const head = viewOf(game, tid, P.watchCone);
+    P.exposure = bodyExposure(game, head.eye, id);
+    // what it can read off the threat, only while it sees it (or hears it close)
+    const look = theirs.dir.clone(), to = new THREE.Vector3().subVectors(body.position, tb.position);
+    const G = P.gaze, reads = P.sees >= G.minSee || (P.heard && P.dist < 4);
+    if (reads) {
+      to.y += body.height * 0.6 - head.eye.y + tb.position.y;          // to my chest, from its eyes
+      const off = THREE.MathUtils.radToDeg(look.angleTo(to));
+      const gaze = THREE.MathUtils.clamp((G.way - off) / (G.way - G.at), 0, 1);
+      const target = THREE.MathUtils.clamp(gaze * P.exposure + (rand(P) - 0.5) * 2 * G.misjudge, 0, 1);
+      P.thinksSeen += (target - P.thinksSeen) * Math.min(1, dt / G.react);
+      const flat = to.setY(0), lf = look.clone().setY(0);
+      P.facingAway = flat.lengthSq() > 1e-4 && lf.lengthSq() > 1e-4 && flat.normalize().dot(lf.normalize()) < Math.cos(THREE.MathUtils.degToRad(P.backAngle));
+      P.targetLook = (P.targetLook ?? new THREE.Vector3()).copy(lf);
+    } else P.thinksSeen = Math.max(0, P.thinksSeen - dt * G.ebb);
+    if (P.thinksSeen >= G.feels) P.safeFor = 0; else P.safeFor += dt;
   }
   forget(P, dt) {
-    P.sees = 0; P.heard = false; P.seen = 0; P.watched = 0; P.dist = Infinity; P.facingAway = false;
+    P.sees = 0; P.heard = false; P.seen = 0; P.watched = 0; P.exposure = 0; P.dist = Infinity; P.facingAway = false;
+    P.thinksSeen = Math.max(0, P.thinksSeen - dt * P.gaze.ebb); P.safeFor += dt;
     P.awareness = Math.max(0, P.awareness - dt * P.fade);
     P.unseenFor += dt; P.lostFor += dt; P.seenFor = 0; P.sawFor = 0;
   }

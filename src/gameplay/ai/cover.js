@@ -1,36 +1,63 @@
-// Where to run to: sample standing spots around the NPC and score them against the threat's view.
-//   hidden from the threat's eyes (behind something, or off its screen)   +8
-//   further from the threat than now                                       +0.6 per metre gained
-//   a straight run there (nothing in the way at chest height)              +2
-//   high ground (a ledge it can climb onto)                                +1
-//   the way there passes the threat                                        -6
-//   distance                                                               -0.15 per metre
-// Spots it couldn't stand on, under water, or a long drop down are skipped.
+// Hiding spots: candidate places to crouch, scored against the threat's eyes.
+// Candidates: inside nearby foliage volumes (bushes, ferns, reeds: world/foliage.js), on the far side of nearby
+// solid scenery from the threat (rocks, ruins, trunks, tents), and a ring of plain spots as a fallback.
+// Score (mode 'away': scurry off to hide; 'toward': the next cover on the way in, for stalking):
+//   hidden      (1 - exposure of a crouched body there, from the threat's eye; solid blocks, leaves dim) x 10
+//   away:       metres gained from the threat x 0.25, passing the threat -6 (the nearest good cover wins)
+//   toward:     metres closed on the threat x 0.6 (must close at least 1.5 m), ending inside `near` m -4
+//   a straight run there +1.5;  distance travelled -0.35 per metre
+// Spots it couldn't stand on, under water, too high to climb or a long drop down are skipped.
 import * as THREE from 'three';
-import { hiddenFrom } from './perception.js';
+import { clarity } from './perception.js';
 import { rand, wet } from './steer.js';
 
-const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _h = new THREE.Vector3();
+const _h = new THREE.Vector3(), _d = new THREE.Vector3();
+const CROUCH = [0.35, 0.8];                            // heights of a crouched body (m)
 
-// threat: a view (perception.viewOf). -> { point, hidden, score } | null
-export function findCover(game, id, threat, { radii = [4, 8, 13], dirs = 16, maxDrop = 3.5, mem = {} } = {}) {
-  const W = game.world, body = W.get(id, 'body'), physics = game.service('physics'), M = W.get(id, 'mover').tuning.mantle;
-  const p = body.position, away0 = Math.hypot(p.x - threat.eye.x, p.z - threat.eye.z);
-  const toThreat = _c.set(threat.eye.x - p.x, 0, threat.eye.z - p.z).normalize().clone();
+// how much of a crouched body at `spot` shows to an eye (0 hidden .. 1 plain view)
+export function exposureAt(game, eye, spot) {
+  let s = 0;
+  for (const y of CROUCH) s += clarity(game, eye, _h.set(spot.x, spot.y + y, spot.z));
+  return s / CROUCH.length;
+}
+
+function candidates(game, p, threatEye, r, mem) {
+  const out = [];
+  for (const v of game.services.foliage?.around(p, r) ?? []) out.push({ x: v.centre.x, z: v.centre.z, kind: 'foliage' });
+  for (const it of game.services.scenery?.placements?.() ?? []) {
+    if (it.gone || !it.colliders?.length || it.reach < 0.4 || Math.hypot(it.p.x - p.x, it.p.z - p.z) > r) continue;
+    const away = _d.set(it.p.x - threatEye.x, 0, it.p.z - threatEye.z).normalize(), k = Math.min(it.reach, 2.5) * 0.7 + 0.45;
+    out.push({ x: it.p.x + away.x * k, z: it.p.z + away.z * k, kind: 'behind' });
+  }
   const jitter = rand(mem) * Math.PI * 2;
+  for (const d of [4, 8, 12]) for (let k = 0; k < 12; k++) {
+    const a = jitter + (k / 12) * Math.PI * 2;
+    out.push({ x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d, kind: 'open' });
+  }
+  return out;
+}
+
+// threat: a view (perception.viewOf) -> { point, exposure, kind, score } | null
+export function findCover(game, id, threat, { mode = 'away', radius = 14, near = 2.5, maxDrop = 3.5, mem = {}, exclude = null } = {}) {
+  const W = game.world, body = W.get(id, 'body'), physics = game.service('physics'), M = W.get(id, 'mover').tuning.mantle;
+  const p = body.position, e = threat.eye, d0 = Math.hypot(p.x - e.x, p.z - e.z);
   let best = null;
-  for (const r of radii) for (let k = 0; k < dirs; k++) {
-    const a = jitter + (k / dirs) * Math.PI * 2, dir = _d.set(Math.sin(a), 0, Math.cos(a));
-    const g = physics.raycastDown(p.x + dir.x * r, p.y + M.max + 0.5, p.z + dir.z * r, M.max + 0.5 + maxDrop);
-    if (!g || g.normal.y < 0.7 || wet(game, g.point.y)) continue;                     // not standable, or under water
-    const spot = g.point.clone(), rise = spot.y - p.y;
-    if (rise > M.max) continue;                                                       // can't get up there
-    const hidden = hiddenFrom(game, threat, _h.copy(spot).setY(spot.y + 1.0)) && hiddenFrom(game, threat, _h.copy(spot).setY(spot.y + 0.4));
-    const gained = Math.hypot(spot.x - threat.eye.x, spot.z - threat.eye.z) - away0;
-    const straight = !physics.raycast(_h.copy(p).setY(p.y + 1.0), dir, r);
-    const past = dir.dot(toThreat) > 0.5 && away0 < r + 3;
-    const score = (hidden ? 8 : 0) + gained * 0.6 + (straight ? 2 : 0) + (rise > 0.4 ? 1 : 0) - (past ? 6 : 0) - r * 0.15;
-    if (!best || score > best.score) best = { point: spot, hidden, score };
+  for (const c of candidates(game, p, e, radius, mem)) {
+    const run = Math.hypot(c.x - p.x, c.z - p.z);
+    if (run < 1.0 || (exclude && Math.hypot(c.x - exclude.x, c.z - exclude.z) < 1.0)) continue;
+    const g = physics.raycastDown(c.x, p.y + M.max + 0.5, c.z, M.max + 0.5 + maxDrop);
+    if (!g || g.normal.y < 0.7 || wet(game, g.point.y) || g.point.y - p.y > M.max) continue;
+    const spot = g.point.clone(), ex = exposureAt(game, e, spot), d1 = Math.hypot(spot.x - e.x, spot.z - e.z);
+    const straight = !physics.raycast(_h.copy(p).setY(p.y + 1.0), _d.set(c.x - p.x, 0, c.z - p.z).normalize(), run);
+    let score = (1 - ex) * 10 + (straight ? 1.5 : 0) - run * 0.35;
+    if (mode === 'away') {
+      const toward = _d.set(c.x - p.x, 0, c.z - p.z).normalize().dot(new THREE.Vector3(e.x - p.x, 0, e.z - p.z).normalize());
+      score += (d1 - d0) * 0.25 - (toward > 0.5 && d0 < run + 3 ? 6 : 0);
+    } else {
+      if (d0 - d1 < 1.5) continue;
+      score += (d0 - d1) * 0.6 - (d1 < near ? 4 : 0);
+    }
+    if (!best || score > best.score) best = { point: spot, exposure: ex, kind: c.kind, score };
   }
   return best;
 }

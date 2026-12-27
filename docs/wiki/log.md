@@ -32,3 +32,10 @@ shot leaves along the same line (`ranged.sight`).
 ## [2026-12-26] ingest | NPC AI: perception, steering, scared islander
 [npc-ai](concepts/npc-ai.md): brains write Intent (the player's moveset), sight both ways by raycast, cover search,
 scared behaviour; NPCs keep out of the level's `water`. Tests: `tests/npc.mjs` (22).
+
+## [2026-12-26] update | NPCs hide in foliage; they guess whether they're seen
+[NPC AI](concepts/npc-ai.md): foliage volumes (`world/foliage.js`, opacities in `content/foliage.js`) dim sight, so
+sight is a scalar. Concealment for every mover, shown on the HUD. Cover search covers bushes and the far side of
+rocks. The scared islander's states are now calm / wary / scurry / hide / stalk (cover to cover) / attack, and it
+mostly stays still in cover. The user found NPCs knew too well whether they were on screen. They now read only the
+player's gaze when they can see it (`thinksSeen`, lagged and noisy); the screen value is debug-only.

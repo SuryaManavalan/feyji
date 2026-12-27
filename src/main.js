@@ -29,6 +29,8 @@ import { spawnNpc } from './gameplay/ai/index.js';
 import { PerceptionSystem } from './gameplay/systems/PerceptionSystem.js';
 import { NpcBrainSystem } from './gameplay/systems/NpcBrainSystem.js';
 import { NpcDebugView } from './debug/NpcDebugView.js';
+import { Foliage } from './world/foliage.js';
+import { FOLIAGE } from './content/foliage.js';
 import items from './content/items.js';
 import characters from './content/characters.js';
 import island from './world/island.js';
@@ -85,6 +87,8 @@ try {
   hud.error(`failed to load ${CHARACTER}: ${e.message}`);
   console.error(e);
 }
+// leafy scenery hides (soft cover for perception), once the level's scenery is built
+Promise.resolve(level).then(() => { if (game.services.scenery) game.provide('foliage', Foliage.fromScenery(game.service('scenery'), FOLIAGE)); });
 // a few enemies in a ring 14-20 m out, standing on whatever is there
 if (NPCS > 0 && game.registry('character').get(NPC_ARCHETYPE)) {
   for (let i = 0; i < NPCS; i++) {

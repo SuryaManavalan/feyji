@@ -7,7 +7,7 @@
 ## Concepts
 
 _how a subsystem works_
-- [NPC AI (perception, steering, behaviours)](concepts/npc-ai.md): NPC brains write the same Intent a player's controller does, so enemies move with the player's moveset; perception tests sight both ways (NPC eyes, player's screen) with raycasts; behaviours are small state machines.
+- [NPC AI (perception, steering, behaviours)](concepts/npc-ai.md): NPC brains write the same Intent a player's controller does, so enemies move with the player's moveset; sight is a scalar (solid blocks, foliage dims); NPCs guess whether they're seen from the player's gaze, never the screen; the scared islander hides, scurries, stalks cover to cover and ambushes.
 - [Ranged weapons and projectiles](concepts/ranged-weapons.md): Hold fire to draw, release to shoot; the shot is a point under gravity (bullet drop), swept against the world and capsules, aimed so it lands on the crosshair minus its drop.
 
 - [Animation layering](concepts/animation-layering.md): How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.

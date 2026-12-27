@@ -56,8 +56,12 @@ export const Perception = (cfg = {}) => ({
   hearing: { crouch: 1.2, walk: 2.5, run: 6, sprint: 10, ...cfg.hearing },
   hostile: cfg.hostile ?? ['localPlayer', 'remote'],                // tags of what it watches for
   hz: cfg.hz ?? 10, fade: cfg.fade ?? 0.08, backAngle: cfg.backAngle ?? 110,
-  target: null, sees: 0, heard: false, awareness: 0, seen: 0, watched: 0, dist: Infinity, facingAway: false,
-  seenFor: 0, unseenFor: 99, sawFor: 0, lostFor: 99, lastSeen: null, targetLook: null,
+  // reading whether it's being looked at: gaze within `at` deg = straight at it, past `way` = not; only once it
+  // sees `minSee` of the threat; beliefs lag `react` s, are off by up to `misjudge`, ebb at `ebb`/s out of sight;
+  // `feels` = the belief that counts as "it's seen me" (safeFor)
+  gaze: { at: 10, way: 32, minSee: 0.2, react: 0.6, misjudge: 0.12, ebb: 0.15, feels: 0.3, ...cfg.gaze },
+  target: null, sees: 0, heard: false, awareness: 0, seen: 0, watched: 0, exposure: 0, dist: Infinity, facingAway: false,
+  seenFor: 0, unseenFor: 99, sawFor: 0, lostFor: 99, lastSeen: null, targetLook: null, thinksSeen: 0, safeFor: 99,
 });
 
 // NPC brain state (NpcBrainSystem): kind = behaviour (gameplay/ai/behaviors), state = its current state, cfg =

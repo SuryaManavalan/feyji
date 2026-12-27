@@ -1,6 +1,7 @@
 // ?debug=ai: a label over each NPC's head with its brain state and what it perceives
-//   flee  sees 1.0  seen 0.7 (watched 0.4)  aware 0.8  back
-// sees = it sees the player, seen = the player sees it, back = the player's back is turned. Presentation only.
+//   hide  sees 1.0  thinks seen 0.1 (really 0.2/0.4)  exposed 0.3  hidden 0.7  aware 0.8  back
+// sees = it sees the player, thinks seen = its guess that the player has seen it (really = on screen / centred), exposed = how visible it'd be if the player looked its way,
+// hidden = concealment whoever looks, back = the player's back is turned. Presentation only.
 import * as THREE from 'three';
 
 export class NpcDebugView {
@@ -22,8 +23,9 @@ export class NpcDebugView {
       const r = el.getBoundingClientRect();
       d.style.display = p.z > 1 ? 'none' : 'block';
       d.style.left = `${r.left + (p.x + 1) / 2 * r.width}px`; d.style.top = `${r.top + (1 - p.y) / 2 * r.height}px`;
-      d.textContent = `${B.state}  sees ${P.sees.toFixed(1)}  seen ${P.seen.toFixed(1)} (watched ${P.watched.toFixed(1)})  aware ${P.awareness.toFixed(1)}${P.facingAway ? '  back' : ''}`;
-      d.style.color = P.seen > 0 ? '#ffb4a8' : '#b8f5c0';
+      const hid = W.get(id, 'concealment')?.value ?? 0;
+      d.textContent = `${B.state}  sees ${P.sees.toFixed(1)}  thinks seen ${P.thinksSeen.toFixed(1)} (really ${P.seen.toFixed(1)}/${P.watched.toFixed(1)})  exposed ${P.exposure.toFixed(1)}  hidden ${hid.toFixed(1)}  aware ${P.awareness.toFixed(1)}${P.facingAway ? '  back' : ''}`;
+      d.style.color = P.thinksSeen >= 0.4 ? '#ffb4a8' : P.seen > 0 ? '#ffe08a' : '#b8f5c0';
     }
     for (const [id, d] of this.labels) if (!live.has(id)) { d.remove(); this.labels.delete(id); }
   }
