@@ -1,5 +1,5 @@
 // Health and death (simulation). 'damage' events take hp off a character's `health`; at 0 it dies:
-//   - emits 'health.change' {id, hp, max, amount, source} on every hit, and 'death' {id, source, kind} once
+//   - emits 'health.change' {id, hp, max, amount, source, zone ('head' | 'body')} on every hit, and 'death' {id, source, kind} once
 //   - a dead character's intent is cleared every step (it stops acting); an NPC loses its brain and perception
 //   - the killing blow knocks it back (HitReactionSystem); later blows are ignored
 //   - corpses with health.corpse (s) despawn that long after death ('despawn' {id}); without, they stay
@@ -18,7 +18,7 @@ export class HealthSystem {
     if (!H || H.dead || !(e.amount > 0)) return;
     H.hp = Math.max(0, H.hp - e.amount);
     H.hitAt = game.time; H.lastSource = e.source;
-    game.events.emit('health.change', { id: e.id, hp: H.hp, max: H.max, amount: e.amount, source: e.source });
+    game.events.emit('health.change', { id: e.id, hp: H.hp, max: H.max, amount: e.amount, source: e.source, zone: e.zone ?? 'body' });
     if (H.hp > 0) return;
     H.dead = true; H.diedAt = game.time;
     e.knockback = true;                                // the killing blow knocks it down (HitReactionSystem reads it next)

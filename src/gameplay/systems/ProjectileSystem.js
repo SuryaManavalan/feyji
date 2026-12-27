@@ -3,6 +3,7 @@
 // between steps, so fast shots never tunnel. On contact: 'damage' for a character, 'projectile.hit' always,
 // then the projectile is removed. Presentation (render/ProjectileView.js) only reads them.
 import * as THREE from 'three';
+import { zoneAt, multiplier } from '../combat/zones.js';
 import { sweep } from '../combat/ballistics.js';
 
 // spec: {kind, owner, position, velocity, gravity (m/s^2), radius, damage, knockback, life (s)}
@@ -11,7 +12,7 @@ export function spawnProjectile(game, spec) {
   game.world.add(id, 'projectile', {
     kind: spec.kind ?? 'pebble', owner: spec.owner ?? null,
     pos: spec.position.clone(), prev: spec.position.clone(), vel: spec.velocity.clone(),
-    gravity: spec.gravity ?? -9.8, radius: spec.radius ?? 0.04, damage: spec.damage ?? 10, knockback: !!spec.knockback,
+    gravity: spec.gravity ?? -9.8, radius: spec.radius ?? 0.04, damage: spec.damage ?? 10, knockback: !!spec.knockback, headshot: spec.headshot ?? null,
     life: spec.life ?? 6, age: 0,
   });
   game.events.emit('projectile.spawn', { id, kind: spec.kind, owner: spec.owner });
@@ -34,8 +35,9 @@ export class ProjectileSystem {
       if (hit) {
         P.pos.lerpVectors(P.pos, _next, hit.s);
         if (hit.target != null) {
-          const d = P.vel.clone().setY(0), n = d.length() || 1;
-          game.events.emit('damage', { id: hit.target, source: P.owner, amount: P.damage, knockback: P.knockback, dir: { x: d.x / n, z: d.z / n }, kind: P.kind });
+          const d = P.vel.clone().setY(0), n = d.length() || 1, tb = W.get(hit.target, 'body');
+          const zone = tb && hit.point ? zoneAt(tb, hit.point.y) : 'body', amount = P.damage * multiplier(zone, 'ranged', P);
+          game.events.emit('damage', { id: hit.target, source: P.owner, amount, knockback: P.knockback, dir: { x: d.x / n, z: d.z / n }, kind: P.kind, zone });
         }
         game.events.emit('projectile.hit', { id, kind: P.kind, owner: P.owner, target: hit.target, point: hit.point, normal: hit.normal, speed: P.vel.length() });
         gone.push(id);

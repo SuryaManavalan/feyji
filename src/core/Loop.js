@@ -1,6 +1,7 @@
 // Frame loop with a fixed simulation step. `fixed(h)` runs 0..maxSteps times per frame at exactly `step`
 // seconds (deterministic-friendly: what co-op prediction / server simulation need); `frame(dt, alpha)` runs once
-// per rendered frame with the interpolation factor between the last two simulation states.
+// per rendered frame with the interpolation factor between the last two simulation states. `paused` (menus) stops
+// the steps in the live loop; advance() (tests, audits) always steps.
 export class Loop {
   constructor({ step = 1 / 60, maxSteps = 5, maxFrame = 0.1 } = {}) {
     Object.assign(this, { step, maxSteps, maxFrame });
@@ -15,7 +16,8 @@ export class Loop {
       if (!this.running) return;
       const dt = Math.min((now - last) / 1000, this.maxFrame);
       last = now;
-      this.advance(dt, pre, fixed, frame);
+      if (this.paused) { pre(dt); frame(dt, this.alpha); }   // a menu is open: keep drawing, no simulation
+      else this.advance(dt, pre, fixed, frame);
       requestAnimationFrame(run);
     };
     requestAnimationFrame(run);

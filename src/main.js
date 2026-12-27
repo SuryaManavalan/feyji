@@ -36,6 +36,9 @@ import { HuntSystem, startHunt } from './gameplay/modes/hunt.js';
 import { HUNTS } from './content/hunts.js';
 import { CombatFeedbackView } from './render/CombatFeedbackView.js';
 import { CombatHud } from './ui/CombatHud.js';
+import { EndScreen } from './ui/EndScreen.js';
+import { OptionsMenu } from './ui/OptionsMenu.js';
+import { Sfx } from './audio/sfx.js';
 import items from './content/items.js';
 import characters from './content/characters.js';
 import island from './world/island.js';
@@ -54,6 +57,7 @@ const renderer = game.provide('renderer', new Renderer());
 const physics = game.provide('physics', new PhysicsWorld({ gravity: -22 }));
 game.provide('input', new Input(renderer.canvas));
 game.provide('camera', new ThirdPersonCamera(renderer.camera, physics));
+game.provide('sfx', new Sfx());
 game.provide('views', new CharacterViews(game));
 
 // content
@@ -85,6 +89,8 @@ game.addSystem(new CameraSystem());         // camera
 game.addSystem(new RenderSystem());         // render
 const hud = game.addSystem(new HudSystem()); // ui
 game.addSystem(new CombatHud());            // ui (health bars, hitmarker, damage numbers, the hunt)
+game.addSystem(new EndScreen());            // ui (the hunt won: how it went, play again)
+game.addSystem(new OptionsMenu());          // ui (Esc: controls, settings, pause, restart)
 if (PARAMS.get('debug') === 'ai') game.addSystem(new NpcDebugView());   // ui
 
 // level and local player

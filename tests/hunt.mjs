@@ -84,6 +84,29 @@ async function setup(spec = SPEC) {
   S.run(0.2); I.pressed.add('fire'); S.run(1.2);
   check('a swing takes the islander\'s hp', S.H(q).hp < 60, `hp ${S.H(q).hp}`); }
 
+// ---------------------------------------------------------------- then the shrine
+const BUILD = { ...SPEC, build: { site: 'shrine', objective: 'build it', locked: 'not yet' } };
+const site = (S) => { const s = { id: 'shrine', locked: null }; S.game.provide('build', { sites: new Map([['shrine', s]]) }); return s; };
+// 11 the shrine is locked while islanders live, open once they're dead; killing them all leads to the build, not the win
+{ const S = await setup(BUILD); const s = site(S); S.run(0.1); const locked = s.locked;
+  for (const q of S.quarry) S.hit(q, 100); S.run(0.1);
+  check('the shrine is locked until the hunt is done', locked === 'not yet' && s.locked === null && S.game.services.hunt.phase === 'build' && S.of('hunt.build').length === 1 && !S.of('hunt.won').length,
+    `locked: ${locked} -> ${s.locked}, phase ${S.game.services.hunt.phase}`); }
+// 12 finishing the shrine wins, with how it went
+{ const S = await setup(BUILD); site(S); S.hit(S.pid, 100, S.quarry[0]); S.run(1.3); for (const q of S.quarry) S.hit(q, 100); S.run(0.5);
+  S.game.events.emit('build.complete', { site: 'shrine', by: S.pid }); const w = S.of('hunt.won')[0];
+  check('finishing the shrine wins the hunt', S.game.services.hunt.phase === 'won' && w?.killed === 2 && w?.deaths === 1 && w.time > 1.5, JSON.stringify(w)); }
+// 13 dying during the build comes back to the build; a shrine completed early does nothing
+{ const S = await setup(BUILD); site(S); S.game.events.emit('build.complete', { site: 'shrine', by: S.pid }); const early = S.game.services.hunt.phase;
+  for (const q of S.quarry) S.hit(q, 100); S.hit(S.pid, 100, null); S.run(1.3);
+  check('death during the build respawns into the build', early === 'hunting' && S.game.services.hunt.phase === 'build', `${early} -> ${S.game.services.hunt.phase}`); }
+
+// 14 headshots: the top of the capsule is the head, and does more
+{ const { zoneAt, zoneOfSegment, multiplier, HEAD } = await import('../src/gameplay/combat/zones.js');
+  const b = { position: { x: 0, y: 0, z: 0 }, height: 1.8 };
+  const z = [zoneAt(b, 1.7), zoneAt(b, 1.0), zoneOfSegment(b, { x: -1, y: 1.65, z: 0.1 }, { x: 1, y: 1.65, z: 0.1 }), zoneOfSegment(b, { x: -1, y: 0.9, z: 0 }, { x: 1, y: 1.9, z: 2 })];
+  check('headshots: the head zone and its multiplier', z.join() === 'head,body,head,body' && multiplier('head', 'ranged') === HEAD.ranged && multiplier('body', 'melee') === 1 && multiplier('head', 'melee', { headshot: 3 }) === 3, z.join()); }
+
 for (const r of results) console.log(`${r[0]} ${r[1].padEnd(48)} ${r[2]}`);
 const failed = results.filter((r) => r[0] === 'FAIL').length;
 console.log(`${failed} failures of ${results.length}`);

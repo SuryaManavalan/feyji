@@ -5,6 +5,9 @@
 //   quarry    who is hunted: default archetype and health; corpse = s a body lies before it goes; spots =
 //             [x, z, facing, archetype?]. An archetype that isn't registered falls back to the default.
 //   respawn   s after the player dies before it's back at the start
+//   build     then a site to finish (content/sites.js, BuildSystem): {site, objective (HUD text), locked (shown
+//             at the site while islanders live)}; the hunt is won when it's complete
+//   end       the end screen: title, text
 export const HUNTS = {
   island: {
     title: 'Hunt the islanders',
@@ -25,5 +28,11 @@ export const HUNTS = {
       ],
     },
     respawn: 4,
+    build: {
+      site: 'shrine',
+      objective: 'Raise the shrine: carry the lingam from the masonry yard to the temple',
+      locked: 'The islanders still live. Hunt them all first.',
+    },
+    end: { title: 'The spirit is banished', text: 'The islanders are dead and the shrine stands. The island is quiet.' },
   },
 };

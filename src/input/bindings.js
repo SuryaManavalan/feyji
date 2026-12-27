@@ -10,6 +10,7 @@ export const BINDINGS = {
     debugSparring: ['KeyG'], debugHitLight: ['KeyH'], debugHitHeavy: ['KeyJ'],
   },
   mouse: { fire: [0], aim: [2] },               // 0 left, 1 middle, 2 right
+  wheel: { nextWeapon: ['WheelDown'], prevWeapon: ['WheelUp'] },   // one notch = one press
   axes: { moveX: [['KeyA'], ['KeyD']], moveY: [['KeyS'], ['KeyW']] },
   gamepad: {
     jump: [0], crouch: [11], sprint: [10], reload: [2], interact: [2], fire: [7], aim: [6],

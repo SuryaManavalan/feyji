@@ -11,10 +11,11 @@ export const FX = {
   blood: { colors: ['#8e1410', '#b8231a', '#5e0b08', '#d0402a'], count: 12, speed: [2, 4.5], spread: 0.55, up: 1.2, life: [0.35, 0.8], size: [0.035, 0.08], gravity: -14 },
   spark: { colors: ['#fff2c8', '#ffd27a'], count: 5, speed: [5, 9], spread: 0.7, up: 0.5, life: [0.08, 0.18], size: [0.02, 0.04], gravity: -4, drag: 6 },
   kill: { colors: ['#8e1410', '#b8231a', '#5e0b08', '#3d0806'], count: 26, speed: [2.5, 6], spread: 0.65, up: 2, life: [0.5, 1.1], size: [0.04, 0.1], gravity: -14 },
+  gold: { colors: ['#ffe14a', '#ffb000', '#fff6c0', '#ff8a00'], count: 22, speed: [3, 7], spread: 1, up: 3.5, life: [0.45, 0.95], size: [0.04, 0.09], gravity: -9, drag: 1.5 },
   flash: { time: 0.14, color: '#ffffff', strength: 0.85 },
   flashSelf: { time: 0.2, color: '#ff2a12', strength: 0.4 },   // the local player, hurt: a red tint, not a white-out
-  kick: { hit: 0.9, kill: 1.6, fire: 0.7 },          // degrees of view kick on the local player's hits / kills / shots
-  shake: { hurt: 0.45, kill: 0.22 },                 // trauma
+  kick: { hit: 0.9, head: 1.4, kill: 1.6, fire: 0.7 },   // degrees of view kick on the local player's hits / kills / shots
+  shake: { hurt: 0.45, kill: 0.22, head: 0.18 },          // trauma
   fall: { pose: 0.42, start: 0.12, time: 0.55, angle: 1.48, sink: 2.5 },   // knockback phase held, tip over, sink (s before despawn)
 };
 
@@ -32,20 +33,24 @@ export class CombatFeedbackView {
     game.events.on('ranged.fire', ({ id }) => { if (id === this.local(game)) this.fx(game)?.kick(FX.kick.fire, (Math.random() - 0.5) * 0.4); });
   }
   local(game) { return game.world.first('localPlayer')?.[0]; }
-  fx(game) { return game.services.camera?.fx ?? null; }
+  fx(game) { return game.settings?.shake === false ? null : game.services.camera?.fx ?? null; }
 
-  hit(game, { id, source }) {
+  hit(game, { id, source, zone }) {
     const W = game.world, tb = W.get(id, 'body'), sb = source != null ? W.get(source, 'body') : null;
     if (!tb) return;
     _d.set(0, 0, 1);
     if (sb) _d.set(tb.position.x - sb.position.x, 0, tb.position.z - sb.position.z).normalize();
-    _p.copy(tb.position).setY(tb.position.y + (tb.height ?? 1.8) * 0.62).addScaledVector(_d, -(tb.radius ?? 0.3) * 0.8);
+    _p.copy(tb.position).setY(tb.position.y + (tb.height ?? 1.8) * (zone === 'head' ? 0.9 : 0.62)).addScaledVector(_d, -(tb.radius ?? 0.3) * 0.8);
     const dead = W.get(id, 'health')?.dead;
     this.particles.burst({ point: _p, dir: _d, ...(dead ? FX.kill : FX.blood) });
     this.particles.burst({ point: _p, dir: _d.clone().negate(), ...FX.spark });
+    if (zone === 'head') this.particles.burst({ point: _p, dir: null, ...FX.gold });   // the jackpot
     const me = this.local(game), fx = this.fx(game);
     this.flash(game, id, id === me ? FX.flashSelf : FX.flash);
-    if (fx && source === me && id !== me) { fx.kick(dead ? FX.kick.kill : FX.kick.hit, (Math.random() - 0.5) * 0.6); if (dead) fx.trauma(FX.shake.kill); }
+    if (fx && source === me && id !== me) {
+      fx.kick(dead ? FX.kick.kill : zone === 'head' ? FX.kick.head : FX.kick.hit, (Math.random() - 0.5) * 0.6);
+      if (dead || zone === 'head') fx.trauma(dead ? FX.shake.kill : FX.shake.head);
+    }
     if (fx && id === me) { fx.trauma(FX.shake.hurt); fx.kick(-0.6, (Math.random() - 0.5) * 1.4); }
   }
   flash(game, id, F = FX.flash) {

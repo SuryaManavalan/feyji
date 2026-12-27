@@ -85,7 +85,7 @@ export class RangedSystem {
     const speed = THREE.MathUtils.lerp(R.speed[0], R.speed[1], p);
     const damage = Math.round(THREE.MathUtils.lerp(R.damage[0], R.damage[1], p));
     const pid = spawnProjectile(game, { kind: R.ammo, owner: id, position: muzzle, velocity: dir.multiplyScalar(speed),
-      gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99 });
+      gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99, headshot: R.headshot });
     eq.ammo[R.ammo] -= 1;
     cb.lastTarget = cb.draw.target ?? null;            // the follow-through stays sighted (presentation)
     cb.draw = null; cb.cooldown = R.cooldown;

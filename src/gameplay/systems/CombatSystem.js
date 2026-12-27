@@ -13,6 +13,7 @@
 //   hits:    at the hit, the striking segment (shoulder -> fist, grip -> contact) is tested against every other
 //            body's capsule. Room for: finishers, specials, hurtboxes, health.
 import * as THREE from 'three';
+import { zoneOfSegment, multiplier } from '../combat/zones.js';
 import { sampleRoot } from '../../animation/MotionData.js';
 import { contactLocal, pitchLocal, toWorld, aimDir, solveStrike } from '../combat/aim.js';
 
@@ -120,7 +121,7 @@ export class CombatSystem {
         if (tid === id || W.get(tid, 'health')?.dead) continue;
         const bot = tb.position.clone().add(_p.set(0, tb.radius, 0));
         const top = tb.position.clone().add(_p.set(0, Math.max(tb.radius, (tb.height ?? 1.8) - tb.radius), 0));
-        if (segDist(base, tip, bot, top) <= tb.radius + tol) hits.push([tid, tb]);
+        if (segDist(base, tip, bot, top) <= tb.radius + tol) hits.push([tid, tb, zoneOfSegment(tb, base, tip)]);
       }
     } else {
       const fx = Math.sin(m.facing), fz = Math.cos(m.facing);
@@ -135,9 +136,9 @@ export class CombatSystem {
         hits.push([tid, tb]);
       }
     }
-    for (const [tid, tb] of hits) {
+    for (const [tid, tb, zone = 'body'] of hits) {
       const dx = tb.position.x - me.position.x, dz = tb.position.z - me.position.z, dist = Math.hypot(dx, dz) || 1;
-      game.events.emit('damage', { id: tid, source: id, amount: spec.damage, knockback: !!spec.knockback, dir: { x: dx / dist, z: dz / dist } });
+      game.events.emit('damage', { id: tid, source: id, amount: spec.damage * multiplier(zone, 'melee', spec), knockback: !!spec.knockback, dir: { x: dx / dist, z: dz / dist }, zone });
     }
   }
   update(game, h) {

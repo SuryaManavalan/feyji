@@ -1,11 +1,18 @@
 // Combat and hunt HUD (ui phase; reads state, changes nothing). Builds its own DOM and styles:
 //   - the player's health bar (bottom centre): a light chip trails the bar down when hurt; a red vignette pulses
-//   - health bars over hurt enemies (hidden while whole, fade after death)
+//   - health bars over hurt enemies you can see: hit in the last BAR.recent s, within BAR.range m, and in sight from
+//     the camera (solid things block, leaves dim: ai/perception clarity), checked a few times a second
 //   - a hitmarker on the crosshair when the player's blow or shot lands (red and bigger for a kill)
-//   - damage numbers rising off whoever the player hit
-//   - the hunt: the objective (top centre, counts down) and banners (arrived, killed, cleared)
-// Events: health.change, death, revive, hunt.start / progress / won / lost / respawn.
+//   - damage numbers rising off whoever the player hit (off with the 'numbers' setting)
+//   - headshots: a gold hitmarker, a big bouncing HEADSHOT pop (xN for a streak: headshots within HEAD.streak s
+//     of each other), gold numbers; sounds (audio/sfx.js, the 'sfx' service) climb with the streak
+//   - the hunt: the objective (top centre: islanders left, then the build) and banners
+// Events: health.change, death, revive, hunt.start / progress / build / won / lost / respawn.
 import * as THREE from 'three';
+import { clarity } from '../gameplay/ai/perception.js';
+
+const BAR = { range: 25, recent: 10, seen: 0.3, every: 0.2 };
+const HEAD = { streak: 4 };
 
 const CSS = `
 #hp { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); width: 300px; height: 14px; pointer-events: none;
@@ -24,6 +31,20 @@ const CSS = `
 #hitmarker i:nth-child(3) { transform: rotate(225deg); } #hitmarker i:nth-child(4) { transform: rotate(315deg); }
 #hitmarker.hit { animation: hm .22s ease-out; }
 #hitmarker.kill { animation: hmk .5s ease-out; } #hitmarker.kill i { background: #ff4a32; height: 11px; }
+#hitmarker.head { animation: hmh .45s cubic-bezier(.2,1.6,.4,1); } #hitmarker.head i { background: #ffd23a; height: 12px; box-shadow: 0 0 6px #ffb000, 0 0 2px #000; }
+@keyframes hmh { 0% { opacity: 1; transform: scale(2.2) rotate(-45deg); } 50% { opacity: 1; transform: scale(1.15) rotate(0); } 100% { opacity: 0; transform: scale(1); } }
+#headpop { position: fixed; left: 50%; top: 38%; pointer-events: none; text-align: center; opacity: 0; transform: translate(-50%, -50%);
+  font: 900 34px/1 Impact, 'Arial Black', sans-serif; letter-spacing: .04em; color: #ffe14a;
+  -webkit-text-stroke: 2px #6b2a00; text-shadow: 0 3px 0 #b34700, 0 0 18px #ffae00aa; white-space: nowrap; }
+#headpop small { display: block; font-size: .62em; color: #fff; -webkit-text-stroke: 1.5px #6b2a00; margin-top: 2px; }
+#headpop.go { animation: headpop 1.05s cubic-bezier(.2,1.5,.35,1) forwards; }
+@keyframes headpop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotate(-12deg); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.35) rotate(5deg); } 34% { transform: translate(-50%, -50%) scale(.95) rotate(-2deg); }
+  50% { transform: translate(-50%, -50%) scale(1.05) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -110%) scale(1); } }
+#headflash { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 50%, #ffc21a66 130%); }
+#headflash.go { animation: hflash .35s ease-out; } @keyframes hflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.dmg.head { color: #ffe14a; font: 900 24px/1 Impact, 'Arial Black', sans-serif; -webkit-text-stroke: 1.5px #6b2a00; animation: dpop .35s cubic-bezier(.2,1.8,.4,1); }
+@keyframes dpop { 0% { transform: translate(-50%, -50%) scale(2.2); } 100% { transform: translate(-50%, -50%) scale(1); } }
 @keyframes hm { 0% { opacity: 1; transform: scale(1.35); } 100% { opacity: 0; transform: scale(1); } }
 @keyframes hmk { 0% { opacity: 1; transform: scale(1.7); } 60% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
 .dmg { position: fixed; pointer-events: none; font: 700 17px/1 Georgia, serif; color: #fff3d6; text-shadow: 0 1px 0 #000, 0 0 4px #000;
@@ -54,17 +75,26 @@ export class CombatHud {
     this.marker = el('div', { id: 'hitmarker', innerHTML: '<i></i><i></i><i></i><i></i>' });
     this.objective = el('div', { id: 'objective' });
     this.banner = el('div', { id: 'banner' });
+    this.headpop = el('div', { id: 'headpop' }); this.headflash = el('div', { id: 'headflash' });
+    this.streak = 0; this.headAt = -1e9;
     this.bars = new Map(); this.nums = []; this.hurt = 0; this.bannerFor = 0; this.bannerTick = null;
     const local = () => game.world.first('localPlayer')?.[0];
     game.events.on('health.change', (e) => {
       if (e.amount <= 0) return;
       const me = local();
-      if (e.id === me) { this.hurt = Math.min(1, this.hurt + 0.25 + e.amount / 40); return; }
+      const sfx = game.services.sfx;
+      if (e.id === me) { this.hurt = Math.min(1, this.hurt + 0.25 + e.amount / 40); sfx?.hurt(); return; }
       if (e.source !== me) return;
-      const dead = e.hp <= 0;
-      this.mark(dead);
+      const dead = e.hp <= 0, head = e.zone === 'head';
+      if (head) {
+        this.streak = game.time - this.headAt < HEAD.streak ? this.streak + 1 : 1; this.headAt = game.time;
+        this.pop(dead ? 'HEADSHOT KILL!' : 'HEADSHOT!', this.streak > 1 ? `x${this.streak}` : '');
+        sfx?.headshot(this.streak);
+      } else sfx?.hit();
+      if (dead) sfx?.kill(head);
+      this.mark(head ? 'head' : dead ? 'kill' : 'hit');
       const b = game.world.get(e.id, 'body');
-      if (b) this.nums.push({ el: el('div', { className: dead ? 'dmg kill' : 'dmg', textContent: Math.round(e.amount) }),
+      if (b && game.settings?.numbers !== false) this.nums.push({ el: el('div', { className: head ? 'dmg head' : dead ? 'dmg kill' : 'dmg', textContent: Math.round(e.amount) + (head ? '!' : '') }),
         p: b.position.clone().setY(b.position.y + (b.height ?? 1.8) + 0.1).add(_v.set(Math.random() - 0.5, 0, Math.random() - 0.5).multiplyScalar(0.5)), t: 0 });
     });
     game.events.on('hunt.start', ({ total }) => this.show('Arrived on the island', `${total} islanders live here. Hunt them down.`, 4.5));
@@ -72,7 +102,8 @@ export class CombatHud {
       this.objective.classList.remove('pop'); void this.objective.offsetWidth; this.objective.classList.add('pop');
       if (killed < total) this.show(`${total - killed} left`, '', 1.6);
     });
-    game.events.on('hunt.won', () => this.show('The island is quiet', 'Every islander is dead.', 8));
+    game.events.on('hunt.build', () => this.show('Every islander is dead', game.services.hunt?.spec.build?.objective ?? '', 6));
+    game.events.on('hunt.won', () => this.show(game.services.hunt?.spec.build ? 'The shrine is complete' : 'Every islander is dead', '', 3));
     game.events.on('hunt.lost', () => { this.show('You were killed', '', 99, true); this.bannerTick = game.services.hunt; });
     game.events.on('hunt.respawn', () => {
       this.show('Back on the beach', '', 2);
@@ -80,9 +111,15 @@ export class CombatHud {
       if (cam && m) { cam.yaw = m.facing * 180 / Math.PI; cam.pitch = -10; }
     });
   }
-  mark(kill) {
+  mark(kind) {
     const m = this.marker;
-    m.className = ''; void m.offsetWidth; m.className = kill ? 'kill' : 'hit';
+    m.className = ''; void m.offsetWidth; m.className = kind;
+  }
+  pop(text, sub) {
+    const p = this.headpop, f = this.headflash;
+    p.innerHTML = `${text}${sub ? `<small>${sub}</small>` : ''}`;
+    p.style.fontSize = `${34 + Math.min(this.streak - 1, 5) * 5}px`;
+    p.className = ''; f.className = ''; void p.offsetWidth; p.className = 'go'; f.className = 'go';
   }
   show(title, sub = '', sec = 3, bad = false) {
     this.banner.innerHTML = `${title}${sub ? `<small>${sub}</small>` : ''}`;
@@ -106,10 +143,19 @@ export class CombatHud {
     const screen = (p) => { _v.copy(p).project(cam); return _v.z > 1 ? null : [canvas.left + (_v.x + 1) / 2 * canvas.width, canvas.top + (1 - _v.y) / 2 * canvas.height]; };
     // enemy bars: hurt and alive, or a moment after death
     const live = new Set();
+    this.sightT = (this.sightT ?? 0) - dt;
+    const look = this.sightT <= 0;
+    if (look) this.sightT = BAR.every;
     for (const [id, H, body] of W.query('health', 'body')) {
       if (W.has(id, 'localPlayer')) continue;
-      const after = H.dead ? game.time - H.diedAt : 0, show = H.hp < H.max && after < 0.8 && body.position.distanceTo(cam.position) < 40;
-      if (!show) continue;
+      const after = H.dead ? game.time - H.diedAt : 0;
+      if (!(H.hp < H.max && after < 0.8 && game.time - (H.hitAt ?? -1e9) < BAR.recent && body.position.distanceTo(cam.position) < BAR.range)) continue;
+      // in sight from the camera (its head or chest), refreshed a few times a second
+      if (look) {
+        const top = body.position.clone().setY(body.position.y + (body.height ?? 1.8) * 0.9), mid = body.position.clone().setY(body.position.y + (body.height ?? 1.8) * 0.55);
+        (this.inSight ??= new Map()).set(id, Math.max(clarity(game, cam.position, top), clarity(game, cam.position, mid)) >= BAR.seen);
+      }
+      if (!H.dead && !this.inSight?.get(id)) continue;
       live.add(id);
       let b = this.bars.get(id);
       if (!b) { b = el('div', { className: 'ebar', innerHTML: '<i></i>' }); this.bars.set(id, b); }
@@ -132,7 +178,9 @@ export class CombatHud {
     // the hunt
     const S = game.services.hunt;
     if (S) {
-      const text = S.phase === 'won' ? 'Island cleared' : `${S.spec.title ?? 'Hunt'} · <b>${S.total - S.killed}</b> left`;
+      const phase = S.phase === 'dead' ? S.resume : S.phase;
+      const text = phase === 'won' ? (S.spec.end?.title ?? 'Island cleared') : phase === 'build' ? (S.spec.build.objective ?? 'Build')
+        : `${S.spec.title ?? 'Hunt'} · <b>${S.total - S.killed}</b> left`;
       if (text !== this.objText) this.objective.innerHTML = this.objText = text;
       if (this.bannerTick && S.phase === 'dead') {
         const left = Math.max(0, Math.ceil((S.spec.respawn ?? 4) - (game.time - S.deadAt)));

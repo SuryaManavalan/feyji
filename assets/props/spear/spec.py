@@ -1,4 +1,4 @@
-"""Spear: ~2.15 m, iron leaf blade with midrib, brass socket and butt ferrule, rope lashing.
+"""Spear: ~2.75 m (the point 1.75 m past the grip: real reach for a thrust), iron leaf blade with midrib, brass socket and butt ferrule, rope lashing.
 Socket space: grip at the origin, point along +Y. Held with the 'polearm' grip."""
 import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools"))
@@ -8,7 +8,7 @@ PALETTE = dict(PROP_PALETTE)
 use_palette(PALETTE)
 
 BUTT = 1.0                     # grip-to-butt (characters plant the butt on the ground in idle)
-LENGTH = 2.15
+LENGTH = 2.75                  # grip to point = LENGTH - BUTT: sets the thrust's reach (the hit test uses the exported length)
 
 PROP = Prop(
     name='spear', grip='polearm', palette=PALETTE,

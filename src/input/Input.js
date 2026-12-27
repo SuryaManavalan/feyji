@@ -34,6 +34,18 @@ export class Input {
       this._mouse.x += e.movementX; this._mouse.y += e.movementY;
     });
     addEventListener('blur', () => { this.keys.clear(); this.mouseButtons.clear(); });
+    // the wheel: one notch = one press of 'WheelUp' / 'WheelDown' (trackpads: one per 60 px, at most every 90 ms)
+    let wheel = 0, wheelAt = 0;
+    dom.addEventListener('wheel', (e) => {
+      if (!this.locked) return;
+      e.preventDefault();
+      wheel += e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
+      const now = performance.now();
+      if (Math.abs(wheel) < 60 || now - wheelAt < 90) return;
+      const code = wheel > 0 ? 'WheelDown' : 'WheelUp';
+      this._edge(code, true); this._edge(code, false);
+      wheel = 0; wheelAt = now;
+    }, { passive: false });
     this._mouse = new THREE.Vector2();
     this._edges = [];
   }
@@ -43,6 +55,7 @@ export class Input {
   _codesFor(action) {
     const out = [...(this.b.keyboard[action] ?? [])];
     for (const m of this.b.mouse[action] ?? []) out.push('M' + m);
+    out.push(...(this.b.wheel?.[action] ?? []));
     return out;
   }
 
