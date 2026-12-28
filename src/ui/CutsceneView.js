@@ -10,7 +10,7 @@ body.cine #cine { opacity: 1; }
 #cine .black span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: #ffd38a; } #cine .black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; } #cine.dark .black { opacity: 1; transition: none; }
 #cine .say { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(760px, 86vw); text-align: center; font-size: 22px; line-height: 1.4;
   color: #fff3da; text-shadow: 0 1px 3px #000, 0 0 8px #000a; } #cine .say b { color: #ffd38a; font-weight: 600; margin-right: .5em; } #cine .say span + span { opacity: 0; }
-#cine .skip { position: absolute; right: 28px; bottom: 4vh; font-size: 13.5px; color: #c9b38a; } #cine .skip i { display: block; height: 2px; width: 0; margin-top: 4px; background: #ffd38a; }
+#cine .skip { transition: opacity 1.2s; position: absolute; right: 28px; bottom: 4vh; font-size: 13.5px; color: #c9b38a; } #cine .skip i { display: block; height: 2px; width: 0; margin-top: 4px; background: #ffd38a; }
 `;
 import { DIALOGUE } from '../content/dialogue.js';
 
@@ -62,6 +62,7 @@ export class CutsceneView {
       if (L.done()) { this.quiet(game); this.after = (this.after ?? 0) + dt; if (this.after > 1.1) { this.line = null; this.after = 0; this.words('', '', ''); } } else this.after = 0;
     }
     const down = game.services.input.down('jump');
+    this.seen = down || !(A.t > 0.1) ? 0 : (this.seen ?? 0) + dt; this.ui.bar.parentNode.style.opacity = this.seen > 5 ? 0 : 1;      // said once, then out of the picture (it comes back while the key is held)
     this.held = down ? this.held + dt : 0; this.ui.bar.style.width = `${Math.min(1, this.held / HOLD) * 100}%`;
     if (this.held > HOLD) { const I = game.world.first('localPlayer', 'intent')?.[2]; if (I) I.skip = true; else game.services.cutscene.skip(); }
   }

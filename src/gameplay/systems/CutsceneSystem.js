@@ -23,7 +23,7 @@ export class CutsceneSystem {
   init(game) { this.S = game.provide('cutscene', { active: null, play: (name, spec) => this.play(game, name, spec), skip: () => this.end(game, true), castThere: (name) => this.scenes[name].cast.every((w) => this.find(game, w) != null) }); }
   play(game, name, spec = this.scenes[name]) {                      // spec: a scene laid out on the spot (the binding's)
     if (!spec) throw new Error(`no cutscene '${name}'`);
-    this.S.active = { name, spec, t: null, i: -1, shotT: 0, shot: null, waited: 0, facing: new Map() };
+    this.S.active = { name, spec, t: null, i: -1, shotT: 0, shot: null, waited: 0, facing: new Map(), back: [] };
   }
   find(game, who) {
     const W = game.world;
@@ -42,24 +42,36 @@ export class CutsceneSystem {
   frame(game, f) { return { at: this.point(game, f.at), look: this.point(game, f.look), fov: f.fov }; }
   cut(game, i) {
     const A = this.S.active, shot = A.spec.shots[i];
+    if (A.back.length) this.back(game, i);
     A.i = i; A.next = 0;
     for (const c of shot.cues) if (c.face) A.facing.set(this.find(game, c.face.who), shipYaw(c.face.look));      // framed on where they will look
     A.shot = { from: this.frame(game, shot.from), to: this.frame(game, shot.to ?? shot.from), dur: shot.dur, ease: shot.ease ?? 'linear', lights: !!shot.lights, gold: !!shot.gold };
   }
-  // everyone where the scene wants them, for good: whoever came along stays there too
+  // everyone where the scene wants them, for good (whoever came along stays there too), or with `back: shot` until that cut
   place(game, list = []) {
     const W = game.world;
     for (const p of list) {
       const id = this.find(game, p.who), b = W.get(id, 'body'), m = W.get(id, 'mover'), T = W.get(id, 'talk'), { position, facing } = onShip(p); if (!b) continue;
+      if (p.back != null && T) this.S.active.back.push({ id, shot: p.back, at: b.position.clone(), facing: T.post.facing });
       W.remove(id, 'companion'); W.get(id, 'intent')?.held.clear();
-      b.position.set(...position); b.position.y += 0.03; b.velocity.set(0, 0, 0); b.carry = null; if (m) { m.facing = facing; m.load = null; m.crouched = false; }
+      b.position.set(...position); b.position.y += 0.03; b.velocity?.set(0, 0, 0); b.carry = null; if (m) { m.facing = facing; m.load = null; m.crouched = false; }
       const i = W.get(id, 'intent'); if (i) { i.aimYaw = facing; i.aimPitch = p.pitch ?? 0; if (W.get(id, 'equipment')?.held) i.equip = null; }      // nobody sits down armed
       if (T) { T.post.at.set(...position); T.post.facing = facing; }
     }
   }
+  // those whose time is up go back to where they stood
+  back(game, shot = Infinity) {
+    const A = this.S.active;
+    A.back = A.back.filter((B) => {
+      if (B.shot > shot) return true;
+      const b = game.world.get(B.id, 'body'), m = game.world.get(B.id, 'mover'), i = game.world.get(B.id, 'intent'), T = game.world.get(B.id, 'talk'); if (!b) return false;
+      b.position.copy(B.at); b.velocity?.set(0, 0, 0); if (m) m.facing = B.facing; if (i) i.aimYaw = B.facing; if (T) { T.post.at.copy(B.at); T.post.facing = B.facing; }
+      return false;
+    });
+  }
   end(game, skipped = false) {
     const A = this.S.active; if (!A) return;
-    this.S.active = null;
+    this.back(game); this.S.active = null;
     const hunt = game.services.hunt; if (hunt && A.began != null) hunt.startedAt += game.time - A.began;            // the hunt's clock starts after it
     game.events.emit('cutscene.end', { name: A.name, skipped });
   }

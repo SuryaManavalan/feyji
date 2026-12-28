@@ -1,7 +1,7 @@
 ---
 title: Static colliders and the broadphase
 type: concept
-summary: Collider types used by the level, the contract they share, and the bounding-sphere test that keeps hundreds of them cheap.
+summary: Collider types used by the level, the contract they share, and the grid and bounding spheres that keep a thousand of them cheap.
 tags: [physics, performance]
 code: [src/physics/PhysicsWorld.js, src/physics/colliders, src/physics/index.js]
 tests: [tests/island.mjs, tests/movement-combos.mjs]
@@ -11,7 +11,7 @@ confidence: verified
 updated: 2026-12-27
 ---
 
-TL;DR: `PhysicsWorld` loops over all static colliders but skips any whose bounding sphere is not near the query. That is what lets the island carry about 530.
+TL;DR: `PhysicsWorld` keeps static colliders in a grid of 4 m squares; a ray asks only the squares it crosses, then bounding spheres, then shapes. The king's island has 1044.
 
 ## How it works
 - Contract (documented in `HullCollider.js`): `contact(p, r, out)` returns depth and normal; `raycast` and `raycastDown` fill a hit.
@@ -28,7 +28,7 @@ TL;DR: `PhysicsWorld` loops over all static colliders but skips any whose boundi
 ## Invariants
 - `bound` must enclose the whole shape. Too small and players walk through it.
 - `raycastDown` must be exact: an airborne character lands only within 2 cm of the ground it reports ([gotcha](../gotchas/stuck-falling-on-scenery.md)).
-- `center` and `bound` are fixed at construction: a moving collider must update `center`.
+- `center` and `bound` are fixed at construction. Only a rigid body's colliders may move (the grid keeps them in a list that is always asked); to move a static one, remove and add it.
 
 ## Where to change it
 New shape: a file in `src/physics/colliders/`, an export in `src/physics/index.js`, a case in `collider()` in `Scenery.js`, and a `*_col` helper in `tools/charkit/env/kit.py`.
@@ -38,3 +38,7 @@ A character's step asks the world some forty times (ground rays, spheres, a lift
 once (`PhysicsWorld.near`, same order as the full list) and those queries use `world.local`. Fourteen walkers on the king's island (1044 colliders): 16.1 -> 3.5 ms a
 step, with final positions equal to six decimals. `groundHeight` in `island/terrain.js` reads a 25 cm grid filled as it is asked for (about 15 us -> under 1 us); it differs from
 `exactHeight` by more than 3 cm only on cliff walls.
+
+## The grid
+`Grid` in `PhysicsWorld.js`: 40,000 random rays per island gave the same hits as the full loop on king, second, third and night, at 17-29 -> about 3 us a ray and 10-17 -> under 1 us
+straight down. `add` and `remove` keep it; if somebody replaces `colliders` by hand it is built anew.

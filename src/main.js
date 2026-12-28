@@ -16,6 +16,7 @@ import { ProjectileSystem } from './gameplay/systems/ProjectileSystem.js';
 import { DragSystem } from './gameplay/systems/DragSystem.js';
 import { BuildSystem } from './gameplay/systems/BuildSystem.js';
 import { BuildViewSystem } from './render/BuildView.js';
+import { ShrineView } from './render/ShrineView.js';
 import { PromptViewSystem } from './ui/PromptView.js';
 import { DestructionSystem } from './gameplay/systems/DestructionSystem.js';
 import { DestructionViewSystem } from './render/DestructionView.js';
@@ -83,6 +84,9 @@ import { load as settings, apply as applySettings } from './ui/settings.js';
 import { Curtain } from './ui/Curtain.js';
 import { TitleScreen } from './ui/title/TitleScreen.js';
 import { first, arriving, go } from './platform/visit.js';
+import { stay } from './platform/stay.js';
+import { warm } from './render/warm.js';
+import { Sharpness } from './render/quality.js';
 import * as progress from './platform/progress.js';
 import { Sfx } from './audio/sfx.js';
 import { AudioSystem } from './audio/AudioSystem.js';
@@ -114,6 +118,7 @@ curtain.down('', '', { now: true });
 const renderer = game.provide('renderer', new Renderer());
 const physics = game.provide('physics', new PhysicsWorld({ gravity: -22 }));
 game.provide('input', new Input(renderer.canvas));
+stay(game.service('input'));
 game.provide('camera', new ThirdPersonCamera(renderer.camera, physics));
 game.provide('sfx', new Sfx());
 game.provide('voices', new Voices(game.services.sfx));
@@ -167,6 +172,7 @@ game.addSystem(new MovementFxView());      // animate (dust and wind: jumps, sli
 game.addSystem(new ProjectileViewSystem()); // animate
 game.addSystem(new DestructionViewSystem()); // animate
 game.addSystem(new BuildViewSystem());      // animate
+game.addSystem(new ShrineView());           // animate (what the finale leaves on a stone: ash, gold in its breaks, flowers)
 game.addSystem(new FireView());             // animate (lamps, the flame, the sunrise)
 game.addSystem(new StoryView());            // animate (what a scene puts into the world; after FireView)
 game.addSystem(new GuideView());            // animate (the light that shows the way, the ring round what the step is about)
@@ -179,6 +185,7 @@ game.addSystem(new CameraSystem());         // camera
 game.addSystem(new CutsceneCamera());       // camera (a scene's shots, over the player's camera)
 game.addSystem(new DreadView());            // camera (the dread: the world folds into patterns, and what comes through)
 game.addSystem(new RenderSystem());         // render
+game.addSystem(new Sharpness());            // ui (the resolution that keeps up)
 game.addSystem(new PromptViewSystem());     // ui
 const hud = game.addSystem(new HudSystem()); // ui
 game.addSystem(new FireHud());              // ui (the flame)
@@ -236,6 +243,7 @@ try {
   hud.error(`failed to load ${CHARACTER}: ${e.message}`);
   console.error(e);
 }
+await warm(game).catch((e) => console.warn('shaders not prepared:', e));      // behind the curtain, or each would stop the game when it is first needed
 // the browser gives the mouse only to a page that was clicked: from the title it has it already, after a reload it asks
 if (!AUTO) {
   if (!document.pointerLockElement) { await curtain.begin(); game.service('input').dom.requestPointerLock?.()?.catch?.(() => {}); }

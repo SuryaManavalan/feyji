@@ -2,7 +2,7 @@
 // buttons: hold/press actions; axes: [negative, positive] key pairs; gamepad indices are the W3C standard mapping
 export const BINDINGS = {
   keyboard: {
-    jump: ['Space'], sprint: ['ShiftLeft'], crouch: ['ControlLeft', 'KeyC'], reload: ['KeyR'], interact: ['KeyE'], block: ['KeyF'],
+    jump: ['Space'], sprint: ['ShiftLeft'], crouch: ['KeyC', 'ControlLeft'], reload: ['KeyR'], interact: ['KeyE'], block: ['KeyF'],
     slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'], slot5: ['Digit5'], slot6: ['Digit6'], slot7: ['Digit7'],
     nextWeapon: ['KeyQ'], map: ['KeyM'], inventory: ['Tab', 'KeyI'], emote: ['KeyB'],
     freelook: ['AltLeft'], shoulder: ['KeyV'],

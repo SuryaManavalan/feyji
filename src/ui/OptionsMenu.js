@@ -42,7 +42,7 @@ const CONTROLS = [
   ['Move', { axes: ['moveY', 'moveX'] }], ['Look', { text: ['Mouse'] }], ['Attack / shoot (hold to draw)', 'fire'], ['Aim', 'aim'], ['Block (just in time: parry)', 'block'],
   ['Jump, climb, vault', 'jump'], ['Sprint', 'sprint'], ['Crouch (slide while sprinting)', 'crouch'],
   ['Weapons', { actions: ['slot1', 'slot7'], text: ['Mouse wheel'], join: 'nextWeapon' }], ['Swap shoulder', 'shoulder'], ['Talk', 'interact'],
-  ['Drag a loose stone', { text: ['Hold LMB', 'empty hands'] }], ['Menu', { text: ['Esc'] }],
+  ['Drag a loose stone', { text: ['Hold LMB', 'empty hands'] }], ['Menu', { text: ['Esc'] }], ['Full screen (Ctrl can\'t close the page)', { text: ['F11'] }],
 ];
 const pretty = (c) => c.replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'Shift').replace('ControlLeft', 'Ctrl')
   .replace('AltLeft', 'Alt').replace(/^M0$/, 'LMB').replace(/^M1$/, 'MMB').replace(/^M2$/, 'RMB').replace(/^M[34]$/, 'Side button');

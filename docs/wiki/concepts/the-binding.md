@@ -1,9 +1,9 @@
 ---
 title: The binding
 type: concept
-summary: The 35 s finale when the lingam is seated - the island's own meshes are drawn up into an endless hall, the stone forms out of it, three blows and a wave give the island back.
+summary: The 36 s finale when the lingam is seated - the island is drawn up into an endless hall round a stone that never changes; three blows, each a line of ash, a pillar of light, then quiet, kneeling and flowers.
 tags: [gameplay, audio, world, rendering]
-code: [src/content/binding.js, src/render/dread/morph.js, src/render/dread/hall.glsl.js, src/gameplay/systems/BindingSystem.js, src/render/dread/world.glsl.js, src/render/dread/DreadView.js, src/content/cutscenes.js, src/render/crystal.js, tools/audio/dread.py]
+code: [src/content/binding.js, src/render/dread/morph.js, src/render/dread/hall.glsl.js, src/gameplay/systems/BindingSystem.js, src/render/dread/world.glsl.js, src/render/dread/DreadView.js, src/content/cutscenes.js, src/render/crystal.js, src/render/ShrineView.js, tools/audio/dread.py]
 tests: [tests/binding.mjs, tests/shrine.mjs]
 related: [dread.md, dragging-and-building.md, sound.md]
 status: current
@@ -18,12 +18,22 @@ TL;DR: `content/binding.js` holds every time and curve, in seconds from the ston
 | -1.75 | the stone is lifted; the camera eases out of the player's own view; the entity is over the picture for a breath |
 | 0-8 | every mesh is drawn up onto the hall's surface (`morph`): nothing but the real sand, bark and stone at first |
 | 4-9.6 | the skin climbs those same meshes from their feet, faces push out, then the hall fills what is between (`hall`) |
-| 11.6-14.7 | the stone breaks out of its skin (`form`) |
-| 15, 17.4 | blows: a ring runs out, the place near the stone is real again, then it pushes back |
-| 20.2 | third blow: the entity, hanging on the stone, is wound down into it |
+| 7-11.6 | the hall closes in on the little that stays real round the stone (`home`) |
+| 11.6-14.7 | the stone kindles (`form`) and pushes the hall off |
+| 15, 17.4 | blows: a ring runs out, a line of ash is drawn on the stone, the place near it is real again, then the hall pushes back |
+| 17.6-20.6 | dark threads are drawn out of the hero, down under the stone (`leave`) |
+| 20.2 | third blow, third line: the entity is flattened into a whirl and goes under the stone's foot (`lift`, `sink`) |
 | 21.3 | `binding.turn`: the wave. The skin goes first, the trees under it are still stretched, then they sink back; the camera rises behind the wave |
-| 32.3 | back down where it began, into the player's camera; 33.5 `binding.end`, then the end panel |
+| 21.7 | the light is a pillar without top or bottom (`pillar`) |
+| 30.6 | flowers start to fall and stay; 30.8 the hero and whoever helped go down before the stone; the camera comes down to it, close |
+| 33.8 | `binding.end`, then the end panel |
 
+- **The stone never changes** (asked for by the user: no pattern on it, so that it is plainly the force that holds). `uIdol` and `uSeat` in `world.glsl.js` are its shape and its seat's
+  (`SHAPE` in `binding.js`): no fold, hall, lace, beam or entity is drawn over them. People (`uSelf`, `uFolk`) are kept clear of it too.
+- **Nothing stands before it:** `part` in `morph.js`: whatever is in a cone from the eye to the stone crumbles away in texel grains (not the ground, the floor or people). In there ink hulls and back faces go entirely, or
+  the holes show a black wall. What stands within a few metres of the stone (by its instance origin) isn't bent: a temple in one piece got its floor tilted across the stone.
+- **What it leaves** (`ShrineView.js`): lines laid on the stone's own shape by rays (`MARKS`), gold in the breaks of the stone that lay in pieces, flowers of the `finds` kit. Skipping leaves them all the same.
+- **Places** (`PLACES`; cues `bind: 'gather' | 'kneel'`): set while the entity veils the picture. The hero has no kneeling clip: it is the crouch; and their idle is a fighter's, so until then they hold the last pose of `jump_land`.
 - **One place, one move** (asked for by the user: cuts and a separate patch round the hero broke it). The camera is a curve through `KEYS`, cut into 0.15 s
   straight shots; `into` on a scene eases from the player's camera (`CutsceneCamera.enter`). The hall's floor is the ground the hero stands on (`DROP`), the
   pillars' feet run out flat round the stone (`SUNK`), and the pull grows with distance. No mask edge anywhere: skin takes over in patches.
@@ -51,3 +61,5 @@ TL;DR: `content/binding.js` holds every time and curve, in seconds from the ston
 
 ## Trap
 A cutscene moves the camera after the player's camera has updated its matrices: call `camera.updateMatrixWorld()` before projecting anything to the screen, or it lands where the old view had it.
+
+The chunk `clipping_planes_fragment` is also in the depth and distance shaders, which have no fog chunk: code put there needs its own `#ifdef`, or shadows silently stop working.

@@ -136,7 +136,7 @@ export class CombatHud {
   }
 
   update(game, dt) {
-    const W = game.world, cam = game.service('camera').camera, canvas = game.service('renderer').canvas.getBoundingClientRect();
+    const W = game.world, cam = game.service('camera').camera, canvas = { left: 0, top: 0, width: innerWidth, height: innerHeight };
     const local = W.first('localPlayer', 'health');
     // ammo, while a ranged item is out
     const me = local?.[0], eq = me != null ? W.get(me, 'equipment') : null, items = game.registry('item');

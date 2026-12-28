@@ -60,10 +60,10 @@ export class Scenery {
     const group = new THREE.Group();
     group.name = 'scenery';
     for (const [id, { model, list }] of this.items) {
-      for (const part of model.parts) {
-        const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-        list.forEach((it, i) => im.setMatrixAt(i, it.m));
-        im.name = id;
+      for (const cell of cells(model, list)) for (const part of model.parts) {
+        const im = new THREE.InstancedMesh(part.geometry, part.material, cell.length);
+        cell.forEach((it, i) => { im.setMatrixAt(i, it.m); (it.drawn ??= []).push([im, i]); });
+        im.name = id; im.matrixAutoUpdate = false;            // it stands where its instances say
         im.castShadow = !part.outline;
         im.receiveShadow = !part.outline;
         if (part.depth) im.customDepthMaterial = part.depth;  // cloth: its shadow waves too
@@ -77,6 +77,19 @@ export class Scenery {
     scene.add(group);
     return group;
   }
+  // move one placement's picture (or shrink it away)
+  redraw(placement, matrix) { for (const [im, i] of placement.drawn ?? []) { im.setMatrixAt(i, matrix); im.instanceMatrix.needsUpdate = true; } }
+}
+
+// Instances are culled as one, so a model that stands all over the island would always be drawn whole, for the picture and again for the shadows:
+// one mesh per CELL metres of ground, unless the model is so light that another draw call costs more.
+const CELL = 24, LIGHT = 3000;
+export function cells(model, list) {
+  const tris = model.parts.reduce((n, p) => n + (p.geometry.index?.count ?? p.geometry.attributes.position.count) / 3, 0);
+  if (list.length < 2 || tris * list.length < LIGHT) return [list];
+  const by = new Map();
+  for (const it of list) { const k = `${Math.floor(it.p.x / CELL)},${Math.floor(it.p.z / CELL)}`; (by.get(k) ?? by.set(k, []).get(k)).push(it); }
+  return [...by.values()];
 }
 
 function collider(c, { p, q, scale }) {

@@ -24,13 +24,14 @@ _how a subsystem works_
 - [Island level](concepts/island-level.md): The main test map: a jungle island composed from environment kits, with a temple, camp, masonry yard and forest joined by footpaths.
 - [Melee combos and click spam](concepts/melee-combos.md): Combos alternate strikes per item; one buffered click; a strike always lands before the next starts; follow-ups crossfade from the current pose.
 - [NPC AI (perception, steering, behaviours)](concepts/npc-ai.md): NPC brains write the same Intent a player's controller does, so enemies move with the player's moveset; sight is a scalar (solid blocks, foliage dims); NPCs guess whether they're seen from the player's gaze, never the screen; the scared islander hides, scurries, stalks cover to cover and ambushes.
-- [Static colliders and the broadphase](concepts/physics-broadphase.md): Collider types used by the level, the contract they share, and the bounding-sphere test that keeps hundreds of them cheap.
+- [Frame rate and lag spikes](concepts/performance.md): Which graphics chip really draws the game, how shaders are prepared behind the curtain, what is culled, how sharpness adapts, and how to measure.
+- [Static colliders and the broadphase](concepts/physics-broadphase.md): Collider types used by the level, the contract they share, and the grid and bounding spheres that keep a thousand of them cheap.
 - [Ranged weapons and projectiles](concepts/ranged-weapons.md): Hold fire to draw, release to shoot; the shot is a point under gravity (bullet drop), swept against the world and capsules, aimed so it lands on the crosshair minus its drop.
 - [Root motion](concepts/root-motion.md): Clips play in place; the pipeline exports root travel/yaw tracks and the simulation applies them, so physics owns position.
 - [Sky, light and air of the islands](concepts/sky-and-air.md): Every island's mood is one block of data (moods.js) over shared defaults; sky dome, sea, fog chunk, drifting things and grading read it. No extra passes.
 - [Sound and music](concepts/sound.md): All sounds are rendered from code; hits climb a raga ladder, and layered music follows the situation.
 - [Strike aim](concepts/strike-aim.md): Melee strikes are posed (body yaw + spine pitch) so their exported contact point lands on the crosshair ray at the hit; hits test that same strike segment.
-- [The binding](concepts/the-binding.md): The 35 s finale when the lingam is seated - the island's own meshes are drawn up into an endless hall, the stone forms out of it, three blows and a wave give the island back.
+- [The binding](concepts/the-binding.md): The 36 s finale when the lingam is seated - the island is drawn up into an endless hall round a stone that never changes; three blows, each a line of ash, a pillar of light, then quiet, kneeling and flowers.
 - [Title, sea chart and restarting](concepts/title-and-voyage.md): The game opens on the ship at sea (its own scene and loop, before the game starts), then a chart of islands, then a voyage that covers the loading; winning or leaving goes back to the chart.
 - [Voices and dialogue sound](concepts/voices.md): Spoken lines are synthesized from their text at runtime, with consonants, an accent per people, and text that follows the voice.
 
@@ -68,6 +69,7 @@ _one trap each: symptom, cause, fix, guard_
 - [Bone strokes stick out as poles](gotchas/charkit-strokes-stick-out.md): Projected detail strokes that miss the body stayed in mid-air; they now drop to the nearest surface.
 - [Running: head whips and the spear swings every stride](gotchas/chest-lock-swings-held-weapon.md): The chest lock squares the shoulders by twisting the spine; bones the clip held steady (head, weapon hand) then swing with it.
 - [The crosshair is not straight ahead of the character](gotchas/crosshair-right-of-centre.md): Over-the-right-shoulder camera: the screen-centre ray runs ~0.55 m right of the character centre line.
+- [Ctrl + Shift + W closes the whole browser](gotchas/ctrl-shift-w-closes-the-game.md): Slide (Ctrl), sprint (Shift) and forward (W) together are the browser's shortcut to close the window; it looks like a crash.
 - [Eyes drift from the eyelids](gotchas/eyes-drift-from-lids.md): Rigid eyeballs separate from a softly skinned head piece; anchor the face to the Head bone.
 - [GLB clips play 25% slow / out of sync with the sim](gotchas/glb-clips-play-slow.md): Blender scene at 24 fps while clips are keyed at 30: the glTF exporter wrote every clip 1.25x long.
 - [Shifting glTF clip times corrupts them](gotchas/gltf-shared-times-arrays.md): GLTFLoader shares one times array between tracks of the same sampler input; shifting per track shifts it many times.

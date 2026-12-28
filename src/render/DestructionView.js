@@ -92,7 +92,7 @@ export class DestructionViewSystem {
 
   // --- things
   instance(placement, matrix) {
-    for (const im of this.game.service('scenery').meshes.get(placement.id) ?? []) { im.setMatrixAt(placement.index, matrix); im.instanceMatrix.needsUpdate = true; }
+    this.game.service('scenery').redraw(placement, matrix);
   }
   innerOf(mat) {
     if (!this.inner.has(mat)) this.inner.set(mat, new THREE.MeshToonMaterial({ color: MATERIALS[mat].inside, gradientMap: gradient(3), side: THREE.DoubleSide }));

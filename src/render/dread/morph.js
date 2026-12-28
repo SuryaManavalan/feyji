@@ -9,6 +9,8 @@ import * as THREE from 'three';
 export const STOREY = 15, DROP = 0.48;                       // m: from floor to floor of the hall; the stone's foot above the ground the hero stands on, which is the hall's floor too
 export const SUNK = 1.5;
 export const CELL = 9;                                      // m between pillars; the stone stands in the middle of a cell
+// part: the eye, and how far it goes 0..1. shrine: the stone's foot; wide: m of clear sight round it. In the fragment shader of every built-in material
+export const part = { a: { x: 0, y: 0, z: 0, w: 0 }, b: { x: 0, y: -1e4, z: 0, w: 1.5 } };
 export const morph = { a: { x: 0, y: 0, z: 0, w: 0 }, b: { x: 0, y: -1e4, z: 0, w: 0 }, c: { x: 1, y: 0, z: 0 } };       // a: stone, amount 0..1; b: hero, radius that is real again; c: cos, sin of the site's yaw, lean 0..1
 
 const GLSL = /* glsl */`
@@ -29,7 +31,7 @@ vec3 toHall(vec3 p, vec3 own) {
   vec2 c = toSite(p.xz - uMorphA.xz); float far = length(c), n = fract(sin(dot(floor(c / ${CELL}.0), vec2(12.9, 78.2))) * 43758.5);
   float m = clamp(uMorphA.w * (1.75 + 0.35 * n) - 0.35 * n - min(far, 80.0) * 0.009, 0.0, 1.0);                                       // from the stone outward, no two pillars together
   m *= uMorphB.w > 0.01 ? smoothstep(uMorphB.w - min(16.0, 0.6 * uMorphB.w), uMorphB.w, far) : 1.0;                   // the wave: the skin goes first, the shape sinks back behind it
-  m *= smoothstep(1.5, 6.5, far) * smoothstep(0.9, 1.8, distance(p, uMorphB.xyz + vec3(0.0, 1.0, 0.0)));
+  m *= smoothstep(1.5, 6.5, min(far, length(own.xz - uMorphA.xz) + 0.01)) * smoothstep(0.9, 1.8, distance(p, uMorphB.xyz + vec3(0.0, 1.0, 0.0)));
   if (m < 0.0005) return p;
   vec2 at = toSite(own.xz - uMorphA.xz), axis = (floor(at / ${CELL}.0) + 0.5) * ${CELL}.0, d = c - axis; float r = length(d), base = uMorphA.y - ${DROP}, y = max(heightAt(r) - sunk(far), 0.0);
 #ifdef STANDARD
@@ -45,8 +47,29 @@ vec3 toHall(vec3 p, vec3 own) {
 #endif
 }
 `;
+// A cone of clear sight from the eye to the stone: what is in it crumbles away in grains the size of a texel, soft at the cone's edge. Not the floor, not
+// people, nor the stone and its seat. It closes again as `part.a.w` goes to 0.
+const CLEAR = /* glsl */`
+#define SIGHT
+uniform vec4 uPartA, uPartB; varying vec3 vPartP;
+void partSight() {
+  if (uPartA.w < 0.001) return;
+  vec3 s = uPartB.xyz + vec3(0.0, 0.42 * uPartB.w, 0.0) - uPartA.xyz; float len = length(s); s /= len;
+  vec3 q = vPartP - uPartA.xyz; float t = dot(q, s), r = length(q - s * t), afar = smoothstep(5.0 * uPartB.w / 1.55, 14.0, len), wide = mix(mix(1.1, 3.4, afar), uPartB.w * mix(1.75, 1.05, afar), clamp(t / len, 0.0, 1.0));         // close by the whole view is cleared, from afar a gateway
+  float low = 0.24;
+  if (t > len - 0.75 * uPartB.w || vPartP.y < uPartB.y - low * uPartB.w || length(vPartP.xz - uPartB.xz) < 0.75 * uPartB.w) return;
+#ifdef FLIP_SIDED
+  if (r < wide * 1.25) discard;                             // no ink round what is crumbling: through the holes it would be a black wall
+#endif
+  if (!gl_FrontFacing && r < wide * 1.25) discard;
+  vec3 g = floor(vPartP * 22.0); float grain = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  if (uPartA.w * (1.0 - smoothstep(0.62, 1.0, r / wide)) > grain * 0.98 + 0.01) discard;
+}
+`;
 const C = THREE.ShaderChunk;
 if (!C.common.includes('toHall')) {
+  C.fog_pars_vertex += '\n#define PARTS\nvarying vec3 vPartP; uniform vec4 uPartA;\n'; C.fog_pars_fragment += CLEAR;
+  C.clipping_planes_fragment = '#if defined(SIGHT) && !defined(STANDARD)\n  partSight();\n#endif\n' + C.clipping_planes_fragment;
   C.fog_pars_vertex += `\n#if !defined(USE_SKINNING) && !defined(NO_HALL)\n#define HALL\n${GLSL}\n#endif\n`;
   C.project_vertex = C.project_vertex.replace('mvPosition = modelViewMatrix * mvPosition;', `#ifdef HALL
   #if defined(LEANS) && defined(USE_INSTANCING)
@@ -65,6 +88,13 @@ if (!C.common.includes('toHall')) {
     mvPosition = viewMatrix * vec4(uMorphA.w > 0.0 ? toHall(hallP, hallO) : hallP, 1.0);
   } else
 #endif
-  mvPosition = modelViewMatrix * mvPosition;`);
-  for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) Object.assign(THREE.ShaderLib[k].uniforms, { uMorphA: { value: morph.a }, uMorphB: { value: morph.b }, uMorphC: { value: morph.c } });
+  mvPosition = modelViewMatrix * mvPosition;
+#ifdef PARTS
+#ifdef HALL
+  vPartP = uPartA.w > 0.0 ? (inverse(viewMatrix) * mvPosition).xyz : vec3(0.0);
+#else
+  vPartP = vec3(1e5);
+#endif
+#endif`);
+  for (const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon']) Object.assign(THREE.ShaderLib[k].uniforms, { uMorphA: { value: morph.a }, uMorphB: { value: morph.b }, uMorphC: { value: morph.c }, uPartA: { value: part.a }, uPartB: { value: part.b } });
 }

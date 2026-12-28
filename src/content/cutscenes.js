@@ -10,7 +10,7 @@
 //             act: {who, clip, loop?, legs?}   a clip of theirs (specs: assets/characters/<who>/spec.py)
 //             face: {who, look}                they turn: degrees from the bow toward starboard
 //             cry: {mood, voice, at}           a scream or a laugh from somewhere (content/voices.js CRIES) }
-//   place   [{who, at: [x, z], deck, look, pitch (deg the head is held up)}]: set down there (in the ship's frame, as in content/crew.js) before it starts, and staying there
+//   place   [{who, at: [x, z], deck, look, pitch (deg the head is held up)}]: set down there (in the ship's frame, as in content/crew.js) before it starts, and staying there; back: n: until the cut to shot n (from 0)
 //   title   words on the black before the first shot
 //   dark    false: it starts without the black
 //   blend   s from the last shot into the player's own camera
@@ -20,6 +20,7 @@ import { STORY_SCENES } from './story/scenes.js';
 export const CUTSCENES = {
   arrival: {
     cast: ['ship_master', 'helmsman', 'oarsman'],
+    place: [{ who: 'helmsman', at: [-5.3, 1.2], deck: 'aft', look: 8, back: 6 }],       // a step before his oar: beside it, its shaft goes through his head as he sways
     blend: 1.6,
     shots: [
       // the ship on the sand, the island over it; Ilango speaks over it

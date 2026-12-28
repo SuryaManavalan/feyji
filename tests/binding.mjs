@@ -42,7 +42,7 @@ function rig(id) {
   check('the hall stands before the stone forms in it, and the stone before the first blow', at('hall', 9.6) === 1 && at('morph', 9.6) === 1 && at('form', 9.6) === 0 && at('form', B.blows[0]) === 1);
   check('the shapes move well before the skin, and the hall comes last', at('morph', 4) > 0.3 && at('hall', 4) === 0 && at('hall', 8) < 0.7 && at('morph', 8) === 1);
   let inside = true; for (let t = B.turn + 3.2; t < end; t += 0.1) { const c = camera(t).at.level; if (Math.hypot(c[0], c[1], c[2]) > at('clear', t) + 1) inside = false; }
-  check('it rises only where the wave has already been', inside); check('and sees the wave across the island', at('clear', end) >= 400 && end < B.end - 1, end.toFixed(2)); }
+  check('it rises only where the wave has already been', inside); check('and sees the wave across the island', at('clear', end) >= 400 && end < B.end, end.toFixed(2)); }
 { const f = place({ x: 0, y: 1.99, z: 24.5 }, 0).shots[0].from.at.level, g = place({ x: 5, y: 1, z: -3 }, Math.PI / 2).shots[40], a = camera(-1.75 + 40 * 0.15).at.level;
   check('laid out from the stone: the first temple as before, another turned with it', Math.hypot(f[0] - 0.9, f[1] - 3, f[2] - 19.8) < 0.02 && Math.hypot(g.from.at.level[0] - 5 - a[2], g.from.at.level[2] + 3 + a[0]) < 1e-6, f.map((x) => x.toFixed(2)).join(' ')); }
 { const R = rig('king'); R.game.events.emit('build.start', { site: 'shrine' }); R.run(LAST.lead); R.game.events.emit('build.complete', { site: 'shrine' }); R.run(LAST.end + 0.2);

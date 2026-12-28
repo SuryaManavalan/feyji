@@ -9,6 +9,7 @@ const KEY = 'feyji-settings';
 export const SETTINGS = [
   { id: 'graphics', label: 'Graphics', type: 'choice', options: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], value: 'medium',
     apply: (g, v) => applyQuality(g, v) },
+  { id: 'sharp', label: 'Keep it smooth (less sharp when needed)', type: 'toggle', value: true, apply: (g, v) => { g.settings.sharp = v; } },
   { id: 'sens', label: 'Mouse sensitivity', type: 'range', min: 0.02, max: 0.3, step: 0.005, value: LOOK.mouseSens,
     apply: (g, v) => { LOOK.mouseSens = v; LOOK.mouseSensY = v; } },
   { id: 'aimSens', label: 'Aiming sensitivity', type: 'range', min: 0.2, max: 1, step: 0.05, value: LOOK.aimSensMul, fmt: (v) => `${Math.round(v * 100)}%`,

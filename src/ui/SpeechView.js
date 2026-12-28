@@ -10,7 +10,7 @@ export class SpeechView {
   shown = new Map();                                                    // speaker -> {el, line, left}
   update(game, dt) {
     const S = game.services.voices, cam = game.services.camera?.camera; if (!S || !cam) return;
-    const me = game.world.first('localPlayer')?.[0], R = game.services.renderer.canvas.getBoundingClientRect();
+    const me = game.world.first('localPlayer')?.[0], R = { left: 0, top: 0, width: innerWidth, height: innerHeight };
     const inPanel = game.services.dialogue?.active?.id;                                   // DialogueView shows that one
     for (const line of S.speaking()) if (line.id !== inPanel && this.shown.get(line.id)?.line !== line) {
       const old = this.shown.get(line.id), el = old?.el ?? document.body.appendChild(document.createElement('div'));

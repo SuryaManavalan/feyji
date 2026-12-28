@@ -94,3 +94,12 @@ sources and a list of what to do next: `reports/Making it better: tools, feel an
 ## [2026-12-27] ingest | Building fast, and faster physics
 [Build many models fast](runbooks/build-many-models-fast.md): queue, graphics-card pictures, black bakes. [Physics broadphase](concepts/physics-broadphase.md): each
 character gathers its neighbours once a step.
+
+## [2026-12-27] ingest | Ctrl + Shift + W
+[Gotcha](gotchas/ctrl-shift-w-closes-the-game.md): slide + sprint + forward closed the browser before the king fell; the page asks first now, F11 makes it safe.
+
+## [2026-12-27] ingest | The finale: an untouched stone
+[The binding](concepts/the-binding.md): nothing covers or patterns the stone any more; ash lines with the blows, a pillar of light, kneeling and flowers at the end.
+
+## [2026-12-27] ingest | Frame rate and lag spikes
+[Performance](concepts/performance.md): shaders prepared behind the curtain, scenery culled by cells, sharpness that adapts, `npm run perf`. [Broadphase](concepts/physics-broadphase.md): a grid.

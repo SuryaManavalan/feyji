@@ -36,4 +36,6 @@ Proposals drawn from the [research](../../wiki/sources/cosmic-horror-research.md
 - (proposed) **Not:** a sanity bar, jump scares, tentacles, anyone explaining. Visions fade in and out, never strobe.
 - (proposed) **Many arms, but no goddess.** Kali and Kala (time, the devourer) are the feeling to channel; the entity is never named,
   dressed or posed as Kali. She is worshipped, and Shiva's stone is what holds this thing.
+- (proposed) **The seating of the stone.** The stone never changes, whatever is done to the world round it: a lamp in a storm. Its answer is three lines of ash, one with each blow. What had got into the
+  hero is drawn out of them; the spirit goes down under the stone's foot; the light has no top and no end. Then it is quiet: those who brought the stone kneel, and flowers fall that nobody threw.
 - (proposed) **The threat is not foreignness.** The argument works on anyone, the empire's own first of all.

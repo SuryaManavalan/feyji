@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { DREAD, felt } from '../../content/dread.js';
-import { BINDING, HUES, at } from '../../content/binding.js';
+import { BINDING, HUES, SHAPE, at } from '../../content/binding.js';
 import { ENTITY } from './entity.glsl.js';
 import { HALL } from './hall.glsl.js';
-import { morph } from './morph.js';
+import { morph, part } from './morph.js';
 import { crystalUniforms } from '../crystal.js';
 import { WORLD } from './world.glsl.js';
 
@@ -28,7 +28,7 @@ export class DreadPass extends Pass {
       uniforms: U({ uTime: 0, uSeed: 0.3, uAspect: 1.7, uPower: 0, uLook: new THREE.Vector2(), uInvProj: null, uCamWorld: null, uEye: null, uStone: null, uTurn: new THREE.Vector2(1, 0), uDeep: HUES.island.deep.map((c) => new THREE.Vector3(...c)), uFar: new THREE.Vector3(...HUES.island.far) }) });
     this.world = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: WORLD, depthTest: false, depthWrite: false,
       uniforms: U({ tDiffuse: null, tDepth: null, tEntity: null, tHall: null, uHall: new THREE.Vector2(), uInvProj: new THREE.Matrix4(), uCamWorld: new THREE.Matrix4(), uViewProj: new THREE.Matrix4(), uEye: new THREE.Vector3(), uSelf: new THREE.Vector3(0, -1e4, 0),
-        uTrip: 0, uVision: 0, uEdge: 0, uTime: 0, uAspect: 1.7, uSky: 0, uBeacon: new THREE.Vector4(), uStone: new THREE.Vector4(), uBind: new THREE.Vector4(), uRings: new THREE.Vector3(), uStoneAt: new THREE.Vector2(), uHint: new THREE.Vector3() }) });
+        uTrip: 0, uVision: 0, uEdge: 0, uTime: 0, uAspect: 1.7, uSky: 0, uBeacon: new THREE.Vector4(), uStone: new THREE.Vector4(), uBind: new THREE.Vector4(), uRings: new THREE.Vector3(), uStoneAt: new THREE.Vector2(), uHint: new THREE.Vector3(), uIdol: new THREE.Vector4(0.24, 1.12, 1.15, 0.44), uAct: new THREE.Vector4(), uSeat: new THREE.Vector4(0.64, 1.04, 1, 0), uFolk: [0, 1, 2].map(() => new THREE.Vector4()), uSelfAt: new THREE.Vector3() }) });
     this.quad = new FullScreenQuad(this.world);
     this.small = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
     this.world.uniforms.tEntity.value = this.small.texture;
@@ -112,7 +112,7 @@ export class DreadView {
   // the binding (content/binding.js): its own tracks take over trip, vision and beam. With visions off only the light is seen
   binding(w, e, S, mode, aspect, game) {
     const B = S?.spec ?? BINDING, t = S?.t ?? null, b = w.uBind.value;
-    if (t == null) { b.set(0, 1, 0, 0); this.glimpse(w, game, mode); if (morph.a.w) { morph.a.w = 0; this.cull(true); } this.was = { trip: w.uTrip.value, vision: w.uVision.value, edge: w.uEdge.value }; return; }
+    if (t == null) { b.set(0, 1, 0, 0); w.uAct.value.set(0, 0, 0, 0); part.a.w = 0; this.glimpse(w, game, mode); if (morph.a.w) { morph.a.w = 0; this.cull(true); } this.was = { trip: w.uTrip.value, vision: w.uVision.value, edge: w.uEdge.value }; return; }
     const X = this.pass.hall.uniforms, tc = Math.cos(S.yaw ?? 0), ts = Math.sin(S.yaw ?? 0); this.dye(game);
     X.uTurn.value.set(tc, ts); Object.assign(morph.c, { x: tc, y: ts });
     const into = Math.min(1, (t + B.lead) / 0.9), was = this.was ?? { trip: 0, vision: 0, edge: 0 }, from = (a, v) => a + (v - a) * into;      // from whatever was going on
@@ -125,7 +125,14 @@ export class DreadView {
     w.uHall.value.set(mode === 'full' ? at('hall', t, B) : 0, at('form', t, B));
     w.uVision.value = mode === 'full' ? Math.max(was.vision * (1 - into), at('seen', t, B)) : 0; e.uPower.value = 1; e.uSeed.value = 0.3;
     const v = (this.v ??= new THREE.Vector3()).copy(S.p); v.y += 0.6 + at('lift', t, B); v.project(this.pass.camera); if (v.z < 1) w.uStoneAt.value.set(v.x, v.y);
-    w.uBeacon.value.set(S.p.x, S.p.y + 0.4, S.p.z, Math.min(1, at('light', t, B) * 1.3)); w.uHint.value.z = 0;
+    // the light stands on the stone, not before it; the threads out of the hero; and nothing between the eye and the stone (dread/morph.js)
+    const shape = SHAPE[S.site] ?? SHAPE.shrine, me = w.uSelf.value, cam = this.pass.camera, eye = w.uEye.value.setFromMatrixPosition(cam.matrixWorld);
+    w.uIdol.value.fromArray(shape); w.uAct.value.set(at('home', t, B), at('pillar', t, B), mode === 'full' ? at('leave', t, B) : 0, B.sink);
+    w.uBeacon.value.set(S.p.x, S.p.y + shape[1], S.p.z, Math.min(1, at('light', t, B) * 1.3)); w.uHint.value.z = 0;
+    w.uSeat.value.set(S.site === 'crystal' ? 1.64 : 0.64, S.site === 'crystal' ? 2.36 : 1.04, Math.cos(S.yaw), Math.sin(S.yaw));
+    const folk = [...game.world.query('companion', 'body')]; w.uFolk.value.forEach((f, i) => { const q = folk[i]?.[2].position; if (q) f.set(q.x, q.y, q.z, 1); else f.w = 0; });
+    const far = v.set(me.x, me.y + 1.15, me.z).distanceTo(eye); v.project(cam); w.uSelfAt.value.set(v.x, v.y, v.z < 1 ? THREE.MathUtils.clamp(3.5 / far, 0.3, 1.6) : 0);
+    Object.assign(part.a, { x: eye.x, y: eye.y, z: eye.z, w: at('part', t, B) }); Object.assign(part.b, { x: S.p.x, y: S.p.y, z: S.p.z, w: shape[2] + 0.4 });
     crystalUniforms.uGlow.value = at('glow', t, B);
   }
   // a vision that opens into the hall: the hall stands round the player where they are, for as long as the vision lasts

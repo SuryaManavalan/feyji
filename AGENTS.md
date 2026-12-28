@@ -16,6 +16,7 @@ atmosphere. The user is its author: anything you invent is marked `(proposed)` (
 | all fast tests | `npm test` = `test:assets` (pipeline output contract) + `test:movement` (headless sim, combos, combat) |
 | strike audit (browser) | `npm run audit:strikes -- --weapons sword` (exact 60 Hz stepping; ~3 min/weapon) |
 | filmstrip (browser) | `npm run film -- --weapon spear --action run --view side --out /tmp/x.png` |
+| frame rate and lag spikes | `npm run perf -- --islands king --profile 21` (a new number = a first visit) |
 | build a character | `npm run char -- <name> [stage]` (stages: tools/README.md) |
 | trace a source clip | `npm run trace -- "$(wslpath -w assets/anims/src/<File>.glb)"` |
 | KinemIQ clips | `node tools/kinemiq/kinemiq.mjs search <q>` / `download <title>` (free only; cookie via `KQ_COOKIE`) |

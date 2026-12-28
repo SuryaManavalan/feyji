@@ -36,6 +36,7 @@
     "test:assets": "node tests/assets.mjs",
     "audit:strikes": "node tools/audit/strike-aim.mjs",
     "film": "node tools/audit/filmstrip.mjs",
+    "perf": "node tools/audit/perf.mjs",
     "shot": "node tools/audit/shot.mjs",
     "film:crew": "node tools/audit/crew.mjs",
     "trace": "tools/blender/run.sh tools/blender/clip_trace.py",
