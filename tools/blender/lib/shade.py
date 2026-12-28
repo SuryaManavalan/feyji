@@ -172,6 +172,7 @@ def setup_cycles(samples=1):
             continue
     sc.cycles.samples = samples
     sc.cycles.use_denoising = False
+    sc.cycles.use_auto_tile = False                      # else a bake over 2048 keeps its tiles in the temp folder, and whoever empties that meanwhile leaves half an atlas black
     sc.render.bake.margin = 8
 
 

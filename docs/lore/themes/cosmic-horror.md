@@ -4,7 +4,7 @@ type: theme
 summary: The tone under the adventure - extremely uncanny, creeping in from the edges of the screen and into the keys of the music; tempting, never explained.
 status: mixed
 known: hinted
-sources: [raw/2026-12-27-the-campaign-and-the-spirit.md, raw/2026-12-27-the-entity-and-the-trip.md]
+sources: [raw/2026-12-27-the-campaign-and-the-spirit.md, raw/2026-12-27-the-entity-and-the-trip.md, raw/2026-12-27-the-stone-is-set.md]
 updated: 2026-12-27
 ---
 
@@ -16,6 +16,8 @@ updated: 2026-12-27
   they merge, reality comes apart, and what is left is a dreadful unreality.
 - Flashes of visions that grow more intense: an infinitely armed thing, an astral web of arms, almost insect, alien, of more
   dimensions than ours, never human-looking. Pillars of faces.
+- When the lingam is set it peaks: the land and everything on it is drawn up into an endless space of fractal pillars. The lingam forms
+  out of that, tamps the spirit down and gives the land back.
 - The music has diminished and minor chords and twangs.
 - The game now is too jolly for this: a parade.
 

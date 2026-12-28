@@ -12,3 +12,4 @@ from .masks import *
 from .paint import Paint, use_palette, solid, finish
 from .spec import Piece, Character, Dangle, Socket, Prop
 from .people import *
+from .tribes import *

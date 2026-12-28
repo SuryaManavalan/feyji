@@ -12,7 +12,7 @@ from .bake import set_paint
 from .material import final_material
 from .export import style_meta
 
-LEAF_ATLAS = os.path.join(ROOT, "assets", "out", "_foliage", "foliage.png")
+LEAF_ATLAS = os.path.join(ROOT, "assets", "out", "_foliage", f"{getattr(CH, 'leaf_atlas', 'foliage')}.png")
 SPACING = 30.0
 
 
@@ -117,8 +117,9 @@ def stage_env_bake():
 
 # ------------------------------------------------------------------ foliage
 def leaf_material():
-    """Alpha-cut sprite atlas x vertex tint, double sided. The runtime recognises it by name (M_foliage)."""
-    m = bpy.data.materials.new("M_foliage")
+    """Alpha-cut sprite atlas x vertex tint, double sided. The runtime makes one material per atlas and tells them
+    apart by this name (M_foliage, M_flora)."""
+    m = bpy.data.materials.new("M_" + getattr(CH, 'leaf_atlas', 'foliage'))
     m.use_nodes = True
     m.use_backface_culling = False
     nt = m.node_tree
@@ -173,7 +174,7 @@ def game_collider(c, co):
         mid = (P.min(0) + P.max(0)) / 2
         h = ((P - mid) @ HULL_DIRS.T).max(0)
         return {'type': 'hull', 'c': [round(float(x), 4) for x in mid],
-                'planes': [[round(float(x), 4) for x in (*n, d)] for n, d in zip(HULL_DIRS, h)]}
+                'planes': [[round(float(x), 4) for x in (*n, d)] for n, d in zip(HULL_DIRS, h)], **({'climb': False} if c.get('climb') is False else {})}
     x, y, z = c['c']
     out = {'type': c['type'], 'c': [round(x, 4), round(z, 4), round(-y, 4)]}
     if c.get('climb') is False:

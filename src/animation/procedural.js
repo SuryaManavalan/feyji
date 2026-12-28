@@ -128,15 +128,15 @@ export function aimLine(B, a) {
   }
 }
 
-// r: {left, right (world points for the wrists), w (0..1)}. The spine leans until the shoulders are close enough, then
+// r: {left, right (world points for the wrists; one alone: just that arm), w (0..1)}. The spine leans until the shoulders are close enough, then
 // each arm is solved as two bones, elbows out and down.
 const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();
 export function reach(B, r, across) {
   if (!(r.w > 1e-3) || !B.LeftArm || !B.RightArm || !B.LeftForeArm || !B.RightForeArm || !B.LeftHand || !B.RightHand) return;
-  const side = across.clone(), arms = [['Left', r.left], ['Right', r.right]];
+  const side = across.clone(), arms = [['Left', r.left], ['Right', r.right]].filter(([, t]) => t);
   B.LeftArm.getWorldPosition(_s); B.LeftForeArm.getWorldPosition(_e); B.LeftHand.getWorldPosition(_h);
   const len = (_s.distanceTo(_e) + _e.distanceTo(_h)) * 0.93;
-  for (let i = 0, lean = 0; i < 12 && lean < 0.95; i++) {
+  for (let i = 0, lean = 0; arms.length > 1 && i < 12 && lean < 0.95; i++) {
     const gap = Math.max(...arms.map(([n, t]) => B[n + 'Arm'].getWorldPosition(_s).distanceTo(t))) - len;
     if (gap <= 0.005) break;
     const a = Math.min(0.16, gap * 0.9);

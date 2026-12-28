@@ -97,7 +97,7 @@ export class DestructionSystem {
     t.def ??= destructible(t.id);
     t.mat ??= t.def.mat;
     if (t.vol === undefined) {
-      const s = t.model.pieces?.vol, [a, b] = [t.model.min, t.model.max];
+      const s = t.model.pieces?.vol ?? t.model.vol, [a, b] = [t.model.min, t.model.max];
       t.vol = (s ?? (b[0] - a[0]) * (b[1] - a[1]) * (b[2] - a[2]) * 0.05) * t.scale ** 3;
     }
     t.hp = t.hpMax = MATERIALS[t.mat].strength * Math.sqrt(t.vol) * (t.def.tough ?? 1);
@@ -209,6 +209,7 @@ export class DestructionSystem {
   take(t, burst = false) {
     if (t.gone) return;
     t.gone = true;
+    if (t.hangs) this.take(t.hangs, true);                                // its banner, the skins on it (world/camps/place.js)
     if (t.body) { this.physics.wake(t.body.position, t.body.bound); this.physics.remove(t.body); }
     const cols = t.colliders ?? [];
     for (const c of cols) this.physics.remove(c);
@@ -275,7 +276,7 @@ export class DestructionSystem {
     for (const k of physics.impacts) {
       const a = k.body.data, b = k.other ? k.other.data : k.collider.thing;
       if (!a || a.corpse != null || b?.corpse != null) continue;
-      if (k.body.holders?.size) k.energy *= 0.25;                      // steered by somebody, not flung
+      if (k.body.holders?.size || k.body.carried) k.energy *= k.body.carried ? 0.02 : 0.25;                      // steered by somebody, not flung
       const add = (t, energy, dir) => { if (!t) return; const e = blows.get(t) ?? { energy: 0, kinds: { blunt: 1 }, point: k.point.clone(), dir, quiet: true }; e.energy += energy; blows.set(t, e); };
       const hardB = b ? MATERIALS[b.mat ?? destructible(b.id).mat].hard : GROUND_HARD;
       if (!(b?.body && b.gen >= 1)) add(b, k.energy * MATERIALS[a.mat].hard, k.normal.clone().negate());    // rubble doesn't grind itself up

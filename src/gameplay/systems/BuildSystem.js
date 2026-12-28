@@ -1,5 +1,5 @@
 // Building sites (content/sites.js): pieces are dragged to a site (DragSystem) and set in when let go within reach.
-// Service 'build': {sites: Map(id -> {id, spec, base (placement), slots: [{spec, p, q, piece, t}], done, locked}), slotFor(thing)}.
+// Service 'build': {sites: Map(id -> {id, spec, base (placement), slots: [{spec, p, q, piece, t}], done, locked}), slotFor(thing), loose(id): that piece where it is now}.
 //   locked: a game mode may set a reason (text); the site takes no pieces meanwhile (the hunt does, until all are dead).
 // Events: build.placed {site, slot, by} when a piece has come to rest in its slot, build.complete {site, by} after the last.
 // Pieces the sites need can't be lost: one that ends up in the sea or out of the world is put back where it started.
@@ -19,7 +19,7 @@ export class BuildSystem {
   phase = 'sim';
   constructor(sites = SITES) { this.specs = sites; }
   init(game) {
-    this.state = game.provide('build', { sites: new Map(), slotFor: (thing) => this.slotFor(thing) });
+    this.state = game.provide('build', { sites: new Map(), slotFor: (thing) => this.slotFor(thing), loose: (id) => [...this.pieces].find((t) => t.id === id) ?? game.services.scenery?.placements().find((t) => t.id === id) ?? null });
     this.homes = new Map(); this.pieces = new Set();
     game.events.on('drag.end', ({ id, thing, reason }) => { if (reason === 'release') this.drop(game, id, thing); });
     game.events.on('debris.add', ({ thing }) => { if (thing.gen === 0 && this.homes.has(thing.id)) this.pieces.add(thing); });
@@ -28,9 +28,11 @@ export class BuildSystem {
   open(game) {
     const S = game.services.scenery;
     if (!S) return false;
+    const here = new Set(S.placements().map((t) => t.id));
     for (const [id, spec] of Object.entries(this.specs)) {
+      if (!spec.slots.every((s) => here.has(s.accepts))) continue;                        // several sites share a base: only the one whose pieces are in this level
       const base = S.placements().find((t) => t.id === spec.base);
-      if (!base) continue;
+      if (!base || (game.services.level?.site && game.services.level.site !== id)) continue;      // a level names the one it is about
       const slots = spec.slots.map((s) => ({ spec: s, piece: null, t: null,
         p: new THREE.Vector3(...s.at).multiplyScalar(base.scale).applyQuaternion(base.q).add(base.p),
         q: base.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, THREE.MathUtils.degToRad(s.yaw ?? 0))) }));
@@ -39,13 +41,13 @@ export class BuildSystem {
     }
     return true;
   }
-  // the open slot a thing belongs in: {site, slot, dist (m, flat, from its nearer end), ready} or null
+  // the open slot a thing belongs in: {site, slot, dist (m, flat, from its nearer end), ready, waits: what has to be set first, if anything} or null
   slotFor(thing) {
     let best = null;
     for (const site of this.state.sites.values()) for (const slot of site.slots) {
       if (slot.piece || slot.spec.accepts !== thing.id || thing.gen) continue;
-      const p = thing.body?.position ?? thing.p, dist = Math.min(...ends(thing).map((e) => Math.hypot(e.x - slot.p.x, e.z - slot.p.z)));
-      if (!best || dist < best.dist) best = { site, slot, dist, ready: dist < slot.spec.reach && Math.abs(p.y - slot.p.y) < 1.6 && !site.locked };
+      const p = thing.body?.position ?? thing.p, under = slot.spec.after && site.slots.find((s) => s.spec.name === slot.spec.after), waits = under && !(under.piece && !under.t) ? under.spec.label : null, dist = Math.min(...ends(thing).map((e) => Math.hypot(e.x - slot.p.x, e.z - slot.p.z)));
+      if (!best || dist < best.dist) best = { site, slot, dist, ready: dist < slot.spec.reach && Math.abs(p.y - slot.p.y) < 1.6 && !site.locked && !waits, waits };
     }
     return best;
   }

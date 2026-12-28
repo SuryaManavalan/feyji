@@ -4,6 +4,7 @@
 //   - meta lists match the GLB (anims, oneshots, events, root motion, contacts) (no silent fallbacks)
 //   - attack contacts: unit dir, sane height/reach, spine joints, upper variant (strike-aim)
 //   - held props export a positive length                                      (strike-aim)
+//   - faces: tags + pivots the moving face needs, the eye pivots inside the eyeballs   (concepts/faces)
 import fs from 'node:fs';
 import { restSkeleton } from '../tools/skeleton/extract.mjs';
 import { RAGDOLL } from '../src/gameplay/systems/RagdollSystem.js';
@@ -12,6 +13,16 @@ import path from 'node:path';
 const PUBLIC = new URL('../public/models', import.meta.url).pathname;
 const results = [];
 const check = (name, ok, info = '', warnOnly = false) => results.push([ok ? 'PASS' : warnOnly ? 'WARN' : 'FAIL', name, info]);
+
+// one accessor's numbers (float or normalized), from the GLB's binary chunk
+function readAccessor(g, file, i) {
+  const b = fs.readFileSync(file), jl = b.readUInt32LE(12), bin = b.subarray(20 + jl + 8);
+  const a = g.accessors[i], v = g.bufferViews[a.bufferView], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
+  const off = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), stride = v.byteStride ?? 4 * n, out = new Float32Array(a.count * n);
+  if (a.componentType !== 5126) throw new Error('only float accessors');
+  for (let k = 0; k < a.count; k++) for (let c = 0; c < n; c++) out[k * n + c] = bin.readFloatLE(off + k * stride + c * 4);
+  return out;
+}
 
 function glbJson(file) {
   const b = fs.readFileSync(file);
@@ -38,6 +49,25 @@ for (const f of fs.readdirSync(PUBLIC).filter((f) => f.endsWith('.json'))) {
       for (const [b, v] of Object.entries(sk)) if (glb[b] && Math.hypot(...v.p.map((x, k) => x - glb[b].p[k])) > 0.01) bad.push(`${b} off the GLB`);
     }
     check(`${name}: rest skeleton for the ragdoll`, !bad.length, bad.slice(0, 4).join('; ')); }
+  // faces: tagged characters carry _PART/_SNORMAL/_FACE and meta.face, and each eye's pivot is the centre of the
+  // eyeball it turns (else the eyes swim out of their sockets: render/look.js turns them about it)
+  { const at = g.meshes.flatMap((m) => m.primitives.map((p) => p.attributes)), bad = [];
+    const tagged = at.filter((a) => a._PART != null);
+    if (tagged.length && meta.face) {
+      for (const a of tagged) {
+        if (a._SNORMAL == null || a._FACE == null) bad.push('no _SNORMAL/_FACE');
+        const part = readAccessor(g, glbPath, a._PART), pos = readAccessor(g, glbPath, a.POSITION);
+        for (const [code, e] of [[2, meta.face.eyes[0]], [3, meta.face.eyes[1]]]) {
+          const d = [];
+          for (let i = 0; i < part.length; i++) if (Math.abs(part[i] - code) < 0.1) d.push(Math.hypot(pos[3 * i] - e[0], pos[3 * i + 1] - e[1], pos[3 * i + 2] - e[2]));
+          if (!d.length) { bad.push(`no vertices tagged eye ${code}`); continue; }
+          const mean = d.reduce((x, y) => x + y, 0) / d.length, spread = Math.max(...d) - Math.min(...d);
+          if (mean > 0.02 || spread > 0.01) bad.push(`eye ${code}: vertices ${(mean * 1000).toFixed(1)} mm (spread ${(spread * 1000).toFixed(1)}) from its pivot`);
+        }
+      }
+    } else if (tagged.length || meta.face) bad.push(tagged.length ? 'tags but no meta.face' : 'meta.face but no tags');
+    if (tagged.length || meta.face) check(`${name}: face tags and eye pivots`, !bad.length, bad.slice(0, 3).join('; '));
+    else check(`${name}: face tags and eye pivots`, true, 'untagged (old style)', true); }
   // durations: GLB keyed span == meta (the simulation times clips from meta, the mixer from the GLB)
   const bad = [];
   for (const [clip, d] of Object.entries(meta.durations)) {

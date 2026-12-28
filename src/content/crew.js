@@ -18,4 +18,6 @@ export function onShip({ at: [lx, lz], deck, look, ...rest }, S = SHIP) {
   const t = S.yaw * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
   return { ...rest, position: [S.x + lx * c + lz * s, SEA + S[deck], S.z - lx * s + lz * c], facing: t - look * Math.PI / 180 + Math.PI / 2 };
 }
-export const crew = (S = SHIP) => (CREW[S.model.split('/')[0]] ?? []).map((p) => onShip(p, S));
+// everyone aboard, except those who are ashore: without: [archetypes]
+// island: they talk about that one (content/story/talk.js)
+export const crew = (S = SHIP, without = [], island = null) => (CREW[S.model.split('/')[0]] ?? []).filter((p) => !without.includes(p.who)).map((p) => onShip(island ? { ...p, tree: `${island}.${p.tree}` } : p, S));

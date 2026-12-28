@@ -3,7 +3,7 @@ title: Animation layering
 type: concept
 summary: How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.
 tags: [animation]
-code: [src/animation/Animator.js, src/animation/LayeredMixer.js, src/animation/procedural.js, src/animation/AnimationSystem.js]
+code: [src/animation/fallback.js, src/animation/Animator.js, src/animation/LayeredMixer.js, src/animation/procedural.js, src/animation/AnimationSystem.js]
 related: [strike-aim.md, ../gotchas/chest-lock-swings-held-weapon.md, ../gotchas/mixer-skips-unchanged-writes.md]
 status: current
 confidence: verified
@@ -29,6 +29,9 @@ Strikes (`AnimationSystem` `attack.start`): `frame: true`, `tail` so short clips
 - Anything rotating a bone in `postPose` must be in `PROCEDURAL_BONES` (else it accumulates: [gotcha](../gotchas/mixer-skips-unchanged-writes.md)).
 - The chest lock must put `STEADY_BONES` (Head, RightHand) back ([gotcha](../gotchas/chest-lock-swings-held-weapon.md)).
 - A fade-out must never start before a strike's hit ([gotcha](../gotchas/short-strike-faded-before-hit.md)).
+
+## A clip that isn't there
+Weights that don't add up to 1 are filled by three.js with the **bind pose**: that was the crew's T-pose (they ran, fell and dragged with only stand / walk / turn clips; a gait without a clip also made the phase NaN). `fallback.js`: `nearest()` picks the next best clip, `whole()` fills what is still missing with the idle. `animator.missing` lists what was asked for in vain; `tests/crew.mjs` fails if the crew's isn't empty.
 
 ## Where to change it
 - New overlay behaviour: `Animator.overlay` options; event wiring in `AnimationSystem.init`.

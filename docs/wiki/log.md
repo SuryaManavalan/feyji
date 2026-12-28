@@ -43,3 +43,54 @@ four sailors from shared parts for everyday people (`tools/charkit/people.py`: s
 
 ## [2026-12-27] ingest | Cutscenes
 [Cutscenes](concepts/cutscenes.md): shots and cues as data, a clock, a camera and a view; the arrival opens the hunt. Mocap talking for all four of the crew.
+
+## [2026-12-27] ingest | The binding
+[The binding](concepts/the-binding.md): the finale when the lingam is seated, on the cutscene system. Kills hold the patterns longer toward the last.
+
+## [2026-12-27] ingest | Title, chart and restarting
+[Title and voyage](concepts/title-and-voyage.md): the ship at sea as the start screen, a chart to pick the island, returning to it after a hunt, progress kept in the browser.
+
+## [2026-12-27] ingest | Coins, wearables, and the spirit across the campaign
+[Collecting and wearing](concepts/collecting-and-wearing.md): new. [Dread](concepts/dread.md), [the binding](concepts/the-binding.md), [sound](concepts/sound.md) and [building sites](concepts/dragging-and-building.md): what changes island by island, the last binding, the broken and the crystal lingam.
+
+## [2026-12-27] ingest | Three more islands and their story
+[Campaign](concepts/campaign.md): levels, goals, companions, scenes and talk per island, what is kept between them, and the traps found while playing them headless.
+
+## [2026-12-27] ingest | Enemies that fight
+[NPC AI](concepts/npc-ai.md): the fighter behaviour, the pack and the big one, and what each weapon does to them.
+
+## [2026-12-27] ingest | Guard, parry, shields, darts and the king
+[NPC AI](concepts/npc-ai.md): the rest of the enemies, the guard, traps. [Research](sources/melee-combat-research.md). A bot that plays the campaign: `npm run playtime`.
+
+## [2026-12-27] ingest | Side goals
+[Campaign](concepts/campaign.md): fifteen optional goals of five kinds, and what the hour is made of.
+
+## [2026-12-27] ingest | The dark island
+[Campaign](concepts/campaign.md): a fifth island with its own rule (fire and dark), two enemies, a sunrise.
+
+## [2026-12-27] ingest | Edges and gorges
+[NPC AI](concepts/npc-ai.md): from the first playthrough: islanders ran into the gorge and drowned; now they keep off edges, and there are ways up.
+
+## [2026-12-27] ingest | The crystal, the finds, the song, fewer visions
+[The binding](concepts/the-binding.md), [collecting](concepts/collecting-and-wearing.md), [campaign](concepts/campaign.md), [dread](concepts/dread.md): the crystal lingam, its seat and everything found or
+worn are baked models now; the shop draws its pictures from them; a song runs through the story; the vision over the screen is rare and never comes while something has to be found.
+
+## [2026-12-27] ingest | The crew: no T-poses, loose following, cover, carrying together
+[Dragging](concepts/dragging-and-building.md), [NPC AI](concepts/npc-ai.md), [animation layering](concepts/animation-layering.md), [crew](reference/ship-crew.md), [clip pipeline](pipelines/anim-clip-pipeline.md): from the
+second playthrough. Missing clips showed the bind pose; helpers only counted as hands and shoved the player.
+
+## [2026-12-27] ingest | Every island has its own growth and ground
+[Environment rendering](concepts/environment-rendering.md), [change the island](runbooks/change-the-island.md), [models](reference/environment-models.md): five `flora_*` kits on a second leaf atlas,
+planting as data in `island/biomes.js`, painted ground per biome. `npm run pieces` gives a felling line to every model whose rule says `fell`, not only to the kit `trees`.
+
+## [2026-12-27] ingest | What to do now
+[The campaign](concepts/campaign.md): second playthrough: the user was lost. One service holds the current step, its place and words; the guide light, the ring, notes that wait their turn,
+and islanders called by the story counted from the start. `npm run test:story` plays and walks every step.
+
+## [2026-12-27] ingest | Hit-stop, faster ground, and research on making it better
+[Game loop](concepts/game-loop.md): hit-stop (poses only). `terrain.js` remembers its noise corners and avoids `Math.hypot`: the ground builds in half the time, unchanged. Research with
+sources and a list of what to do next: `reports/Making it better: tools, feel and first minutes.md`.
+
+## [2026-12-27] ingest | Building fast, and faster physics
+[Build many models fast](runbooks/build-many-models-fast.md): queue, graphics-card pictures, black bakes. [Physics broadphase](concepts/physics-broadphase.md): each
+character gathers its neighbours once a step.

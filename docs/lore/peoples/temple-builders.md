@@ -22,4 +22,9 @@ updated: 2026-12-27
   doors bar from the outside.
 - (proposed) Carvings that warn, with the reason scraped away.
 - (proposed) Dry-laid laterite and sandstone, corbelled openings, no mortar or true arches.
-- Models: the `ruins` kit in [environment models](../../wiki/reference/environment-models.md).
+- (proposed) Each island got the temple its spirit called for. In the gorge: red brick towers, hollow, so that the prayer rises like smoke; the greatest has split
+  from floor to crown, and still stands. On the dark island nothing was built: they cut a sleeping giant out of the black rock, and put a lamp in its hand so that
+  it would not wake. In the lagoon: terraces and stone bells, so heavy that they are sinking; in every pierced bell somebody made of stone keeps watch.
+- (proposed) The chalk hands, eyes and spirals on the black rock are not theirs. The people of the dark drew them, as high as they can reach.
+- (proposed) Their old light: white-gold, it still runs along the ground toward what holds the spirit in, and rings what matters. It shows itself to somebody who has lost the way.
+- Models: `ruins`, `cham`, `basalt` and `candi` in [environment models](../../wiki/reference/environment-models.md).

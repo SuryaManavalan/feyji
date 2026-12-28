@@ -7,8 +7,9 @@
 //   hurt    called out when the player hits them (nobody on our side can be hurt)
 // Conditions (all must hold): phase: name | [names] (the hunt: hunting, build, won), killed / left: [min, max] (null = open),
 //   flag / not: name | [names] (set by `set`, kept for the whole game), hurt: true (under 60% health), low: {pebble: 10} (fewer than)
-// Effects (`do`): heal: hp, ammo: {pebble: n}. More kinds: EFFECTS in the system.
+// Effects (`do`): heal: hp, feed: n (n more health for good), ammo: {pebble: n}, shop: true (it opens when the talk is over). More kinds: EFFECTS in the system.
 // Words of address: ayya = sir, anna = elder brother, thambi = little brother, thaatha = grandfather. Plain ASCII: the voices read it.
+import { STORY_TALK } from './story/talk.js';
 const BYE = { text: 'I should go.' };
 
 export const DIALOGUE = {
@@ -85,13 +86,16 @@ export const DIALOGUE = {
       ask: { say: 'So? What will it be?', options: [
         { text: 'Give me something to eat.', to: 'eat' },
         { text: 'What are you cooking?', to: 'menu' },
-        { text: 'You are not afraid here?', to: 'afraid', once: true },
         { text: 'Do the cannibals cook well?', to: 'rivals', once: true },
+        { text: 'I found pepper. Here.', to: 'found', if: { flag: 'found_food', not: 'fed_here' } },
+        { text: 'What do you have for sale?', to: 'shop' },
         { text: 'Later, anna.', to: 'bye' },
       ] },
       eat: { do: { heal: 100 }, say: ['Rice, tamarind, a little dried fish. Eat, eat! Chew!', 'There. Now you have some colour again.'], to: 'more' },
       menu: { say: ['Fish and tamarind. Yesterday it was tamarind and fish. Tomorrow, who knows? I am an artist.', 'If you find pepper on this island, bring me pepper. Forget the cannibals. Pepper.'], to: 'more' },
       afraid: { say: ['Of course I am afraid! They eat people, and I am the fattest man on this boat!', 'So I stay down here, and I keep the big ladle close.'], to: 'more' },
+      found: { do: { feed: 25 }, set: 'fed_here', say: ['Pepper! Real pepper! You remembered! Nobody ever remembers what the cook says!', 'Sit. Eat this. It will make you stronger, and it finally tastes of something.'], to: 'more' },
+      shop: { do: { shop: true }, say: 'I keep a few things that sailors sold me. Look, and pay what is written.' },
       rivals: { say: ['I smelled their pot when the wind turned. No salt. No onion. Nothing!', 'It is bad enough to eat people, but to boil them plain? No. No respect for the work.'], to: 'more' },
       more: { say: 'What else can I do for you?', options: [
         { text: 'More food.', to: 'eat', if: { hurt: true } },
@@ -192,4 +196,5 @@ export const DIALOGUE = {
     ],
     hurt: ['You strike an old man?', 'Hm. My mother hit harder.'],
   },
+  ...STORY_TALK,                                              // the later islands: 'island.tree'
 };

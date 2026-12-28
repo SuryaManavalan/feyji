@@ -43,6 +43,7 @@ class Kit:
     models: dict                                       # name -> Model
     palette: dict
     texture_res: int = 2048
+    leaf_atlas: str = 'foliage'                        # which sprite sheet its leaves come from (leafart.ATLASES)
     style: dict = field(default_factory=lambda: {
         # light from straight above: placed models are turned to any yaw, so nothing may favour one side
         'tone': dict(steps=3, strength=0.14, warm=0.04, light=(0, 0, 1), top=0.06),

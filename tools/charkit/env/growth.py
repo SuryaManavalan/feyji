@@ -120,3 +120,121 @@ def bracket(c, out, r=0.14, t=0.035, seed=0):
     top = displace(disc, lambda p: 0.10 * t * np.sin(np.linalg.norm(p - c, axis=1) / r * 16) + 0.05 * r * vnoise(p * (2 / r), seed=seed))
     tag('gill', INT(offset(disc, 0.004), plane((0, 0, 1), c[2] - t * 0.25)))
     return top
+
+
+# ------------------------------------------------------------------ branching trees
+class Limbs:
+    """Tubes that make up a tree: control rows (x, y, z, r). sdf(): the sculpt, culled per tube, so dozens cost little; low(): a clean
+    swept mesh (thin branches torn by decimation stay whole; bends: steps per span of a long thin tube); at(i, t): a point on tube i."""
+
+    def __init__(self, rows=(), n=3):
+        self.rows, self.n, self.tips = [np.asarray(r, float) for r in rows], n, []
+
+    def add(self, *rows):
+        self.rows += [np.asarray(r, float) for r in rows]
+        return self
+
+    def at(self, i, t):
+        S = spline(self.rows[i], 8)
+        return S[int(round(t * (len(S) - 1)))][:3]
+
+    def grow(self, start, direction, length, r, levels=3, n=(2, 3), spread=38, up=0.25, wobble=0.16, shrink=0.70, thin=0.62, seed=1, first=None):
+        """Branch and branch again from `start`. up > 0 reaches for the sky, < 0 weeps. Ends are kept in tips [(point, direction)]."""
+        rng = np.random.default_rng(seed)
+
+        def limb(p, d, L, r, lv):
+            rows, q, step = [(*p, r)], np.array(p, float), L / 3
+            for k in range(3):
+                d = nrm(d + rng.normal(0, wobble, 3) + np.array([0, 0, up * 0.35]))
+                q = q + d * step
+                rows.append((*q, r * (1 - (1 - thin * 1.15) * (k + 1) / 3)))
+            self.rows.append(np.array(rows))
+            if lv <= 1:
+                self.tips.append((q, d))
+                return
+            m = first if first and lv == levels else int(rng.integers(n[0], n[1] + 1))
+            F, a0 = align_z(d), rng.uniform(0, 6.3)
+            for i in range(m):
+                a, s = a0 + 2 * np.pi * i / m + rng.uniform(-0.35, 0.35), np.radians(spread * rng.uniform(0.7, 1.25))
+                limb(q - d * r * 0.5, nrm(d * np.cos(s) + (F[:, 0] * np.cos(a) + F[:, 1] * np.sin(a)) * np.sin(s)), L * shrink * rng.uniform(0.8, 1.2), r * thin, lv - 1)
+        limb(np.asarray(start, float), nrm(np.asarray(direction, float)), length, r, levels)
+        return self
+
+    def sdf(self, k=0.05, far=0.7):
+        T = []
+        for rows in self.rows:
+            S = spline(rows, self.n)
+            S[:, 3] = np.maximum(S[:, 3], 1e-3)
+            T.append((S, S[:, :3].min(0) - S[:, 3].max(), S[:, :3].max(0) + S[:, 3].max()))
+
+        def one(S, p):
+            best = np.full(len(p), 1e3)
+            for a, b in zip(S[:-1], S[1:]):
+                e = b[:3] - a[:3]
+                q = p - a[:3]
+                t = np.clip(q @ e / max(e @ e, 1e-9), 0, 1)
+                best = np.minimum(best, np.linalg.norm(q - t[:, None] * e, axis=1) - (a[3] + (b[3] - a[3]) * t))
+            return best
+
+        def f(p):
+            lo, hi, d = p.min(0), p.max(0), np.full(len(p), float(far))
+            for S, a, b in T:
+                if (np.maximum(np.maximum(a - hi, lo - b), 0) ** 2).sum() < far * far:
+                    d = _smin2(d, one(S, p), k)
+            return d
+        return f
+
+    def low(self, sides=(8, 6, 4), cuts=(0.16, 0.07), grow=1.06, bends=1):
+        vs, fs, n = [], [], 0
+        for rows in self.rows:
+            r0 = rows[:, 3].max()
+            m = sides[0] if r0 > cuts[0] else sides[1] if r0 > cuts[1] else sides[2]
+            S = spline(rows, 2 if r0 > cuts[0] else bends if len(rows) > 3 else 1)
+            P, R = S[:, :3], np.maximum(S[:, 3], 0.004) * grow
+            D = np.gradient(P, axis=0)
+            X, a, ring = align_z(nrm(D[0]))[:, 0], 2 * np.pi * np.arange(m) / m, []
+            for p, r, t in zip(P, R, D):
+                t = nrm(t); X = nrm(X - t * (X @ t))
+                ring.append(p + r * (np.outer(np.cos(a), X) + np.outer(np.sin(a), np.cross(t, X))))
+            tip = P[-1] + nrm(D[-1]) * R[-1] * 1.5
+            v = np.concatenate(ring + [tip[None]])
+            f = [t for j in range(len(P) - 1) for i in range(m) for t in ((j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m), (j * m + i, (j + 1) * m + (i + 1) % m, (j + 1) * m + i))]
+            f += [((len(P) - 1) * m + i, (len(P) - 1) * m + (i + 1) % m, len(v) - 1) for i in range(m)]
+            vs.append(v); fs.append(np.array(f) + n); n += len(v)
+        return np.concatenate(vs).astype(np.float32), np.concatenate(fs).astype(np.int32)
+
+    def piece(self, paint, rib=0.012, freq=8.0, k=0.06, step=0.028, sides=(8, 6, 4), bends=1, density=0.7, mat='env_bark', **kw):
+        from .kit import EnvPiece
+        return EnvPiece(sdf=lambda: ribbed(self.sdf(k), rib, freq, 7.0), low=lambda: self.low(sides, bends=bends), lo_step=step, mat=mat, paint=paint, density=density, crisp=False,
+                        cage=kw.pop('cage', 0.07), ray=kw.pop('ray', 0.22), **kw)
+
+
+def stilts(n=9, height=1.7, spread=1.5, r=0.055, seed=1, top=0.12, fork=0.45):
+    """Arching prop roots (mangrove, screw pine): control rows for Limbs. fork: share of them that split before the mud."""
+    rng, out = np.random.default_rng(seed), []
+    for i in range(n):
+        a = 2 * np.pi * i / n + rng.uniform(-0.25, 0.25)
+        h, s = height * rng.uniform(0.55, 1.05), spread * rng.uniform(0.65, 1.1)
+        c, q = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)]) * rng.uniform(-0.25, 0.25)
+        rad = r * rng.uniform(0.8, 1.2)
+        P = [(*(c * top * 0.5), h, rad * 1.15), (*(c * s * 0.45 + q * 0.5), h * 0.93, rad), (*(c * s * 0.85 + q), h * 0.50, rad * 0.9), (*(c * s * 1.02 + q), -0.35, rad * 0.75)]
+        out.append(P)
+        if rng.random() < fork:
+            e = c * s * 1.35 + q * 2.2
+            out.append([(*(c * s * 0.72 + q * 0.8), h * 0.68, rad * 0.8), (*(e * 0.88), h * 0.42, rad * 0.7), (*e, -0.35, rad * 0.6)])
+    return out
+
+
+def prisms(spots, seed=1, tilt=0.05, chip=0.05):
+    """Basalt columns: six-sided shafts standing together. spots: [(x, y, radius, height)]."""
+    rng, parts = np.random.default_rng(seed), []
+    for x, y, r, h in spots:
+        ax = nrm(np.array([rng.normal(0, tilt), rng.normal(0, tilt), 1.0]))
+        z, prof = -0.4, []
+        while z < h:
+            prof += [(r * rng.uniform(0.94, 1.03), z), (r * rng.uniform(0.94, 1.03), min(h, z + 0.42))]
+            z += rng.uniform(0.45, 0.8)
+        parts.append(turned(prof, 6, c=(x, y, 0), yaw=rng.uniform(0, 60), R=align_z(ax)))
+    f = U(*parts, k=0.02)
+    return displace(f, lambda p: chip * 0.5 * fbm(p * 3.0, 3, seed=seed) + 0.012 * fbm(p * 14, 2, seed=seed + 1))
+

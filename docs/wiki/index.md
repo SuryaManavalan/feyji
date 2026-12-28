@@ -9,21 +9,29 @@
 _how a subsystem works_
 
 - [Animation layering](concepts/animation-layering.md): How a character pose is built each frame: layered clip samples, overlays with envelopes, then procedural post-pose layers.
+- [The campaign (plan for the one-hour game)](concepts/campaign.md): Four islands, about an hour - what is new on each, the story beats, who builds what, and the ids and events the parts share.
+- [Cloth, flame and the marks of the side goals](concepts/cloth-and-flame.md): How flags wave, how every fire is drawn in one call, and how a side goal's banner is found from afar.
+- [Coins, collectibles and things to wear](concepts/collecting-and-wearing.md): Coins, beads, bells and Kadamban's pages lie in the levels or fall from the dead and from breaking jars; the purse keeps them, and the shop sells things for the hero and the ship.
 - [Cutscenes](concepts/cutscenes.md): Scenes are data (shots and cues); a simulation clock, a camera on top of the player's, and a view for words and clips.
 - [Destructible scenery](concepts/destruction.md): One energy model for blows, shots and falling weight; materials decide what bounces off, models come apart into measured pieces that are rigid bodies.
 - [Dialogue](concepts/dialogue.md): Talks are data trees run by a simulation system through Intent; the panel, the voice and the gestures only show them.
-- [Dragging things and building sites (the shrine)](concepts/dragging-and-building.md): Empty hands + hold fire drags any loose or rigid thing; sites in content take pieces that are let go near their slot, which is how the lingam finishes the shrine.
+- [Dragging things and building sites (the shrine)](concepts/dragging-and-building.md): Empty hands + hold fire drags any loose or rigid thing, alone; with others at its ends and sides it is carried; sites in content take pieces that are let go near their slot, which is how the lingam finishes the shrine.
 - [The creeping dread](concepts/dread.md): One hidden 0..1 value that swells now and then and lets go; birds, music, a footstep and the picture (patterns, visions) read it. Never shown to the player.
-- [Environment rendering and wind](concepts/environment-rendering.md): How kit models are drawn: shared toon material per kit, fogged ink outlines, one shared alpha-cut leaf material that sways.
+- [Environment rendering and wind](concepts/environment-rendering.md): How kit models are drawn: shared toon material per kit, fogged ink outlines, one alpha-cut leaf material per sprite atlas (sway, gusts, light through leaves), glow, the painted ground.
+- [Faces](concepts/faces.md): Faces read as people through a painted era-MMO look - no ink on the face, light painted into the skin, a soft warm skin ramp, eyes with a lid shadow and a catchlight - and move without face bones (eyes, lids and jaw turned in the vertex shader).
 - [Game loop (hunt), health and hit feedback](concepts/game-loop.md): The first loop is a hunt (content/hunts.js): arrive on the beach, kill every islander, respawn at the start if killed. Health is a component every character gets; HealthSystem turns damage into hp, death and regen; hit feedback (burst, flash, kick, hitmarker, numbers, bars) is presentation only.
+- [The great temple (king's island)](concepts/great-temple.md): How the Angkor-like temple is built from two kits and laid out, which measurements the fight, the drag and the finale depend on.
 - [Island level](concepts/island-level.md): The main test map: a jungle island composed from environment kits, with a temple, camp, masonry yard and forest joined by footpaths.
 - [Melee combos and click spam](concepts/melee-combos.md): Combos alternate strikes per item; one buffered click; a strike always lands before the next starts; follow-ups crossfade from the current pose.
 - [NPC AI (perception, steering, behaviours)](concepts/npc-ai.md): NPC brains write the same Intent a player's controller does, so enemies move with the player's moveset; sight is a scalar (solid blocks, foliage dims); NPCs guess whether they're seen from the player's gaze, never the screen; the scared islander hides, scurries, stalks cover to cover and ambushes.
 - [Static colliders and the broadphase](concepts/physics-broadphase.md): Collider types used by the level, the contract they share, and the bounding-sphere test that keeps hundreds of them cheap.
 - [Ranged weapons and projectiles](concepts/ranged-weapons.md): Hold fire to draw, release to shoot; the shot is a point under gravity (bullet drop), swept against the world and capsules, aimed so it lands on the crosshair minus its drop.
 - [Root motion](concepts/root-motion.md): Clips play in place; the pipeline exports root travel/yaw tracks and the simulation applies them, so physics owns position.
+- [Sky, light and air of the islands](concepts/sky-and-air.md): Every island's mood is one block of data (moods.js) over shared defaults; sky dome, sea, fog chunk, drifting things and grading read it. No extra passes.
 - [Sound and music](concepts/sound.md): All sounds are rendered from code; hits climb a raga ladder, and layered music follows the situation.
 - [Strike aim](concepts/strike-aim.md): Melee strikes are posed (body yaw + spine pitch) so their exported contact point lands on the crosshair ray at the hit; hits test that same strike segment.
+- [The binding](concepts/the-binding.md): The 35 s finale when the lingam is seated - the island's own meshes are drawn up into an endless hall, the stone forms out of it, three blows and a wave give the island back.
+- [Title, sea chart and restarting](concepts/title-and-voyage.md): The game opens on the ship at sea (its own scene and loop, before the game starts), then a chart of islands, then a voyage that covers the loading; winning or leaving goes back to the chart.
 - [Voices and dialogue sound](concepts/voices.md): Spoken lines are synthesized from their text at runtime, with consonants, an accent per people, and text that follows the voice.
 
 ## Pipelines
@@ -41,6 +49,7 @@ _step-by-step tasks with a verify step_
 - [Add an attack clip](runbooks/add-an-attack-clip.md): From a free KinemIQ clip to a strike that lands on the crosshair: search, download, trace, define, bake, verify.
 - [Add an environment model](runbooks/add-an-environment-model.md): From one line in a kit spec to a prop standing on the island.
 - [Audit animation and combat](runbooks/audit-animation.md): The checks to run after touching animation, combat or the pipeline, and how to read them.
+- [Build many models and look at them quickly](runbooks/build-many-models-fast.md): The shared build queue, pictures on the real graphics card, what made sculpting faster, and how a bake can come out black.
 - [Change the island layout](runbooks/change-the-island.md): Move or add things on the test map without blocking paths or breaking the movement course.
 - [Intake a KinemIQ clip](runbooks/intake-kinemiq-clip.md): Find and download free mocap clips from the KinemIQ library with the user session cookie passed only via KQ_COOKIE.
 
@@ -111,4 +120,5 @@ _pointers to raw research, never rewritten_
 - [Agentic wiki conventions](sources/agentic-wiki-conventions.md): Design brief this wiki follows: AGENTS.md/CLAUDE.md, skills, Karpathy-style LLM wiki, page types and lint.
 - [Cosmic horror research](sources/cosmic-horror-research.md): How Bloodborne, Amnesia and others build cosmic horror; the basis for how the spirit looks, sounds and plays.
 - [Fortnite movement, camera and controls research](sources/fortnite-movement-research.md): Research report used as the reference for movement, camera and controls feel.
+- [Melee combat research](sources/melee-combat-research.md): Attack turns, announced blows, enemies that give each weapon a use, block and parry, the boss as an exam; and what we took from it.
 - [Psychedelic spaces research](sources/psychedelic-spaces-research.md): What DMT spaces and beings are said to look like, how fractal renders are made, and the flash limits; the basis for the visions.

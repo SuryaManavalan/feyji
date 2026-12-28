@@ -2,12 +2,28 @@
 // state, and turns simulation events into animation (overlays, jump phases, landing, grip changes). Pure
 // read-only consumer of game state: removing this system leaves a working headless simulation.
 import * as THREE from 'three';
+import { HitStop, holdFor } from './HitStop.js';
 
+// where a pipe is held to: a point on a bone (off: x left, y up, z ahead), and straight ahead
+export function mouthOf(model, pipe, facing) {
+  const h = model.bones?.[pipe.bone]; if (!h) return null;
+  const s = Math.sin(facing), c = Math.cos(facing), [x, y, z] = pipe.off, k = model.root.scale.y;
+  return { at: h.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3((x * c + z * s) * k, y * k, (-x * s + z * c) * k)), dir: new THREE.Vector3(s, 0, c) };
+}
+
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
 export class AnimationSystem {
   phase = 'animate';
   init(game) {
     const E = game.events, W = game.world;
     const A = (id) => W.get(id, 'animator');
+    // a melee blow lands: both hold still for a moment. Not somebody whose own blow is still on its way (it would be seen to land late)
+    const stop = this.hitStop = new HitStop();
+    E.on('health.change', ({ id, source, amount, zone }) => {
+      const at = source != null && amount > 0 ? W.get(source, 'combat')?.attack : null; if (!at) return;
+      const s = holdFor({ amount, zone, dead: W.get(id, 'health')?.dead }), own = W.get(id, 'combat')?.attack;
+      stop.hit(source, s); if (!own || own.hit) stop.hit(id, s);
+    });
     E.on('jump.start', ({ id, lead }) => A(id)?.jumpStart(lead));
     E.on('jump.takeoff', ({ id, vy0 }) => A(id)?.takeoff(vy0));
     E.on('land', ({ id, speed }) => A(id)?.land(speed));
@@ -20,6 +36,7 @@ export class AnimationSystem {
     });
     E.on('attack.start', ({ id, name, lower, from = 0, chained }) => {
       const a = A(id);
+      stop.clear(id);                              // the strike's animation runs with the simulation's clock
       if (!a) return;
       const hand = 0.1;
       if (chained) for (const o of a.overlays) if (o.name.startsWith('attack') && o.name !== name && !o.handedOver) {
@@ -96,13 +113,24 @@ export class AnimationSystem {
     const mid = tips.reduce((v, t) => v.add(new THREE.Vector3(t[0], t[2], -t[1])), new THREE.Vector3()).divideScalar(n);
     return { from: S.from, to: prop.object, toLocal: mid, target, w };
   }
-  // both hands on what is being dragged (DragSystem), either side of the grip
-  reach(game, id, m, dt) {
+  // both hands on what is being dragged (DragSystem), either side of the grip; or on a pipe held to the mouth (item.ranged.mouth) while it is drawn
+  reach(game, id, m, dt, model, alpha) {
     this.reachW ??= new Map();
-    const d = game.world.get(id, 'dragging'), b = d?.body, R = this.reachW.get(id) ?? { w: 0, at: new THREE.Vector3() };
+    const held = game.world.get(id, 'equipment')?.held, pipe = held && game.registry('item').get(held)?.ranged?.mouth;
+    if (pipe) {
+      const p = mouthOf(model, pipe, m.facing), cb = game.world.get(id, 'combat'), R = this.reachW.get(id) ?? { w: 0 }; R.w = THREE.MathUtils.damp(R.w, cb?.draw ? 1 : 0, 12, dt); this.reachW.set(id, R);
+      if (!p || R.w < 1e-2) return null;
+      return { left: p.at.clone().addScaledVector(p.dir, pipe.left), right: p.at.clone().addScaledVector(p.dir, pipe.right), w: R.w };
+    }
+    const G = game.world.get(id, 'guard'); if (G?.grip && !game.world.get(id, 'dragging')?.body) return { left: G.grip.at, w: G.grip.w };           // the shield arm (GuardView)
+    const g = game.world.get(id, 'dragging'), C = game.world.get(id, 'companion'), d = g?.body ? g : C?.hands ? C : g, b = d?.hands || g?.body ? d.body : null, R = this.reachW.get(id) ?? { w: 0, at: new THREE.Vector3() };
     R.w = THREE.MathUtils.damp(R.w, b ? 1 : 0, b ? 9 : 12, dt); this.reachW.set(id, R);
-    if (b) R.at.copy(d.grip).applyQuaternion(b.quaternion).add(b.position);
-    if (R.w < 1e-2) return null;
+    if (b) {                                                                                       // where it is drawn, not where the last step left it
+      b.interpolated(_p, _q, b.sleeping ? 1 : alpha); if (d.grip) R.at.copy(d.grip).applyQuaternion(_q).add(_p);
+      const H = d.hands?.map((v) => v.clone().applyQuaternion(_q).add(_p)); if (H) { const k = 1 - Math.exp(-14 * dt); R.hands = R.hands && R.w > 0.05 ? R.hands.map((v, i) => v.add(H[i]).sub(R.off?.[i] ?? H[i]).lerp(H[i], k)) : H.map((v) => v.clone()); R.off = H; } else R.hands = null;
+    }
+    if (R.w < 1e-2) { R.hands = null; return null; }
+    if (R.hands) return { left: R.hands[0].clone(), right: R.hands[1].clone(), w: R.w };
     const x = Math.cos(m.facing) * 0.13, z = -Math.sin(m.facing) * 0.13;                  // the character's left
     return { left: R.at.clone().add(new THREE.Vector3(x, 0.02, z)), right: R.at.clone().add(new THREE.Vector3(-x, 0.02, -z)), w: R.w };
   }
@@ -123,14 +151,14 @@ export class AnimationSystem {
       const sw = sa ? Math.min(1, at.t / 0.08, Math.max(0, 1 - after / 0.35)) : 0;
       this.strikeW ??= new Map();
       const w = THREE.MathUtils.damp(this.strikeW.get(id) ?? 0, sw, 20, dt); this.strikeW.set(id, w);
-      const freeYaw = m.mantling || !I ? 0 : wrap(I.aimYaw - m.facing), freePitch = m.mantling ? 0 : (I?.aimPitch ?? 0) * 0.8;
+      const freeYaw = m.mantling || !I || m.faceYaw != null ? 0 : wrap(I.aimYaw - m.facing), freePitch = m.mantling ? 0 : (I?.aimPitch ?? 0) * 0.8;
       const strikePitch = sa ? THREE.MathUtils.radToDeg(sa.pitch) : (this.lastPitch?.get(id) ?? 0);
       (this.lastPitch ??= new Map()).set(id, strikePitch);
       const aimLine = this.sight(game, id, model, cb, dt);
-      anim.update(dt, {
+      anim.update(this.hitStop.step(id, dt), {
         speed: m.mantling ? 0 : grounded ? hv : hv * 0.5, walk: t.anim.walk, run: t.anim.run, crouch: t.run * t.crouchMul,
         vy: m.mantling ? 0 : body.velocity.y, grounded, airTime: grounded ? 0 : body.airTime, crouched: m.crouched, moveAngle: m.moveAngle,
-        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w, aimLine, reach: this.reach(game, id, m, dt),
+        aimPitch: freePitch * (1 - w), aimPitchWeight: 1, aimYawOffset: freeYaw * (1 - w), strikePitch: strikePitch * w, aimLine, reach: this.reach(game, id, m, dt, model, alpha),
       });
     }
   }

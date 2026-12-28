@@ -19,6 +19,7 @@
 
 ## History
 
+- [The rowing song](history/the-rowing-song.md) (proposed, told): A song Kadamban made for the frightened boys on his ship; it runs through all five islands and is how a lost brother is known.
 - [Timeline](history/timeline.md) (mixed, hinted): Ancestors span the islands, vanish; tribes move in and are taken by the spirit; the kingdom returns, learns the rule, and starts rebuilding.
 
 ## Beliefs
@@ -29,6 +30,7 @@
 ## Characters
 
 - [The hero and the ship's crew](characters/ships-crew.md) (mixed, told): A Chola warrior and the sailors who brought them; the crew's names and histories are proposals from the game's dialogue.
+- [The cannibal king](characters/the-cannibal-king.md) (mixed, told): The last enemy of the main story; when he is dead and the crystal lingam stands again, the spirit is subdued altogether.
 
 ## Drafts
 
@@ -42,4 +44,6 @@ _for the user to react to; not canon_
 - [2026-12-27-before-the-lore-base](raw/2026-12-27-before-the-lore-base.md)
 - [2026-12-27-ruins-curse-tribes](raw/2026-12-27-ruins-curse-tribes.md)
 - [2026-12-27-the-campaign-and-the-spirit](raw/2026-12-27-the-campaign-and-the-spirit.md)
+- [2026-12-27-the-cannibal-king](raw/2026-12-27-the-cannibal-king.md)
 - [2026-12-27-the-entity-and-the-trip](raw/2026-12-27-the-entity-and-the-trip.md)
+- [2026-12-27-the-stone-is-set](raw/2026-12-27-the-stone-is-set.md)

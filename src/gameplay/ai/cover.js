@@ -38,16 +38,18 @@ function candidates(game, p, threatEye, r, mem) {
   return out;
 }
 
+// avoid: [{x, z, r}] to keep out of, on(point): one more thing the spot has to be good for
 // threat: a view (perception.viewOf) -> { point, exposure, kind, score } | null
-export function findCover(game, id, threat, { mode = 'away', radius = 14, near = 2.5, maxDrop = 3.5, mem = {}, exclude = null } = {}) {
+export function findCover(game, id, threat, { mode = 'away', radius = 14, near = 2.5, maxDrop = 3.5, mem = {}, exclude = null, avoid = null, on = null } = {}) {
   const W = game.world, body = W.get(id, 'body'), physics = game.service('physics'), M = W.get(id, 'mover').tuning.mantle;
   const p = body.position, e = threat.eye, d0 = Math.hypot(p.x - e.x, p.z - e.z);
   let best = null;
   for (const c of candidates(game, p, e, radius, mem)) {
     const run = Math.hypot(c.x - p.x, c.z - p.z);
+    if (avoid?.some((a) => Math.hypot(c.x - a.x, c.z - a.z) < a.r)) continue;
     if (run < 1.0 || (exclude && Math.hypot(c.x - exclude.x, c.z - exclude.z) < 1.0)) continue;
     const g = physics.raycastDown(c.x, p.y + M.max + 0.5, c.z, M.max + 0.5 + maxDrop);
-    if (!g || g.normal.y < 0.7 || wet(game, g.point.y) || g.point.y - p.y > M.max) continue;
+    if (!g || g.normal.y < 0.7 || wet(game, g.point.y) || g.point.y - p.y > M.max || (on && !on(g.point))) continue;
     const spot = g.point.clone(), ex = exposureAt(game, e, spot), d1 = Math.hypot(spot.x - e.x, spot.z - e.z);
     const straight = !physics.raycast(_h.copy(p).setY(p.y + 1.0), _d.set(c.x - p.x, 0, c.z - p.z).normalize(), run);
     if (mode === 'flee') {

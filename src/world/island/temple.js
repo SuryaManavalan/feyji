@@ -4,8 +4,9 @@ import { TEMPLE } from './terrain.js';
 
 const TOP = 1.0;                                   // terrace height (five 20 cm steps)
 
-export function temple(S) {
-  const T = S.at(TEMPLE.x, TEMPLE.z, 0, TEMPLE.h);
+// at: {x, z, h, yaw (deg)}: anywhere, facing any way
+export function temple(S, at = TEMPLE) {
+  const T = S.at(at.x, at.z, at.yaw ?? 0, at.h);
   const { put } = T;
 
   // --- terrace: low laterite walls round an earth core (filled in by the island), paved on top
@@ -65,5 +66,5 @@ export function temple(S) {
     ['heliconia', 4.4, -10.2, 1], ['bush_fine', -6.2, -8.6, 1], ['creeper', -4.2, -6.4, 1.1], ['grass', 1.7, -8.0, 1], ['grass', -1.6, -10.6, 1.1], ['grass', 1.6, -5.4, 0.8]]) put(`plants/${id}`, x, z, { onGround: true, yaw: x * 77, scale: s });
   put('mushrooms/funnels', -4.1, -9.5, { onGround: true });
   put('mushrooms/blue_troop', 4.0, 2.6, { onGround: true });
-  return { core: { half: [3.45, TOP / 2 - 0.02, 3.45], at: [...T.world(0, 0)], y: T.base + TOP / 2 - 0.05 } };
+  return { core: { half: [3.45, TOP / 2 - 0.02, 3.45], at: [...T.world(0, 0)], yaw: at.yaw ?? 0, y: T.base + TOP / 2 - 0.05 } };
 }

@@ -30,16 +30,19 @@ export class MovementSystem {
       const dirMul = a <= 0.5 ? THREE.MathUtils.lerp(1, t.sideMul, a * 2) : THREE.MathUtils.lerp(t.sideMul, t.backMul, (a - 0.5) * 2);
       let speed = (m.sprinting ? t.sprint : mag < 0.5 ? t.walk : t.run) * dirMul;
       if (m.crouched) speed *= t.crouchMul;
+      if (m.guard) speed *= t.guardMul ?? 0.5;      // behind the shield (GuardSystem)
       if (m.slowFor > 0) {                          // hurt (HitReactionSystem): slow, easing back over the last `recover` s
-        const S = t.hurtSlow, k = S ? THREE.MathUtils.clamp(m.slowFor / Math.max(1e-3, S.recover), 0, 1) : 0;
+        const S = m.slow ?? t.hurtSlow, k = S ? THREE.MathUtils.clamp(m.slowFor / Math.max(1e-3, S.recover), 0, 1) : 0;
         speed *= S ? THREE.MathUtils.lerp(1, S.mul, k) : 1;
-        m.slowFor = Math.max(0, m.slowFor - h);
+        m.slowFor = Math.max(0, m.slowFor - h); if (!m.slowFor) m.slow = null;
       }
       if (m.load) speed *= m.load;                  // dragging something (DragSystem)
       if (m.aiming) speed *= t.aimMul;
       if (combat?.draw) speed *= ctx.game.registry('item').get(equip.held)?.ranged?.moveMul ?? 1;
       else if (ctx.attacking) speed *= t.attackMul;
       body.wishVelocity.copy(_dir).multiplyScalar(speed * Math.min(1, mag * 1.5));
+
+      if (m.tow) { body.wishVelocity.set(m.tow.x, 0, m.tow.z); body.velocity.x = m.tow.x; body.velocity.z = m.tow.z; }      // hands on a stone that others move too (companions/carry.js)
 
       let exclusive = false;
       for (const ab of ABILITIES) {
@@ -49,7 +52,7 @@ export class MovementSystem {
       if (exclusive) { m.moveAngle = 0; continue; }
 
       // facing
-      let d = wrap(I.aimYaw - m.facing);
+      let d = wrap((m.faceYaw ?? I.aimYaw) - m.facing);
       if (m.sliding) {
         d = wrap(Math.atan2(m.sliding.dir.x, m.sliding.dir.z) - m.facing);
         m.facing += d * Math.min(1, h * 12);

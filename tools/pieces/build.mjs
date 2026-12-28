@@ -4,6 +4,7 @@
 // spine (trees): [[x, y, z, r], ...] from the root up, the line a felled trunk is made of. Leaves are not measured.
 import fs from 'node:fs';
 import { looseParts, cut, measure, cells } from '../../src/world/destruction/fracture.js';
+import { destructible } from '../../src/content/destructibles.js';
 
 const DIR = new URL('../../public/models/env/', import.meta.url).pathname;
 const MAX = 10;                                                       // pieces per model: each becomes a rigid body
@@ -88,7 +89,7 @@ for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.glb')).sort()) {
   for (const mesh of readGLB(DIR + f)) {
     if (mesh.name.endsWith('__leaf')) continue;
     const id = `${kit}/${mesh.name}`, parts = looseParts(mesh), rnd = random(id);
-    const whole = describe(mesh, {}), top = whole.c[1] + whole.half[1], tree = kit === 'trees' && top > 1;
+    const whole = describe(mesh, {}), top = whole.c[1] + whole.half[1], tree = top > 1 && (kit === 'trees' || destructible(id).how === 'fell');
     const list = parts.count > 3 && !tree ? Array.from({ length: parts.count }, (_, i) => ({ i, ...describe(mesh, { comps: [i] }, parts) })) : [];
     let pieces;
     if (tree) pieces = [];                                            // felled and cut to length instead

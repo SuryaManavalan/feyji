@@ -10,7 +10,7 @@ from .material import final_material
 def style_meta():
     return {'pixel': bool(CH.style.get('pixel')),
             'outline': {k: v for k, v in (CH.style.get('outline') or {}).items() if k != 'pieces'} or None,
-            'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3), **({'glint': True} if CH.style.get('glint') else {})}
+            'shading': CH.style.get('shading', 'toon'), 'toon_steps': CH.style.get('toon_steps', 3), **{k: CH.style[k] for k in ('glint', 'glow', 'material', 'rim') if CH.style.get(k)}}
 
 
 def add_drives(ob, drives):
@@ -69,6 +69,8 @@ def stage_prop_export():
     if CH.drives:
         meta['drives'] = list(CH.drives)
     meta.update(CH.meta)
+    if CH.style.get('optional'):
+        meta['optional'] = list(CH.style['optional'])          # names by _piece index - 1: what a spawn's look may leave off
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)
@@ -178,6 +180,13 @@ def stage_export():
             'loadout': dict(CH.loadout), 'tris': kit.tri_count(bpy.data.objects[NAME])}
     meta['contacts'] = contact_points(armob, meta['events'])
     meta['skeleton'] = rest_skeleton(armob)
+    F = getattr(CH.body, 'face', None)
+    if F is not None and (CH.style.get('parts') or {}):
+        yup = lambda p: [round(p[0], 5), round(p[2], 5), round(-p[1], 5)]
+        fm = F.rig_meta()
+        meta['face'] = {'eyes': [yup(e) for e in fm['eyes']], 'hinge': yup(fm['hinge']), 'blink': round(fm['blink'], 4), 'k': round(fm['k'], 4)}
+    if CH.style.get('optional'):
+        meta['optional'] = list(CH.style['optional'])          # names by _piece index - 1: what a spawn's look may leave off
     with open(os.path.join(dest, f"{NAME}.json"), "w") as fh:
         json.dump(meta, fh, indent=2)
     print("EXPORT", path, os.path.getsize(path) // 1024, "KB", meta)

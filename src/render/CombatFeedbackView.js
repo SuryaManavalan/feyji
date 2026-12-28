@@ -16,6 +16,8 @@ export const FX = {
   gold: { colors: ['#ffe14a', '#ffb000', '#fff6c0', '#ff8a00'], count: 22, speed: [3, 7], spread: 1, up: 3.5, life: [0.45, 0.95], size: [0.04, 0.09], gravity: -9, drag: 1.5 },
   flash: { time: 0.14, color: '#ffffff', strength: 0.85 },
   flashSelf: { time: 0.2, color: '#ff2a12', strength: 0.4 },   // the local player, hurt: a red tint, not a white-out
+  windup: { color: '#ff7a1a', strength: 0.6, rise: true },       // an enemy about to strike glows up to the blow (time: its warning)
+  open: { color: '#5fb4e8', strength: 0.22 },                    // a big one spent after its swing: now is the time
   kick: { hit: 0.9, head: 1.4, kill: 1.6, fire: 0.7 },   // degrees of view kick on the local player's hits / kills / shots
   shake: { hurt: 0.45, kill: 0.22, head: 0.18 },          // trauma
   fall: { pose: 0.42, start: 0.12, time: 0.55, angle: 1.48, sink: 2.5 },   // knockback phase held, tip over, sink (s before despawn)
@@ -30,6 +32,8 @@ export class CombatFeedbackView {
     this.flashes = new Map();                          // id -> {t, mats: [{mat, base}]}
     this.queue = [];
     game.events.on('health.change', (e) => { if (e.amount > 0) this.queue.push(['hit', e]); });
+    game.events.on('npc.windup', ({ id, dur }) => this.flash(game, id, { ...FX.windup, time: dur }));
+    game.events.on('npc.open', ({ id, dur }) => { if (dur > 1) this.flash(game, id, { ...FX.open, time: dur }); });
     game.events.on('death', (e) => this.queue.push(['death', e]));
     // digging (ForageSystem): dust on every ground strike, pebbles thrown up on a find
     game.events.on('ground.strike', ({ point }) => this.particles.burst({ point: _p.copy(point).setY(point.y + 0.05), dir: null, ...FX.dig }));
@@ -83,7 +87,7 @@ export class CombatFeedbackView {
       if (!game.world.has(id, 'model')) { this.flashes.delete(id); continue; }
       if (f.t <= 0) continue;
       f.t = Math.max(0, f.t - dt);
-      const k = (f.t / f.F.time) * f.F.strength;
+      const u = f.t / f.F.time, k = (f.F.rise ? (f.t > 0 ? (1 - u) ** 2 : 0) : u) * f.F.strength;
       for (const { mat, base } of f.mats) mat.emissive.copy(base).lerp(WHITE.set(f.F.color), k);
     }
     // the dead: hold the knockback pose, tip over, lie there, sink before the corpse goes

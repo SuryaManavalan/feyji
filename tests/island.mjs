@@ -29,7 +29,7 @@ const results = [];
 const check = (name, ok, info = '') => results.push([ok ? 'PASS' : 'FAIL', name, info]);
 
 const S = new Scenery(groundHeight);
-for (const k of ['rocks', 'ruins', 'trees', 'plants', 'mushrooms', 'camp', 'cannibal_camp', SHIP.model.split('/')[0]]) {
+for (const k of ['rocks', 'ruins', 'trees', 'plants', 'mushrooms', 'camp', 'cannibal_camp', 'flora_first', SHIP.model.split('/')[0]]) {
   const meta = JSON.parse(fs.readFileSync(`${PUBLIC}/models/env/${k}.json`, 'utf8'));
   S.kits.set(k, new Map(Object.entries(meta.models).map(([n, m]) => [n, { ...m, name: n, parts: [] }])));
 }

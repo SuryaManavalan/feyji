@@ -9,7 +9,7 @@
 import { LADDER, WORLD_FX, DREAD_MUSIC } from '../content/audio.js';
 import { Music } from './Music.js';
 
-const FX = ['cascade', 'jackpot', ...['pop', 'juicy', 'crit'].flatMap((k) => Array.from({ length: LADDER.rungs }, (_, i) => k + i)), ...WORLD_FX, ...Array.from({ length: DREAD_MUSIC.visions }, (_, i) => `vision${i}`)];
+const FX = ['cascade', 'jackpot', 'binding', 'binding_last', ...['pop', 'juicy', 'crit'].flatMap((k) => Array.from({ length: LADDER.rungs }, (_, i) => k + i)), ...WORLD_FX, ...Array.from({ length: DREAD_MUSIC.visions }, (_, i) => `vision${i}`)];
 const MUSIC_GAIN = 2.2;
 
 export class Sfx {

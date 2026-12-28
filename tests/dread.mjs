@@ -44,12 +44,12 @@ function rig(seed = 7, { phase = 'hunting' } = {}) {
 { const R = rig(3); R.S.force(); R.run(5, () => R.game.events.emit('health.change', { id: R.me, amount: 1 })); check('the test swell is strong and survives a fight', felt(R.S.value) > 0.95, R.S.value.toFixed(2)); R.run(24); check('and lets go too', R.S.value === 0); }
 // --- visions
 { const seen = (killed, sec, seed, phase = 'hunting') => { const R = rig(seed, { phase }), v = [], ev = []; R.hunt.killed = killed; R.game.events.on('dread.vision', (e) => ev.push([R.game.time, e.power])); R.run(sec, () => v.push(R.S.vision)); return { v, ev, R }; };
-  const early = seen(0, 1800, 21), late = seen(7, 1800, 21), walk = seen(8, 240, 21, 'build');
+  const early = seen(0, 1800, 21), late = seen(7, 1800, 21), walk = seen(8, 240, 21, 'build'), gap = (x) => Math.min(...x.ev.slice(1).map((e, i) => e[0] - x.ev[i][0]));
   const flips = ({ v }) => { let worst = 0; const ups = v.map((x, i) => (i && v[i - 1] < 0.1 && x >= 0.1 ? i / 60 : null)).filter((x) => x != null); for (const t of ups) worst = Math.max(worst, ups.filter((u) => u >= t && u < t + 1).length); return worst; };
   const jump = ({ v }) => v.reduce((m, x, i) => Math.max(m, i ? Math.abs(x - v[i - 1]) : 0), 0), top = (x) => Math.max(...x.ev.map((e) => e[1]));
-  check('now and then from the first', early.ev.length >= 8 && top(early) > 0.8, `${early.ev.length} in half an hour, ${top(early).toFixed(2)}`);
-  check('more, and stronger, near the end', late.ev.length > early.ev.length * 1.4 && top(late) > 0.9, `${late.ev.length}, ${top(late).toFixed(2)}`);
-  check('on the walk they keep coming and grow', walk.ev.length >= 25 && walk.ev.at(-1)[1] >= walk.ev[0][1] && walk.ev[0][0] < 12, `${walk.ev.length} in 4 minutes, first after ${walk.ev[0]?.[0].toFixed(0)} s`);
+  check('seldom, from the first kill on', early.ev.length >= 2 && early.ev.length <= 6 && top(early) > 0.4, `${early.ev.length} in half an hour, ${top(early).toFixed(2)}`);
+  check('stronger near the end, no more often', late.ev.length <= 6 && top(late) > top(early), `${late.ev.length}, ${top(late).toFixed(2)}`); check('and minutes apart', gap(early) >= D.cover.gap && gap(late) >= D.cover.gap, `${gap(early).toFixed(0)}, ${gap(late).toFixed(0)} s`);
+  check('never on the way with the stone', !walk.ev.length && Math.max(...walk.v) === 0 && felt(walk.R.S.value) > 0.5, walk.ev.length);
   check('safe: at most one a second, and none snaps on', [early, late, walk].every((x) => flips(x) <= 1 && jump(x) < 0.08), [early, late, walk].map((x) => jump(x).toFixed(3)).join(' ')); }
 { const R = rig(3); R.hunt.killed = 7; R.run(1); R.game.systems.sim[0].begin(); let i = 0; while (R.S.vision < 0.4 && i++ < 900) R.run(1 / 60); const v = R.S.vision; R.game.events.emit('health.change', { id: R.me, amount: 1 }); R.run(D.fight.fall + 0.1); check('a fight ends a vision', v >= 0.4 && R.S.vision < 0.01, v.toFixed(2)); }
 
@@ -60,11 +60,29 @@ function rig(seed = 7, { phase = 'hunting' } = {}) {
       R.run(5, () => { steep = Math.max(steep, Math.abs(R.S.vision - last)); last = R.S.vision; }); if (ev.length > n0) at.push(k); }
     n += ev.length; for (const t of ev) { if (prev != null) tightest = Math.min(tightest, t - prev); prev = t; } if (at.at(-1) === 8) ups++; }
   const per = at.filter((k) => k < 8).length / 12;
-  check('some kills show it whole, not all', per >= 2 && per <= 5, `${per.toFixed(1)} of the first 7`); check('the last one always does', ups === 12);
+  check('hardly any kill shows it whole, none in the middle of a run of them', per <= 1, `${per.toFixed(1)} of the first 7`); check('the last one always does', ups === 12);
   check('kills in quick succession stay safe', tightest >= 1 && steep < 0.08, `${tightest.toFixed(2)} s apart at least`); }
 { const R = rig(5), e = [], foe = R.W.create(), ev = []; R.game.events.on('dread.vision', () => ev.push(R.game.time)); R.W.add(foe, 'brain', { state: 'attack' }); R.W.add(foe, 'body', { position: new THREE.Vector3(4, 0, 0) });
   R.hunt.killed = 8; R.game.events.emit('hunt.progress', { killed: 8, total: 8 }); R.run(1.2); const up = R.S.echo, v = R.S.value; R.run(4); const held = ev.length; R.W.get(foe, 'brain').state = 'idle'; R.run(0.5);
-  check('a kill stirs the patterns even in a fight, without the music', up > 0.4 && felt(v) === 0, up.toFixed(2)); check('but nothing blinds you while someone attacks', held === 0 && ev.length === 1); R.run(8); check('and the patterns drain away', R.S.echo === 0); }
+  check('a kill stirs the patterns even in a fight, without the music', up > 0.4 && felt(v) === 0, up.toFixed(2)); check('but nothing blinds you while someone attacks', held === 0 && ev.length === 1); R.run(24); check('and the patterns drain away', R.S.echo === 0); }
+{ const last = Array.from({ length: 8 }, (_, i) => { const R = rig(5); R.hunt.killed = i + 1; R.game.events.emit('hunt.progress', { killed: i + 1, total: 8 }); let t = 0; R.run(30, () => { if (R.S.echo > 0.1) t += 1 / 60; }); return t; });
+  check('each kill holds them longer than the one before', last.every((t, i) => !i || t > last[i - 1] + 0.5) && last[0] < 6 && last[7] > 15, last.map((t) => t.toFixed(0)).join(' ') + ' s'); }
+
+// --- how much of a playthrough it covers: ten minutes an island, a third of it finding things, a kill every 25 s in between, then the drag
+{ let cover = 0, all = 0, wrong = 0, n = 0, most = 0, pattern = 0;
+  for (const [i, id] of ['island', 'second', 'night', 'third', 'king'].entries()) { const R = rig(31 + i * 17), st = [{ id: 'find', at: [9, 9], done: { flag: 'x' } }, { id: 'kill', done: { left: [null, 0] } }], Q = R.game.provide('quest', { step: 'find', at: [9, 9] });
+    Object.assign(R.hunt, { total: 16, spec: { id, story: { steps: st } } }); let since = 0, held = null, busy = 0;
+    const look = () => { all++; busy = Q.step === 'find' || held ? busy + 1 / 60 : 0; if (R.S.vision > 0.12) { cover++; since += 1 / 60; if (busy > 0.5) wrong++; } else since = 0; most = Math.max(most, since); if (R.S.echo > 0.1 || felt(R.S.value) > 0.1) pattern++; };
+    R.game.events.on('dread.vision', () => n++);
+    for (let k = 1; k <= 16; k++) { const find = k % 3 === 1 && k < 16; since = 0; Object.assign(Q, find ? { step: 'find', at: [9, 9] } : { step: 'kill', at: null }); R.run(25, look); R.game.events.emit('health.change', { id: 99, source: R.me, amount: 9 }); R.hunt.killed = k; if (k === 16) R.hunt.phase = 'build'; R.game.events.emit('hunt.progress', { killed: k, total: 16 }); }
+    R.run(8, look); held = {}; R.W.add(R.me, 'dragging', { thing: held }); R.run(150, look); }
+  check('a vision covers the screen for a hundredth of a playthrough at most', cover / all < 0.01 && n >= 5, `${(100 * cover / all).toFixed(2)} %, ${n} in ${(all / 3600).toFixed(0)} minutes, ${most.toFixed(1)} s the longest`);
+  check('never while something has to be found or is being dragged', !wrong, `${wrong} frames`); check('while the patterns come as they did', pattern / all > 0.25, `${(100 * pattern / all).toFixed(0)} %`); }
+
+// --- played as it is played: quiet first, then a kill, then a swell. Every number the picture gets must be a number
+{ const R = rig(5), bad = new Set(), look = () => { for (const k of ['value', 'floor', 'trip', 'echo', 'vision', 'seed', 'depth']) if (!Number.isFinite(R.S[k])) bad.add(`${k} at ${R.game.time.toFixed(1)} s`); };
+  R.run(5, look); R.hunt.killed = 1; R.game.events.emit('hunt.progress', { killed: 1, total: 8 }); R.run(2, look); const up = R.S.echo; R.run(20, look); R.game.systems.sim[0].begin(); R.run(30, look);
+  check('nothing the picture reads is ever not a number', !bad.size, [...bad].slice(0, 3).join(', ')); check('a kill after a quiet start stirs the patterns', up > 0.3, String(up)); }
 
 // --- the extra step
 { const R = rig(3), log = [], out = new DreadSounds({ random: seeded(4) });

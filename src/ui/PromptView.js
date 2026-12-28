@@ -20,19 +20,27 @@ export class PromptViewSystem {
   text(game) {
     const S = game.services.dialogue;
     if (S?.active) return '';
-    if (S?.focus != null) { const T = DIALOGUE[game.world.get(S.focus, 'talk')?.tree]; if (T) return `E  Talk to ${T.name}`; }
+    const lamp = game.services.fires?.focus; if (S?.focus != null && !lamp) { const T = DIALOGUE[game.world.get(S.focus, 'talk')?.tree]; if (T) return `E  Talk to ${T.name}`; }
+    if (lamp) return game.services.fires.torch > 0 ? 'E  Light the lamp' : 'You need a flame. Go to a lit lamp, or to Nambi';
+    if (game.services.sides?.focus) { const s = game.services.sides.focus.spec; return `E  ${s.act ?? s.title}`; }
     const d = game.world.first('localPlayer', 'dragging')?.[2];
-    if (!d) return '';
+    if (!d) return this.hint(game);
     if (d.thing) {
+      if (d.waits) return `Hold on. It takes ${d.waits === 1 ? 'one more' : `${d.waits} more`} to lift it`;
       const f = game.services.build?.slotFor(d.thing);
       if (!f) return '';
       if (f.site.locked) return f.site.locked;
+      if (f.waits && f.dist < f.slot.spec.reach) return `Set ${f.waits} first. You can leave this one here`;
       return f.ready ? `Let go to set ${f.slot.spec.label} in place` : `Bring ${f.slot.spec.label} to ${f.site.spec.title} · ${Math.round(f.dist)} m`;
     }
     const F = d.focus, name = F && label(F.thing.id);
-    if (!F) return '';
-    if (F.needsHands) return name ? `Empty your hands (1) to drag ${name}` : '';
+    if (!F) return this.hint(game);
+    if (F.needsHands) return name ? `Empty your hands (1) to drag ${name}` : this.hint(game);
     return F.heavy ? 'Too heavy to drag alone' : `Hold LMB to drag${name ? ` ${name}` : ''}`;
+  }
+  // beside the thing the current step is about, if nothing else can be done with it
+  hint(game) {
+    const Q = game.services.quest, x = Q?.hint && Q.places[0], b = game.world.first('localPlayer', 'body')?.[2]; return x && b && Math.hypot(x.p.x - b.position.x, x.p.z - b.position.z) < x.r + 3 ? Q.hint : '';
   }
   update(game, dt) {
     if (this.note && (this.note.for -= dt) <= 0) this.note = null;

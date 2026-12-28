@@ -27,6 +27,9 @@ export const Mover = (tuning) => ({
   turnAnim: null,                  // clip-driven turn in place {name, t, dur, from, scale, track}
   stagger: null,                   // heavy-hit reaction owning the body {name, t, dur, track}
   mantling: null,                  // {name, t, dur, from, to, track, riseEnd, fwdEnd}
+  load: null,                      // share of the speed left while dragging or carrying (DragSystem)
+  faceYaw: null,                   // rad: carrying, the body faces the stone, whatever the aim says
+  tow: null,                       // {x, z} m/s: moves with the stone it carries, in place of the intent (companions/carry.js)
   jumpQueued: -1, takeoffIn: -1,
   rootMotion: new THREE.Vector3(), // world displacement requested by actions this step
   moveAngle: 0,                    // travel direction relative to facing (rad), for presentation

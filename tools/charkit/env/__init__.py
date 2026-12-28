@@ -9,6 +9,11 @@ from .kit import *
 from .shapes import *
 from .paint import ENV_PALETTE, stone, bark, timber, hide, plain, moss, wear
 from .stonework import *
+from .khmer import *
 from .growth import *
 from .camp import *
+from .architecture import *
+from .colossus import *
+from .reef import *
 from .foliage import Cards
+from .flora import *

@@ -8,7 +8,7 @@ tests: [tests/audio.mjs]
 related: [voices.md, game-loop.md, destruction.md, dragging-and-building.md]
 status: current
 confidence: verified
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 TL;DR: `npm run audio` renders everything with numpy into `public/audio/` (no samples, nothing to license). Listen at `/tools/audio/lab.html` on the dev server.
@@ -18,6 +18,7 @@ TL;DR: `npm run audio` renders everything with numpy into `public/audio/` (no sa
 - **Music clips:** `music.py` holds the score as text (motifs, drum bars, bass roots). Every clip is 8 bars at 132 bpm plus a ringing tail and fits over any other: one raga, bass on Sa / Pa. A new variation is one line there and its name in `MOODS` (`content/audio.js`).
 - **Playing them:** `Music.js` draws a clip per part every 8 bars (never one of the last two if it can), one melody at a time, with rests. It decodes clips as needed (6 MB each decoded, 14 kept).
 - **Action music** follows an energy value, not blows: sprinting (about 9 s) or a real fight (4+ blows close together) brings it in, it rides at least 44 s and leaves at a phrase end. Drum fill, drums on a two-bar line, bass 2 bars later, pipe 4 bars later; `outro` winds down. The user asked for this: switching on each blow felt mechanical.
+- **Each later island has its own raga:** the same motifs are degrees of a five-note scale, so `RAGAS` in `music.py` replays them (Suddha Dhanyasi, Sivaranjani, Bhupalam) as `<clip>_<island>`. All keep Sa and Pa, so the shared drums, `drone1` and bass fit; `drone2` and `low2` hold the first raga's major notes and are left out (tested). `moodsFor(id)` and `airFor(id)` pick by `hunt.spec.id`; the drowned temple has a dripping bed, the king's island wind and hardly a call.
 - **Sounding real:** each stroke has its own seed (pitch, tone, decay, touch noise), timing is a few ms loose, strings and drums go through a body resonance, reeds and flute carry breath and a wandering pitch, then a court reverb and soft saturation.
 - **Formats:** effects are FLAC (no encoder delay, so hits are instant); music is mp3, whose delay is the same for every clip.
 - **Browser gate:** the context may start suspended, and not every key counts as a gesture (an Enter held through "Play again" reloading the page). `Sfx.wake` therefore retries on every input until it runs; trying once left the game silent after a restart.

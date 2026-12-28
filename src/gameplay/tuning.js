@@ -41,3 +41,25 @@ export function tuningFor(overrides = {}) {
   for (const [k, v] of Object.entries(overrides)) out[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...out[k], ...v } : v;
   return out;
 }
+
+// Dragging and carrying (systems/DragSystem.js, carry.js). Alone you drag: one end up, the other trails. As soon as somebody has the other end the
+// stone is carried: it hangs between the hands and turns and tilts with the people under it.
+export const CARRY = {
+  person: 460,                             // kg one pair of hands can move
+  solo: { most: 0.9, less: 0.7, least: 0.28 },       // share of the running speed: most - less * sqrt(kg / person)
+  help: [1, 1.35, 1.62, 1.84, 2.0], cap: 0.95,        // times that, with so many helpers' hands on it; never faster than this share of the run
+  hands: 0.76, off: 0.5, side: 0.44,       // m: height of the hands; from the end / the side of the stone to the middle of who holds it
+  lift: 1.5, turn: 1.7, spin: 2.6,         // 1/s to get it up; rad/s it is swung round by (far ends no faster than `swing` m/s); rad/s at most
+  swing: 2.9, over: 0.55,                  // m: how much higher it is heaved when it is caught on something
+  start: 0.42, room: 0.52, spread: 0.95,   // m along a side: first place from the end, the least and the most between two people
+  lower: 0.95,                             // m/s when it is set down
+};
+// Whoever comes along (systems/CompanionSystem.js, companions/*.js). m, s
+export const COMPANION = {
+  // each has a place of its own: so far back along the way the player came, so far to the side of it
+  places: [{ back: 3.4, side: 1.9 }, { back: 4.4, side: -2.2 }, { back: 6.0, side: 0.7 }, { back: 6.8, side: -1.1 }],
+  slack: 1.7, room: 1.15, way: 2.1,        // how far from it they let themselves be before they move; between two of them; how near the player walks up before they make way
+  run: 3.2, sprint: 9, lost: 32, late: 7, wedged: 2.5,  // run / sprint when it is that far; turn up behind the player when that far, or `late` s out of touch
+  fight: { near: 13, memory: 4, calm: 3.2, cover: 15, keep: 5, glance: [2.4, 5], look: 1.1, again: 4 },
+  heavy: 45,                               // kg: what they lend a hand with
+};

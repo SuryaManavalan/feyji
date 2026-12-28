@@ -13,14 +13,16 @@ updated: 2026-12-27
 
 TL;DR: `DreadSystem` owns when, `content/dread.js` owns how much, views only read `services.dread.value`. Press **P** in the game for a strong test swell (`DREAD.test`; a fight doesn't end it). Why it exists and its tone: [cosmic horror](../../lore/themes/cosmic-horror.md); what comes next: [draft](../../lore/drafts/creeping-dread.md).
 
-- **Floor:** 0 to 0.2 with the kills (not felt yet), 0.62 from the last kill until the shrine is done, then 0 for good.
+- **Floor:** 0 to 0.2 with the kills (not felt yet), 0.62 from the last kill until the shrine is done, then 0 for good ([the binding](the-binding.md)).
 - **Swell:** creeps in over 4-8 s, stays 5-10 s, lets go over 10-18 s. Waits 45-85 s between, and one time in five nothing comes. The wait runs 2.5 times faster near `cannibal_camp` models; a kill may bring it early.
 - **Never** starts in a fight, at a sprint, in a talk or when dead. A fight ends it in 2.5 s.
 - **Trap:** H and J are debug keys that hit the player, and any damage counts as a fight. That is why the test key is P, not K beside them (2026-12-27).
-- **Depth** (`trip`): patterns and visions scale from the first kill to the last. **Visions** come at the height of a swell, one early, three late, six on the walk, each fading in
+- **Depth** (`trip`): patterns and visions scale from the first kill to the last. **Visions** come at the height of a swell, each fading in
   over 0.4 s and out over 1.3 s; `dread.vision` {power, seed} starts the sound. From the last kill on there are only seconds between swells. A fight ends them.
-- **A kill** (`echo`): the patterns well up for a moment and drain in 5 s, in a fight or not; the music ignores it. About four kills in ten also show the entity whole
+- **A kill** (`echo`): the patterns well up for a moment and drain, in a fight or not: about 5 s for the first kill, 21 s for the last, each longer than the one before; the music ignores it. About four kills in ten also show the entity whole
   (`DREAD.flash`; never more than two without, always at the last), held back until nobody is attacking.
+- **Visions are rare** (`DREAD.cover`; the user, after playing: the overlay came far too often while looking for things, the surface patterns are good). At least 330 s between two, and none while
+  a goal has to be found, in a fight, while carrying or building. `tests/dread.mjs` plays 47 minutes and fails when they cover too much: 0.94 % now, 13.7 % before. Patterns on surfaces don't follow this rule.
 - **`felt(value)`** is what views use: 0 at the hunt's floor, 1 near the top.
 
 | view | does |
@@ -29,6 +31,17 @@ TL;DR: `DreadSystem` owns when, `content/dread.js` owns how much, views only rea
 | `Music.haunt` | everything leaves, the action music too, for the mood `dread` (clips from `tools/audio/dread.py`: a sinking ground, diminished and minor-major choirs, slack strings, the tunes with lowered third and fifth); the drone sags 38 cents. The melody is first to return |
 | `DreadSounds` | a vision's sound; after a walk, one more footstep behind a player who stopped; once a swell |
 | `DreadView` | one pass before `OutputPass`. The world: each pixel's surface point (from depth) is folded into mirrored hexagons and the picture read again there, so sand becomes patterns of its own sand; colours cycle through; the rim darkens. The entity: ray-marched into a small buffer, comes through where the pattern opens |
+
+## Island by island
+`dreadFor(hunt.spec.id)` lays `ISLANDS` over `DREAD`; the first island is `DREAD` itself, unchanged.
+
+| island | new |
+|---|---|
+| `second` | comes sooner; `lean`: at the height of a swell the trees and plants 5-75 m off stretch and bend toward the player (`morph.js`) |
+| `third` | higher swells; `hall`: a vision opens into the finale's hall for a moment |
+| `king` | hardly a pause between swells; both stronger |
+
+Only what stands still and cannot be bumped into bends: nothing within 5 m, and collision never moves.
 
 ## Invariants
 - What the player must find is drawn last, over the visions, and the ground round it never folds: the beam on the lingam, then on the yoni once it is dragged

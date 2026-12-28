@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import fs from 'node:fs';
 import { Game } from '../src/core/Game.js';
-import { MOODS, LADDER, DREAD_MUSIC, ENERGY, WORLD_FX, AMBIENCE, MATERIAL_SOUNDS, GROUNDS } from '../src/content/audio.js';
+import { MOODS, moodsFor, airFor, LADDER, DREAD_MUSIC, ENERGY, WORLD_FX, AMBIENCE, MATERIAL_SOUNDS, GROUNDS } from '../src/content/audio.js';
 import { MATERIALS } from '../src/content/materials.js';
 import { WorldSounds, groundAt } from '../src/audio/WorldSounds.js';
 import { levels } from '../src/audio/AmbienceSystem.js';
@@ -13,9 +13,13 @@ import { surroundings } from '../src/audio/AudioSystem.js';
 import { Music, energyStep, BAR, SLOT } from '../src/audio/Music.js';
 const results = [], check = (n, ok, i = '') => results.push([ok ? 'PASS' : 'FAIL', n, i]);
 const has = (f) => fs.existsSync(new URL(`../public/audio/${f}`, import.meta.url));
-const clips = [...new Set(Object.values(MOODS).flatMap((m) => Object.values(m).flatMap((p) => p[0] ?? [])))];
-const want = [...clips.map((c) => `music/${c}.mp3`), 'music/fill.mp3', 'fx/cascade.flac', 'fx/jackpot.flac', ...Array.from({ length: DREAD_MUSIC.visions }, (_, i) => `fx/vision${i}.flac`), ...WORLD_FX.map((n) => `fx/${n}.flac`), ...Object.keys(AMBIENCE.beds).map((n) => `loops/${n}.mp3`), ...['pop', 'juicy', 'crit'].flatMap((k) => Array.from({ length: LADDER.rungs }, (_, i) => `fx/${k}${i}.flac`))];
+const clips = [...new Set([MOODS, ...['second', 'third', 'king'].map(moodsFor)].flatMap((X) => Object.values(X)).flatMap((m) => Object.values(m).flatMap((p) => p[0] ?? [])))];
+const want = [...clips.map((c) => `music/${c}.mp3`), 'music/fill.mp3', 'fx/cascade.flac', 'fx/jackpot.flac', ...Array.from({ length: DREAD_MUSIC.visions }, (_, i) => `fx/vision${i}.flac`), ...WORLD_FX.map((n) => `fx/${n}.flac`), ...[...new Set([AMBIENCE, ...['second', 'third', 'king'].map(airFor)].flatMap((a) => Object.keys(a.beds)))].map((n) => `loops/${n}.mp3`), ...['pop', 'juicy', 'crit'].flatMap((k) => Array.from({ length: LADDER.rungs }, (_, i) => `fx/${k}${i}.flac`))];
 check('every sound is built', want.every(has), want.filter((f) => !has(f)).join(' '));
+
+for (const isle of ['second', 'third', 'king']) { const X = moodsFor(isle), all = Object.values(X).flatMap((m) => Object.values(m).flatMap((p) => p[0] ?? [])), tuned = all.filter((c) => /^(veena|calm|flute|bowls|pipe)/.test(c));
+  check(`${isle}: every tune is in its own raga, and nothing under it clashes`, tuned.every((c) => c.endsWith(`_${isle}`)) && !all.some((c) => c === 'drone2' || c === 'low2') && Object.keys(X).join() === Object.keys(MOODS).join()); }
+check('the first island sounds as it did', moodsFor('island') === MOODS && moodsFor() === MOODS && airFor('island') === AMBIENCE);
 
 // --- energy
 const grow = (s, sec, e = 0) => { for (let i = 0; i < sec * 60; i++) e = energyStep(e, 1 / 60, s); return e; };

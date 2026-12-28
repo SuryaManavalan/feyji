@@ -295,6 +295,15 @@ for (const [item, dist] of [[null, 1.05], ['sword', 1.6], ['spear', 2.0], ['mace
     const r = rests(S, 2.5); check('a single steep face is not ground: slides off to the floor', r.ok && S.b.position.y < 0.1, r.info); }
 }
 
+// hit-stop (animation/HitStop.js): the pose waits as a blow lands and then catches up, exactly; a new strike forgets it
+{
+  const { HitStop, holdFor, STOP } = await import('../src/animation/HitStop.js'), H = new HitStop(), dt = 1 / 60; let real = 0, shown = 0, most = 0;
+  H.hit(1, 0.06); for (let i = 0; i < 12; i++) { real += dt; shown += H.step(1, dt); most = Math.max(most, real - shown); }
+  check('hit-stop: the pose waits, then catches up exactly', most > 0.045 && most < 0.06 && Math.abs(real - shown) < 1e-6 && !H.of.size, `most behind ${(most * 1000).toFixed(0)} ms, after 0.2 s ${((real - shown) * 1000).toFixed(1)} ms`);
+  H.hit(1, 0.06); H.step(1, dt); H.clear(1); check('hit-stop: a new strike runs on time', H.step(1, dt) === dt && H.step(2, dt) === dt, '');
+  const h = [holdFor({ amount: 11 }), holdFor({ amount: 25 }), holdFor({ amount: 25, zone: 'head' }), holdFor({ amount: 90, zone: 'head', dead: true })];
+  check('hit-stop: harder blows hold longer, up to a limit', h[0] < h[1] && h[1] < h[2] && h[2] < h[3] && h[3] === STOP.max, h.map((v) => v.toFixed(3)).join(' '));
+}
 for (const r of results) console.log(r[0], r[1].padEnd(52), r[2]);
 console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);
 process.exit(results.some((r) => r[0] === 'FAIL') ? 1 : 0);

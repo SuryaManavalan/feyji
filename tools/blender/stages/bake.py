@@ -8,15 +8,15 @@ from .primitives import make_primitive
 
 
 # ================================================================== bake
-def set_paint(ob, pc, v, tags, faces=None):
+def set_paint(ob, pc, v, tags, faces=None, nm=None):
     """Run the piece's paint rule; rules that accept `faces` get the mesh topology (for curvature masks)."""
     import inspect
     wants_faces = 'faces' in inspect.signature(pc.paint).parameters
     col, rough, metal, aux = (pc.paint(v.astype(np.float64), tags, faces=faces) if wants_faces
                               else pc.paint(v.astype(np.float64), tags))
     col = np.asarray(col)
-    tone = CH.style.get('tone')
-    if tone and faces is not None and len(v) > 0:
+    tone = dict(CH.style.get('tone') or {})
+    if tone and faces is not None and len(v) > 0 and nm not in tone.pop('skip', ()):     # skin: soft ramp at runtime
         from charkit.paint import tone_colors
         col = tone_colors(col, v, faces, **tone)
     lin = np.where(col <= 0.04045, col / 12.92, ((col + 0.055) / 1.055) ** 2.4)
@@ -43,13 +43,13 @@ def load_hi(nm, pc):
     if pc.hi_subdiv and not pc.hi_regions:
         v, f, tags = subdivide(v, f, tags, pc.hi_subdiv)
     out = [mesh_from("hi_" + nm, v, f)]
-    set_paint(out[0], pc, v, tags, f)
+    set_paint(out[0], pc, v, tags, f, nm)
     for i in range(len(pc.hi_regions)):
         hv, hf, htags = npz(os.path.join(SDF, f"{nm}.hi{i}.npz"))
         if pc.hi_subdiv:
             hv, hf, htags = subdivide(hv, hf, htags, pc.hi_subdiv)
         o = mesh_from(f"hi_{nm}_{i}", hv, hf)
-        set_paint(o, pc, hv, htags, hf)
+        set_paint(o, pc, hv, htags, hf, nm)
         out.append(o)
     return out
 

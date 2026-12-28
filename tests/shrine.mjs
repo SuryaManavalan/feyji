@@ -33,7 +33,7 @@ const results = [];
 const check = (name, ok, info = '') => results.push([ok ? 'PASS' : 'FAIL', name, info]);
 const V = (...a) => new THREE.Vector3(...a);
 const PIECES = json('/models/env/pieces.json');
-const KITS = new Map(['rocks', 'ruins', 'trees', 'plants', 'mushrooms', 'camp', 'cannibal_camp', 'ship'].map((k) =>
+const KITS = new Map(['rocks', 'ruins', 'trees', 'plants', 'mushrooms', 'camp', 'cannibal_camp', 'ship', 'sacred'].map((k) =>
   [k, new Map(Object.entries(json(`/models/env/${k}.json`).models).map(([n, m]) => [n, { ...m, name: n, parts: [], pieces: PIECES[`${k}/${n}`] ?? null }]))]));
 
 async function setup(place, { ground = () => 0, core = null, player = [0, 0, 0], held = null } = {}) {
@@ -147,5 +147,17 @@ const site = (x, z) => (S) => { S.place('ruins/yoni', 0, 3.6); S.place('ruins/li
 
 const fail = results.filter((r) => r[0] === 'FAIL');
 for (const [s, n, i] of results) console.log(s, n, i ? `(${i})` : '');
+// --- the later shrines share the yoni: each level opens its own only
+{ const W = await setup((S) => { S.place('ruins/yoni', 0, 4, { yaw: 180 }); for (const [k, x] of [['base', -2], ['middle', 0], ['top', 2]]) S.place(`sacred/lingam_${k}`, x, 0.9); });
+  W.run(0.1); const B = W.game.services.build, X = B.sites.get('broken'), T = ['base', 'middle', 'top'].map((k) => W.thing(`sacred/lingam_${k}`)), D = W.game.services.destruction;
+  check('only the shrine whose pieces are here opens', [...B.sites.keys()].join() === 'broken', [...B.sites.keys()].join());
+  const kg = T.map((t) => D.mass(t)); check('one can drag each piece of the broken lingam', kg.every((k) => k > 40 && k < DRAG.carry), kg.map((k) => k.toFixed(0)).join(' '));
+  const set = (i) => { let t = T[i]; if (!t.body) t = T[i] = D.release(t); const p = X.slots[0].p; t.body.position.set(p.x, p.y + 0.4, p.z - 1); W.game.systemOf('BuildSystem').drop(W.game, W.id, t); W.run(2.2); return !!X.slots[i].piece; };
+  check('the top waits for what is under it', !set(2) && B.slotFor(T[2]).waits === 'the middle of the lingam', B.slotFor(T[2]).waits);
+  const ok = [set(0), set(1), set(2)], tops = X.slots.map((s, i) => s.p.y + T[i].model.max[1]), feet = X.slots.map((s) => s.p.y);
+  check('then foot, middle and top make one stone', ok.every(Boolean) && X.done && W.of('build.complete').length === 1 && feet[1] < tops[0] && feet[2] < tops[1] && Math.abs(tops[2] - X.slots[0].p.y - 1.085) < 0.02, `${(tops[2] - feet[0]).toFixed(3)} m`); }
+{ const W = await setup(one('sacred/crystal_lingam', 1.2)); W.run(0.1); const D = W.game.services.destruction, t = W.thing('sacred/crystal_lingam'), kg = D.mass(t);
+  check('the crystal takes four', kg > DRAG.carry * 3 && kg <= DRAG.carry * 4, `${kg.toFixed(0)} kg`); }
+
 console.log(`${results.length - fail.length}/${results.length} passed`);
 process.exit(fail.length ? 1 : 0);

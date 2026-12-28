@@ -298,11 +298,12 @@ grips = {'one_hand': {
     'ik': {'attack': [_track()], 'attack2': [_track()]},
     'motion': {**{a: fist(a) for a in CARRY}, 'attack': {**hunch(0.5), 'cycle': 'attack_slash'}, 'attack2': {**hunch(0.5), 'cycle': 'attack_backslash'}}}}
 
+from charkit.people import FACE_STYLE, FACE_INK, INK
 STYLE = {
-    'tone': dict(steps=3, strength=0.15, warm=0.02),
+    **FACE_STYLE, 'tone': {**FACE_STYLE['tone'], 'strength': 0.15, 'warm': 0.02},
     'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
-    'outline': dict(width=0.010, color=(0.07, 0.04, 0.04),
-                    pieces={'eyes': 0.0, 'brows': 0.0, 'head': 0.45, 'locks_L': 0.6, 'locks_R': 0.6, 'locks_back': 0.6}),
+    'outline': dict(width=0.0065, color=(0.20, 0.11, 0.10), space='srgb',
+                    pieces={**FACE_INK, 'locks_L': 0.6, 'locks_R': 0.6, 'locks_back': 0.6}),
 }
 
 CHARACTER = Character(name='cannibal_islander', body=body, pieces=pieces, palette=PALETTE, dangles=dangles, motion=motion,

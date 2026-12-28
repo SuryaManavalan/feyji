@@ -45,6 +45,12 @@ export class CharacterController {
 
   fixedUpdate(h) {
     if (this.kinematic) return;      // scripted (mantle): game code moves `position` directly
+    // everything this step can touch, gathered once: a step asks the world some forty times, and levels have hundreds of colliders
+    const w = this.world, reach = this.height + 1.5 + 2 * h * (this.velocity.length() + this.external.length() + Math.abs(this._jump));
+    w.local = w.near(_sc.copy(this.position).setY(this.position.y + this.height / 2), reach);
+    try { this._update(h); } finally { w.local = null; }
+  }
+  _update(h) {
     const w = this.world, v = this.velocity;
     // horizontal: accelerate toward the wish velocity (less control in the air)
     // braking adds speed-proportional friction (UE: braking decel + ground friction x speed)
@@ -104,7 +110,7 @@ export class CharacterController {
   _support(p, out, drop = 0.04) {
     const r = this.radius, c = _sc.set(p.x, p.y + r - drop, p.z);
     out.set(0, 0, 0);
-    for (const k of this.world.colliders) {
+    for (const k of this.world.local ?? this.world.colliders) {
       if (this.carry && k.body === this.carry) continue;
       if (k.bound !== undefined && k.center.distanceToSquared(c) > (k.bound + r) ** 2) continue;
       if (k.contact(c, r, _sk) > 1e-4) out.add(_sk);

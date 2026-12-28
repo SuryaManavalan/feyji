@@ -66,7 +66,7 @@ export class CombatSystem {
     const A = { range: 2.6, cone: 70, ...assist }, chest = body.position.clone().setY(body.position.y + 1.2);
     let best = null, bestAng = THREE.MathUtils.degToRad(A.cone / 2);
     for (const [tid, , tb] of game.world.query('mover', 'body')) {
-      if (tid === id || game.world.get(tid, 'health')?.dead || isFriend(game.world, tid)) continue;
+      if (tid === id || game.world.get(tid, 'health')?.dead || isFriend(game.world, tid) || (game.world.has(id, 'npc') && game.world.has(tid, 'npc'))) continue;
       const aim = tb.position.clone().setY(tb.position.y + (tb.height ?? 1.8) * 0.6);
       const flat = Math.hypot(aim.x - chest.x, aim.z - chest.z);
       if (flat - tb.radius - body.radius > A.range || Math.abs(aim.y - chest.y) > 1.6) continue;
@@ -139,9 +139,20 @@ export class CombatSystem {
         hits.push([tid, tb]);
       }
     }
+    // a sweeping weapon (spec.sweep {arc, reach, mul}) goes on through everybody else in front
+    const swept = new Set(), first = hits[0]?.[1].position, front = first ? Math.atan2(first.x - me.position.x, first.z - me.position.z) : m.facing;       // the body is turned to put the blade on the first
+    if (spec.sweep && hits.length) for (const [tid, tb] of W.query('body')) {
+      if (tid === id || !W.has(tid, 'mover') || W.get(tid, 'health')?.dead || hits.some((x) => x[0] === tid)) continue;
+      const dx = tb.position.x - me.position.x, dz = tb.position.z - me.position.z, d = Math.hypot(dx, dz);
+      if (d - tb.radius - me.radius > spec.sweep.reach || Math.abs(tb.position.y - me.position.y) > 1.2) continue;
+      if (Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - front), Math.cos(Math.atan2(dx, dz) - front))) > DEG(spec.sweep.arc / 2)) continue;
+      hits.push([tid, tb]); swept.add(tid);
+    }
+    const npc = W.has(id, 'npc');                                       // they don't hurt each other
     for (const [tid, tb, zone = 'body'] of hits) {
+      if (npc && W.has(tid, 'npc')) continue;
       const dx = tb.position.x - me.position.x, dz = tb.position.z - me.position.z, dist = Math.hypot(dx, dz) || 1;
-      game.events.emit('damage', { id: tid, source: id, amount: spec.damage * multiplier(zone, 'melee', spec), knockback: !!spec.knockback, dir: { x: dx / dist, z: dz / dist }, zone });
+      game.events.emit('damage', { id: tid, source: id, amount: spec.damage * multiplier(zone, 'melee', spec) * (swept.has(tid) ? spec.sweep.mul : 1), knockback: !!spec.knockback, dir: { x: dx / dist, z: dz / dist }, zone, weapon: W.get(id, 'equipment')?.held ?? 'fists' });
     }
   }
   update(game, h) {

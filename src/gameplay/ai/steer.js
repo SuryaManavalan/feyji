@@ -51,12 +51,12 @@ function passable(game, body, yaw, M, opts) {
   return top && top.normal.y > 0.7 && top.point.y - body.position.y < M.min ? 'hop' : 'blocked';
 }
 
-// opts: { speed (0..1 stick), sprint, crouch, face (yaw to look at while moving), arrive (m), ahead (m), maxDrop (m) }
+// opts: { speed (0..1 stick), sprint, crouch, face (yaw to look at while moving), arrive (m), ahead (m), maxDrop (m), brain ({nav, time}: someone without a brain) }
 // -> { arrived, dist, mode: 'clear' | 'climb' | 'detour' | 'stuck' }
 export function steer(game, id, goal, opts = {}) {
-  const W = game.world, I = W.get(id, 'intent'), body = W.get(id, 'body'), m = W.get(id, 'mover'), nav = W.get(id, 'brain').nav;
+  const W = game.world, I = W.get(id, 'intent'), body = W.get(id, 'body'), m = W.get(id, 'mover'), B = opts.brain ?? W.get(id, 'brain'), nav = B.nav;
   const o = { speed: 1, arrive: 0.5, ahead: 1.1, maxDrop: 3.5, ...opts };
-  const now = W.get(id, 'brain').time, M = m.tuning.mantle;
+  const now = B.time, M = m.tuning.mantle;
   const dx = goal.x - body.position.x, dz = goal.z - body.position.z, dist = Math.hypot(dx, dz);
   if (dist < o.arrive) { stop(I); nav.stuck = 0; return { arrived: true, dist, mode: 'clear' }; }
 

@@ -40,11 +40,21 @@ def palette(skin, hair, **extra):
             'rope': (0.55, 0.45, 0.30), **extra}
 
 
+# ------------------------------------------------------------------ the face's look (docs/wiki/concepts/faces.md)
+# No ink on the face: an inverted hull closes the eyes and mouth and outlines beards like stickers. No painted value
+# steps on skin either: the runtime gives skin its own soft ramp (render/look.js), which they would fight.
+# 'parts' tags vertices by piece for the runtime: 1 head, 2/3 left/right eye (split by side), 4 body skin.
+INK = (0.16, 0.11, 0.085)                                # sRGB: a dark warm brown
+FACE_INK = {'eyes': 0.0, 'brows': 0.0, 'head': 0.0}
+FACE_STYLE = {'tone': dict(steps=3, strength=0.16, warm=0.03, skip=('head', 'body')),
+              'parts': {'head': 1, 'eyes': 2, 'body': 4}, 'jaw': ('head', 'beard', 'beard_chin', 'goatee')}      # what the jaw carries
+
+
 # ------------------------------------------------------------------ skin
-def skin_paint(body, stubble=0.35, sun=0.0, shade=0.40, light=0.22, ash=(), blotch=0.0, chest_hair=0.0, seed=0):
+def skin_paint(body, stubble=0.35, sun=0.0, shade=0.40, light=0.22, ash=(), blotch=0.0, chest_hair=0.0, seed=0, marks=()):
     """Skin of a whole body. sun: how much darker the shoulders, back, forearms and face are than what cloth covers.
     shade / light: painted anatomy in the creases and on the crests (more on a lean, cut body). ash: vibhuti bands
-    on 'forehead', 'arms', 'chest'. blotch: age spots. chest_hair 0..1."""
+    on 'forehead', 'arms', 'chest'. blotch: age spots. chest_hair 0..1. marks: paint rules m(pt, body) (charkit.tribes)."""
     T, k, face = body.T, body.k, body.face
 
     def f(v, tags, faces=None):
@@ -89,6 +99,8 @@ def skin_paint(body, stubble=0.35, sun=0.0, shade=0.40, light=0.22, ash=(), blot
                 bow = zz - 0.0035 * (q[:, 0] / 0.03) ** 2
                 width = 0.0019 * (0.8 + 0.3 * np.sin(q[:, 0] * 610 + i * 2.1 + seed))
                 pt.where((abs(q[:, 2] - bow) < width) & (abs(q[:, 0]) < 0.031 - 0.002 * i) & (q[:, 1] < -0.07), 'ash', rough=0.9, aux=1)
+        for m in marks:
+            m(pt, body)
         below = (pt.z < neck)[:, None]
         cav, rid = pt.cavity(0.010)[:, None], pt.ridge(0.030)[:, None]
         pt.col = np.where(below, pt.col * (1 - shade * cav) + np.array(_c('skin_crease')) * (shade * cav), pt.col)
@@ -127,7 +139,7 @@ def cloth_paint(body, col, border=None, hem=None, width=0.030, lines=1, stains=0
 
 
 # ------------------------------------------------------------------ the figure
-def figure(body, paint, body_tris=2700, head_tris=1500, eye_tris=460, brow=1.0, seam=1.50):
+def figure(body, paint, body_tris=2700, head_tris=2400, eye_tris=460, brow=1.0, seam=1.50):
     """Body, head, eyes and brows: the same split every character uses (the head is its own, finer piece)."""
     lower, head = body.split_at_neck(seam, shrink=0.0032)      # deeper than decimation moves a wide neck, or the stub's dark edge shows
     hands = [(body.L('wrist', s) + body.hand_dir(s) * 0.08 - 0.12, body.L('wrist', s) + body.hand_dir(s) * 0.08 + 0.12) for s in (1, -1)]
@@ -185,18 +197,23 @@ def grip_hand(s=-1, close=52):
     return [(n + 'HandFingers', 'rot', 1, [(0, close * s)], None, False), (n + 'HandThumb', 'rot', 1, [(0, 0.42 * close * s)], None, False)]
 
 
-CIVILIAN = ('idle', 'talk', 'walk', 'turn_l', 'turn_r', 'hit_chest')          # all that someone who never fights needs
+CIVILIAN = ('idle', 'talk', 'walk', 'turn_l', 'turn_r', 'hit_chest')          # all that someone who only stands about needs
+GAITS = ('walk_b', 'walk_l', 'walk_r', 'run', 'run_b', 'run_l', 'run_r')      # carrying is walked backwards and sideways
+# someone who comes along moves with the player's whole moveset (steer.js runs, hops, climbs; they fall, crouch in cover, get shoved): every clip the
+# game can ask of them, or it falls back to another one. tests/crew.mjs checks this list against what the systems ask for
+COMPANION = CIVILIAN + GAITS + ('crouch_idle', 'crouch', 'crouch_b', 'crouch_l', 'crouch_r', 'crouch_enter', 'crouch_exit', 'jump_up', 'jump_land', 'fall',
+                                'slide_start', 'slide', 'slide_end', 'mantle_1m', 'mantle_2m', 'vault', 'climb_ledge', 'wall_drop', 'hit_knockback')
 
 
 def person(name, body, pieces, colours, posture=(), idle=(), talk=(), motion=None, anims=CIVILIAN, dangles=(), sockets=None, outline=None, **kw):
     """The Character: stands (procedural idle under the arm holds `idle`), talks with its hands, walks and turns.
     posture: lean() channels worn in every cycle. talk: holds for the arm that keeps still while the other gestures."""
-    M = {a: {'extra': list(posture) if a in CIVILIAN else []} for a in anims}          # acting clips come with a posture of their own
+    M = {a: {'extra': list(posture) if a in CIVILIAN + GAITS else []} for a in anims}          # acting clips come with a posture of their own
     M['idle']['cycle'] = 'idle_proc'
     for a, o in (motion or {}).items():
         M[a] = {**M.get(a, {}), **o, 'extra': [*(() if 'cycle' in o else posture), *o.get('extra', [])]}      # a clip chosen for them brings its own posture
-    style = {'tone': dict(steps=3, strength=0.16, warm=0.03), 'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
-             'outline': dict(width=0.011, color=(0.05, 0.035, 0.03),
-                             pieces={'eyes': 0.0, 'brows': 0.0, 'head': 0.45, **{p: 0.0 for p in pieces if p in ('moustache', 'beard', 'earrings')}, **(outline or {})})}
+    style = {**FACE_STYLE, 'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
+             'outline': dict(width=0.0065, color=INK, space='srgb',
+                             pieces={**FACE_INK, **{p: 0.0 for p in pieces if p in ('moustache', 'beard', 'earrings')}, **(outline or {})})}
     return Character(name=name, body=body, pieces=pieces, palette=colours, anims=anims, motion=M, ik={'idle': list(idle), 'talk': list(talk)},
                      dangles=list(dangles), sockets=sockets or [hand_socket(body)], style=style, **kw)

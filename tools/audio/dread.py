@@ -109,4 +109,60 @@ def vision(k):
     return finish(room(mix(*P, dur=D), .3, 1.6), peak=.8, drive=1.2)
 
 
-EFFECTS = {f'vision{k}': (lambda k=k: vision(k)) for k in range(3)}
+def hall_rises(a, b):
+    """The stone is seated and the world is drawn up: one blow far down, strings pulled taut until they whine, a tone that climbs for ever, then a
+    space with no walls: low breath, voices from every side saying the same thing at different speeds."""
+    P = [(a, 1.6, thump(36, 4, 2.4, 1.6)), (a, .8, bell(note(-29), 5, .8, .7)), (a + .1, .8, twang(note(-24), 4, -5, 71)), (a + .5, .5, twang(note(-18), 4, -7, 72), .6), (a + 1.1, .5, twang(note(-13), 3.6, -9, 73), -.6)]
+    D = b - a; n = int(D * SR); t = np.arange(n) / SR; env = np.clip(t / 7, 0, 1) ** 1.3 * np.clip((D - t) / .5, 0, 1); x = np.zeros(n)
+    for k in range(8):
+        o = (k + t / 5) % 8; x += np.exp(-((o - 3.6) / 1.4) ** 2) * np.sin(2 * np.pi * np.cumsum(41 * 2 ** o) / SR + k)          # climbing, never arriving
+    P.append((a, .30, x * env)); P.append((a, .5, np.sin(2 * np.pi * 36.7 * t) * env * (1 + .4 * np.sin(2 * np.pi * .7 * t))))
+    r = rng(31)
+    for i in range(9):
+        d = r.uniform(3, 5); at = a + 4.5 + i * .95; v = choir(note([-12, -11, -6, -1, 0, 1, 6, 11, 13][i]), min(d, b - at), 500 + i, rise=.8, fall=1.0, glide=r.choice([-1, 1])); u = np.arange(len(v)) / SR
+        P.append((at, .30, v * (.3 + .7 * np.interp(u * r.uniform(3, 15), np.arange(90), r.uniform(0, 1, 90) ** 1.5)), (-1) ** i * r.uniform(.3, 1)))
+    P.append((b - 1.6, .5, bell(note(-12), 1.7, .8, 1.5)[::-1])); return P
+
+
+def binding(last=False):
+    """The stone goes in (content/binding.js, same times + LEAD): the diminished choir fights three blows, is dragged down into the stone, and the
+    chord it never was opens out: Sa, Pa, Ga. One blow lands, and then nothing is played against the voice of the bell.
+    last: on the king's island it is drawn up instead: the same voices climb out of the stone, thin out and are gone, and a bell is struck for each island."""
+    H = 15; LEAD, B1, B2, B3, TURN, END = 1.75, 1.75 + H, 4.15 + H, 6.95 + H, 8.05 + H, (30 if last else 21.5) + H; P = hall_rises(1.75, 1.75 + H); r = rng(77)
+    for i, semi in enumerate([-24, -21, -18, -15, -12, -6]):                                   # it comes, it strains upward, it is pulled down
+        D = 8.35 + H; n = int(D * SR); t = np.arange(n) / SR; base = choir(note(semi), D, 800 + 9 * i, rise=1.4, fall=.35)
+        bend = np.interp(t, [0, 1.75, 1.95, 10, B1, B1 + .3, B2 - .1, B2 + .3, B3 - .1, B3 + .15, TURN + .15], [0, 0, -3, 1.2 * i, 0, -1.6, .4, -2.4, 3 + .4 * i, 1, 9 if last else -26])
+        pos = np.cumsum(2 ** (bend / 12)); loud = np.interp(t, [0, 1.75, 2.0, 10, B1, B1 + .25, B2 - .1, B2 + .25, B3 - .1, B3 + .3, TURN, D], [.2, .7, .3, 1.1, .8, .35, .8, .3, 1.15, .9, .7, 0])
+        P.append((0, .55, np.interp(pos, np.arange(n), base, right=0) * loud, (-1) ** i * (.2 + .12 * i)))
+    for at in np.arange(.4, TURN - .1, .23):                                                  # its legs
+        for j in range(r.integers(3, 8)): P.append((at + j * .017, r.uniform(.08, .26), click(int(at * 999) + j, 2.2, 2200, 9500), r.uniform(-1, 1)))
+    P.append((B1 - 1.3, .9, bell(note(-24), 1.6, 1.2, 2)[::-1][-int(1.3 * SR):]))
+    for k, b in enumerate((B1, B2, B3)):                                                     # stone on stone, the big drum, the bell struck through
+        P += [(b, 1.5 + .3 * k, thump(44 - 3 * k, 4, 1.2, 3.4)), (b, .9, click(300 + k, 12, 300, 5000)), (b, .8, body(click(310 + k, 30, 120, 2600), [(168, 9, 1), (301, 12, .6), (532, 16, .4)], .9)),
+              (b, .7 + .15 * k, bell(note(-24), 3.4, .9, 1.2)), (b, .4 + .1 * k, bell(note(-12), 2.8, 1, 1.6)), (b + .02, .6, thavil(note(-36), 1.2, 60 + k))]
+    for rep in range(3):                                                                     # the drums run up to the third: a phrase three times
+        for j in range(5): P.append((B3 - 1.6 + rep * .5 + j * .085, .32 + .13 * rep, thavil(note([-24, -17, -24, -12, -24][j]), .3, 90 + rep * 5 + j), .35 * (-1) ** j))
+    P.append((TURN - .95, .8, riser(note(-12), note(19), .95, 4)))
+    # it is in the stone. Everything opens
+    P += [(TURN, 1.7, thump(38, 3.5, 2.6, 1.8)), (TURN, 1.1, bell(note(-24), 8, .7, .55)), (TURN, .8, bell(note(-12), 7, .9, .7)), (TURN, .5, bell(note(-5), 6, 1, .8)), (TURN, .4, bell(note(4), 5, 1, 1))]
+    OPEN = ((500, 120, 1), (850, 130, .7), (2600, 260, .25))
+    for i, semi in enumerate([-24, -12, -5, 0, 4, 7]):
+        P.append((TURN + .08 * i, (.62, .6, .55, .5, .42, .3)[i], choir(note(semi), END - TURN - .5, 900 + 11 * i, formants=OPEN, rise=1.0 + .2 * i, fall=5), (-1) ** i * (.15 + .1 * i)))
+    for a, s in ((TURN, 0), (TURN + 2.6, 3), (TURN + 5.2, 7)): P.append((a, .5, tanpura(note(-24), 5, s), -.3)); P.append((a + .35, .4, tanpura(note(-17), 5, s + 1), .3))
+    for i in range(70):                                                                      # the light runs out over the leaves: small bells, wider and fainter
+        at = TURN + .15 + 5.5 * (i / 70) ** 1.25; P.append((at, .26 * (1 - i / 95), bell(note(step(int(6 + r.integers(0, 9)))), .8, 1, 6), np.clip((-1) ** i * (.2 + i / 60), -1, 1)))
+    P += [(TURN + 5.6, .5, bell(note(-12), 5, .8, .8)), (TURN + 8.4, .4, bell(note(-5), 4, .8, 1))]
+    P.append((TURN + 1.7, .34, flute([(0, 1.3, 7), (1.3, .5, 11), (1.8, 1.5, 12), (3.4, .45, 11), (3.85, .5, 7), (4.35, 2.6, 4)], 7.2, 5), .12))
+    if last:
+        for i, semi in enumerate([-12, -9, -6, -3, 0, 6]):                                   # up and out: the diminished chord rising an octave and a half, each voice letting go in turn
+            D = 7.2 + .55 * i; n = int(D * SR); t = np.arange(n) / SR; up = np.cumsum(2 ** (np.interp(t, [0, D], [0, 19 + i]) / 12)); v = choir(note(semi), D * 2.6, 950 + 7 * i, rise=.5, fall=1.0)
+            P.append((TURN + .3, .34, np.interp(up, np.arange(len(v)), v, right=0) * np.interp(t, [0, .8, D * .55, D], [0, 1, .7, 0]), (-1) ** i * (.3 + .1 * i)))
+        G = TURN + 10.7                                                                      # gone (binding.js LAST.gone): nothing at all for a breath, then the four bells
+        for i, semi in enumerate([-24, -17, -12, -8]): P += [(G + .5 + i * 1.15, .75, bell(note(semi), 6.5 - .6 * i, .7, .7), (-1) ** i * .25), (G + .5 + i * 1.15, .3, bell(note(semi + 12), 5, .9, 1), (-1) ** i * -.2)]
+        for i, semi in enumerate([-24, -12, -5, 0, 4, 7, 12]): P.append((G + 4.6 + .1 * i, (.6, .6, .55, .5, .45, .35, .22)[i], choir(note(semi), END - G - 5.0, 980 + 11 * i, formants=OPEN, rise=1.6 + .2 * i, fall=3.5), (-1) ** i * (.15 + .1 * i)))
+        P.append((G + 5.4, .36, flute([(0, 1.0, 7), (1.0, .45, 11), (1.45, 1.1, 12), (2.55, .45, 14), (3.0, 3.0, 16)], 6.6, 5), .1))
+    x = room(mix(*P, dur=END), .26, 2.4); k = int(1.5 * SR); x = stereo(x)[:int(END * SR)].copy(); x[-k:] *= np.linspace(1, 0, k)[:, None] ** 1.5
+    return finish(x, peak=.88, drive=1.3)
+
+
+EFFECTS = {'binding': binding, 'binding_last': lambda: binding(True), **{f'vision{k}': (lambda k=k: vision(k)) for k in range(3)}}

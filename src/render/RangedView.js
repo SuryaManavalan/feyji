@@ -3,7 +3,9 @@
 // directions are read from the geometry itself, so this works whatever axes the prop was built in. When the shot
 // is released the pouch snaps back past rest and settles (a damped spring). Reads simulation state only.
 import * as THREE from 'three';
+import { mouthOf } from '../animation/AnimationSystem.js';
 
+const ALONG = new THREE.Vector3(0, 0, -1);             // a prop's long axis
 const _hand = new THREE.Vector3(), _want = new THREE.Vector3(), _inv = new THREE.Matrix4();
 
 // per prop mesh: the pouch's rest point (local) and each drive's unit-influence direction (local)
@@ -30,7 +32,7 @@ export class RangedViewSystem {
   init(game) {
     this.items = game.registry('item');
     this.state = new Map();               // entity -> {off: Vector3 (local pouch offset), vel}
-    game.events.on('ranged.fire', ({ id }) => { const s = this.state.get(id); if (s) s.vel.copy(s.off).multiplyScalar(-28); });
+    game.events.on('ranged.fire', ({ id }) => { const s = this.state.get(id); if (s?.vel) s.vel.copy(s.off).multiplyScalar(-28); });
   }
   update(game, dt) {
     const W = game.world;
@@ -39,6 +41,7 @@ export class RangedViewSystem {
       const item = eq?.held ? this.items.get(eq.held) : null;
       if (!item?.ranged) { this.state.delete(id); continue; }
       const att = Object.values(model.attached ?? {}).find((a) => a.name === item.prop);
+      if (item.ranged.mouth && att?.object) { this.pipe(id, model, item.ranged.mouth, att, W.get(id, 'mover'), !!cb?.draw, dt); continue; }
       const mesh = att?.object && findDriven(att.object);
       if (!mesh) continue;
       const rig = rigOf(mesh, att.meta);
@@ -61,6 +64,15 @@ export class RangedViewSystem {
       // offset -> influences (drive directions are near-orthogonal unit-ish vectors)
       for (const d of rig.dirs) mesh.morphTargetInfluences[d.index] = s.off.dot(d.dir) / d.dir.lengthSq();
     }
+  }
+  // a pipe: while it is drawn, its mouth end at the mouth and its length along the aim, whatever the hand does
+  pipe(id, model, P, att, m, on, dt) {
+    const o = att.object, S = (o.userData.rest ??= { p: o.position.clone(), q: o.quaternion.clone() }), w = THREE.MathUtils.damp(this.state.get(id) ?? 0, on ? 1 : 0, 14, dt); this.state.set(id, w);
+    o.position.copy(S.p); o.quaternion.copy(S.q); if (w < 0.01) return;
+    const t = mouthOf(model, P, m?.facing ?? 0), par = o.parent; par.updateWorldMatrix(true, false);
+    const pq = par.getWorldQuaternion(new THREE.Quaternion()), q = pq.clone().invert().multiply(new THREE.Quaternion().setFromUnitVectors(ALONG, t.dir));
+    const scale = par.getWorldScale(new THREE.Vector3()).x * o.scale.x, k = -att.meta.mouth[1] * scale, at = par.worldToLocal(t.at.addScaledVector(t.dir, k));
+    o.quaternion.slerp(q, w); o.position.lerp(at, w);
   }
 }
 

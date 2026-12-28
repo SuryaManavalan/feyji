@@ -1,5 +1,7 @@
 // Talking, headless (npm run test:dialogue): the written trees (every word reachable, no dead ends, only sounds the voices know), the
 // talk itself through the real systems and Intent, what it gives, and the crew: where they stand and that nobody can hurt them.
+import { HUNTS } from '../src/content/hunts.js';
+import { KINDS } from '../src/content/collectibles.js';
 import * as THREE from 'three';
 import fs from 'node:fs';
 import { Game } from '../src/core/Game.js';
@@ -29,6 +31,8 @@ const results = [], check = (name, ok, info = '') => results.push([ok ? 'PASS' :
 const L = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 
 // ---- the writing
+// what an island's story sets (content/hunts.js; gameplay/systems/QuestSystem.js)
+const STORY = new Set([...[1, 2, 3, 4, 5].map((n) => `lamps_${n}`), ...Object.keys(KINDS).map((k) => `found_${k}`), 'freed', 'bridge', ...Object.values(HUNTS).flatMap((h) => (h.story?.beats ?? []).flatMap((b) => [b.do.flag ?? []].flat()))]);
 for (const [name, T] of Object.entries(DIALOGUE)) {
   const N = T.nodes, bad = [], seen = new Set(), go = (id) => { if (id == null || seen.has(id)) return; seen.add(id); const n = N[id]; if (!n) { bad.push(`no node ${id}`); return; } go(n.to); for (const o of n.options ?? []) go(o.to); };
   T.start.forEach((e) => go(e.to));
@@ -39,7 +43,7 @@ for (const [name, T] of Object.entries(DIALOGUE)) {
   const conds = [...T.start, ...T.barks, ...Object.values(N).flatMap((n) => n.options ?? [])].flatMap((x) => Object.keys(x.if ?? {}));
   const fx = Object.values(N).flatMap((n) => [n, ...(n.options ?? [])]).flatMap((x) => Object.keys(x.do ?? {}));
   check(`${name}: only conditions and effects that exist`, conds.every((c) => c in CONDITIONS) && fx.every((e) => e in EFFECTS), [...conds, ...fx].filter((c) => !(c in CONDITIONS) && !(c in EFFECTS)).join(', '));
-  const set = new Set(Object.values(N).flatMap((n) => [n, ...(n.options ?? [])]).flatMap((x) => L(x.set)));
+  const set = new Set([...STORY, ...Object.values(N).flatMap((n) => [n, ...(n.options ?? [])]).flatMap((x) => L(x.set))]);
   const asked = [...T.start, ...T.barks, ...Object.values(N).flatMap((n) => n.options ?? [])].flatMap((x) => [...L(x.if?.flag), ...L(x.if?.not)]);
   check(`${name}: every flag asked about is set somewhere`, asked.every((f) => set.has(f)), asked.filter((f) => !set.has(f)).join(', '));
   check(`${name}: the talk and the barks always have something to say`, !T.start.at(-1).if && !T.barks.at(-1).if);

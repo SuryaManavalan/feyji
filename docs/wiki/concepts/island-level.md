@@ -8,8 +8,10 @@ tests: [tests/island.mjs]
 related: [../reference/chola-galley.md, ../pipelines/environment-kits.md, ../reference/environment-models.md, ../runbooks/change-the-island.md]
 status: current
 confidence: verified
-updated: 2026-12-26
+updated: 2026-12-27
 ---
+
+Other islands: `src/world/levels/` (one file each; positions by `axis.js` `at(inland, right)`; `terrain.js` `land(spec)` makes the ground), see [campaign](campaign.md).
 
 TL;DR: `src/world/island.js` sets up light, fog, terrain and sea, then composes its parts through `Scenery`. Levels only say what stands where; models come from the [environment kits](../pipelines/environment-kits.md).
 

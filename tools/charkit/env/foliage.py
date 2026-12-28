@@ -1,7 +1,7 @@
 """Leaf geometry: alpha-cut cards textured from the shared sprite atlas (leafart). A Cards object collects quads and
 curved strips with their own normals (soft crown shading), tint and sway weight (wind, applied by the game)."""
 import numpy as np
-from .leafart import uv as _uv
+from .leafart import uv as _cell, CELLS
 from ..humanoid import nrm
 
 V = lambda *a: np.asarray(a if len(a) > 1 else a[0], float)
@@ -11,7 +11,11 @@ UP = V(0, 0, 1)
 class Cards:
     def __init__(self, seed=0):
         self.v, self.f, self.uv, self.n, self.tint, self.sway, self.count = [], [], [], [], [], [], 0
-        self.rng = np.random.default_rng(seed)
+        self.rng, self.atlases = np.random.default_rng(seed), set()
+
+    def _uv(self, sprite, x, y):
+        self.atlases.add(CELLS[sprite][4])
+        return _cell(sprite, x, y)
 
     def _add(self, v, f, uv, n, tint, sway):
         k = len(v)
@@ -34,7 +38,7 @@ class Cards:
         flip = self.rng.random() < 0.5 if flip is None else flip
         v = np.stack([c - r * w / 2, c + r * w / 2, c + r * w / 2 + u * h, c - r * w / 2 + u * h])
         x = V(1, 0, 0, 1) if flip else V(0, 1, 1, 0)
-        self._add(v, [(0, 1, 2), (0, 2, 3)], _uv(sprite, x, V(0, 0, 1, 1)), np.cross(r, u) if normal is None else V(normal),
+        self._add(v, [(0, 1, 2), (0, 2, 3)], self._uv(sprite, x, V(0, 0, 1, 1)), np.cross(r, u) if normal is None else V(normal),
                   tint, V(sway[0], sway[0], sway[1], sway[1]))
 
     def strip(self, pts, sides, width, sprite, fold=0.0, normal=None, tint=1.0, sway=(0, 0.1), rev=False, up_bias=0.8):
@@ -51,7 +55,7 @@ class Cards:
         L, R = P - S * w * c - N * w * s, P + S * w * c - N * w * s
         v = np.concatenate([L, P, R])
         yy = 1 - t if rev else t
-        uv = np.concatenate([_uv(sprite, np.full(n, x), yy) for x in (0.0, 0.5, 1.0)])
+        uv = np.concatenate([self._uv(sprite, np.full(n, x), yy) for x in (0.0, 0.5, 1.0)])
         f = []
         for i in range(n - 1):
             for a in (0, n):
@@ -141,5 +145,5 @@ class Cards:
         g = [(-1, -1), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         v = np.stack([V(c) + X * i + Y * j + UP * (z + curl * (self.rng.uniform(-0.3, 1) if (i or j) else 0.6)) for i, j in g])
         f = [t for q in ((0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6), (4, 5, 8, 7)) for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3]))]
-        uv = _uv(sprite, V([(i + 1) / 2 for i, _ in g]), V([(j + 1) / 2 for _, j in g]))
+        uv = self._uv(sprite, V([(i + 1) / 2 for i, _ in g]), V([(j + 1) / 2 for _, j in g]))
         self._add(v, f, uv, UP, tint, 0.0)

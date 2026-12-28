@@ -3,7 +3,7 @@
 // simulation state only.
 import * as THREE from 'three';
 import { MATERIALS } from '../content/materials.js';
-import { cut } from '../world/destruction/fracture.js';
+import { cutGeometry } from './cut.js';
 import { gradient } from './look.js';
 
 const CHIPS = 260, PUFFS = 40, GONE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -102,15 +102,7 @@ export class DestructionViewSystem {
   geometry(thing, part) {
     const key = `${thing.id}|${JSON.stringify(thing.shape)}`, keep = thing.gen === 1 && !thing.spine;
     if (this.cuts.has(key)) return this.cuts.get(key);
-    const G = part.geometry, attrs = {};
-    for (const [n, a] of Object.entries(G.attributes)) {
-      const array = new Float32Array(a.count * a.itemSize);
-      for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) array[i * a.itemSize + k] = a.getComponent(i, k);
-      attrs[n] = { array, size: a.itemSize };
-    }
-    const { attrs: A, outer } = cut({ index: G.index.array, attrs }, thing.shape), out = new THREE.BufferGeometry(), all = A.position.array.length / 3;
-    for (const [n, a] of Object.entries(A)) out.setAttribute(n, new THREE.BufferAttribute(a.array, a.size));
-    out.addGroup(0, outer, 0); out.addGroup(outer, all - outer, 1);
+    const out = cutGeometry(part.geometry, thing.shape);
     if (keep) this.cuts.set(key, out); else out.userData.own = true;
     return out;
   }

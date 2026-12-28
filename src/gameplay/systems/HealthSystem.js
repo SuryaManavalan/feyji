@@ -18,6 +18,10 @@ export class HealthSystem {
     const W = game.world, H = W.get(e.id, 'health');
     if (W.has(e.id, 'friend')) { if (e.source != null) game.events.emit('friend.hit', { id: e.id, source: e.source }); return; }   // friends.js
     if (!H || H.dead || !(e.amount > 0)) return;
+    // toughness {mul: {weapon: x, other}, open: x while it stands open after an attack (ai/behaviors/fighter.js)}
+    const T = W.get(e.id, 'toughness'), B = T && W.get(e.id, 'brain');
+    if (T?.dark != null && game.services.fires?.at(W.get(e.id, 'body').position) === false) e.amount *= T.dark;       // in the dark hardly anything hurts it (FireSystem)
+    if (T) e.amount *= (T.mul?.[e.weapon ?? 'fists'] ?? T.mul?.other ?? 1) * (B?.openUntil > B?.time ? T.open ?? 1 : 1);
     H.hp = Math.max(0, H.hp - e.amount);
     H.hitAt = game.time; H.lastSource = e.source;
     game.events.emit('health.change', { id: e.id, hp: H.hp, max: H.max, amount: e.amount, source: e.source, zone: e.zone ?? 'body' });

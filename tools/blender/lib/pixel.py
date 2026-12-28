@@ -58,7 +58,7 @@ def nearest(px, C, chunk=65536):
     return out
 
 
-def pixelate_color(img, res=512, colors=64, contrast=1.1, saturation=1.15, sharpen=0.0, linear=False, **_):
+def pixelate_color(img, res=512, colors=64, contrast=1.1, saturation=1.15, sharpen=0.0, linear=False, lift=1.0, **_):
     """img: (H, W, 4) RGBA atlas (Blender pixel order; 8-bit images hold sRGB values, linear=False).
     Returns (res, res, 4) in the same encoding."""
     small = downscale(img, res)
@@ -66,6 +66,8 @@ def pixelate_color(img, res=512, colors=64, contrast=1.1, saturation=1.15, sharp
     if sharpen:
         blur = (np.roll(rgb, 1, 0) + np.roll(rgb, -1, 0) + np.roll(rgb, 1, 1) + np.roll(rgb, -1, 1)) / 4
         rgb = np.clip(rgb + sharpen * (rgb - blur), 0, 1)
+    if lift != 1.0:                                      # brighter middle tones, black and white stay
+        rgb = rgb ** (1 / lift)
     rgb = push(rgb, contrast, saturation)
     if colors:
         flat = rgb.reshape(-1, 3)

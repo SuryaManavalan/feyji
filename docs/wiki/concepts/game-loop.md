@@ -11,7 +11,7 @@ confidence: verified
 updated: 2026-12-26
 ---
 
-TL;DR: `?mode=hunt` (the default) runs `startHunt(game, HUNTS.island)`. You arrive on the beach where the yard path meets the sea (24, −21). Eight islanders (tag `quarry`, 60 hp) stand at the yard, camp, temple and jungle. Kill them all and the hunt is won. If you die, you're back on the beach after 4 s, and the islanders you killed stay dead. `?mode=sandbox` is the old clearing with `?npcs=N`.
+TL;DR: the game opens on [the title](title-and-voyage.md); `?mode=hunt` goes straight to the island. A hunt runs `startHunt(game, HUNTS.island)`. You arrive on the beach where the yard path meets the sea (24, −21). Eight islanders (tag `quarry`, 60 hp) stand at the yard, camp, temple and jungle. Kill them all and the hunt is won. If you die, you're back on the beach after 4 s, and the islanders you killed stay dead. `?mode=sandbox` is the old clearing with `?npcs=N`.
 
 ## Health (simulation)
 - `health` `{hp, max, dead, regen, corpse}` is added to every character by `spawnCharacter` (100, or `def.health`). Spawn tags replace it: the hunt gives the player `regen {delay 6, rate 6}`, and the quarry `corpse: 30`.
@@ -30,6 +30,7 @@ The service `hunt` is `{spec, phase: hunting|won|dead, total, killed, player}`. 
 | what | where |
 |---|---|
 | blood and sparks from the victim's chest, thrown away from the attacker; a bigger burst on a kill | `CombatFeedbackView` + `Particles` (one InstancedMesh pool) |
+| hit-stop: as a melee blow lands, the poses of both hold still 46-90 ms by damage, then catch up; the simulation never waits. Not for somebody whose own blow is still coming | `animation/HitStop.js`, `AnimationSystem` |
 | hit flash: emissive to white (the local player: a weak red tint) | `CombatFeedbackView.flash` (per-model materials) |
 | death: the `hit_knockback` pose held at 0.42, tipping backwards over 0.55 s; a corpse sinks in its last 2.5 s | `CombatFeedbackView` (no death clip yet) |
 | view kick on your hits (0.9°), kills (1.6° + shake) and slingshot shots (0.7°); a shake when you're hurt | `CameraFx` (spring + trauma²), applied in `CameraSystem` after the boom. The aim ray is read off the camera, so a kick lifts the aim briefly, as recoil does |
@@ -41,5 +42,5 @@ The audit harness (`tools/audit/harness.mjs` `openGame`) stops the game loop for
 
 ## Gaps (2026-12-26)
 - No death clip (procedural fall); a free KinemIQ death clip would replace it.
-- No hit-stop. Sound: [sound.md](sound.md).
+- Sound: [sound.md](sound.md).
 - Enemy bars aren't occluded by walls.

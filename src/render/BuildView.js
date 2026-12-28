@@ -14,7 +14,7 @@ export class BuildViewSystem {
     this.glints = new Map();
     this.ghosts = new Map(); this.shine = []; this.time = 0;
     this.mat = new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0.3, depthWrite: false });
-    game.events.on('build.complete', ({ site }) => this.finish(game.service('build').sites.get(site)));
+    game.events.on('binding.turn', ({ site }) => this.finish(game.service('build').sites.get(site)));
   }
   ghost(game, slot) {
     if (!this.ghosts.has(slot)) {
@@ -44,7 +44,7 @@ export class BuildViewSystem {
     const me = game.world.first('localPlayer', 'body')?.[2]?.position, S = game.services.scenery;
     for (const site of game.services.build?.sites.values() ?? []) for (const slot of site.slots) {
       let w = 0, t = null;
-      if (me && !site.locked && !slot.piece) {
+      if (me && !site.locked && !slot.piece && !game.services.quest?.step) {                    // in a story the ring marks it (render/GuideView.js)
         const p = (slot.source ??= S.placements().find((x) => x.id === slot.spec.accepts));
         t = p?.becomes ?? p;
         if (t && !t.gone && !t.body?.holders?.size) w = 1 - THREE.MathUtils.smoothstep(me.distanceTo(t.body?.position ?? t.p), GLINT.full, GLINT.from);
@@ -63,9 +63,9 @@ export class BuildViewSystem {
   }
   // the nearest missing piece, or, once it is held, where it goes
   beacon(game, dt) {
-    const me = game.world.first('localPlayer', 'body')?.[2]?.position, B = (this.R.beacon ??= { p: new THREE.Vector3(), k: 0 }); let to = null, best = Infinity;
+    const me = game.world.first('localPlayer', 'body')?.[2]?.position, B = (this.R.beacon ??= { p: new THREE.Vector3(), k: 0 }), want = game.services.quest?.places[0]?.slot; let to = null, best = Infinity;               // the piece the story is about, not a later one that lies nearer
     for (const site of game.services.build?.sites.values() ?? []) for (const slot of site.slots) {
-      if (!me || site.locked || slot.piece) continue;
+      if (!me || site.locked || slot.piece || (want && want !== slot.spec.name)) continue;
       const src = (slot.source ??= game.services.scenery.placements().find((x) => x.id === slot.spec.accepts)), t = src?.becomes ?? src;
       if (!t || t.gone) continue;
       const p = t.body?.holders?.size ? slot.p : t.body?.position ?? t.p, d = me.distanceTo(p);

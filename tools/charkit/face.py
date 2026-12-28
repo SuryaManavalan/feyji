@@ -1,7 +1,8 @@
 """Parameterized head/face SDF, built in anatomical layers (skull masses -> brow/eyes -> cheeks -> nose ->
 mouth -> jaw/chin -> ears -> surface strokes). Every feature is a multiplier or offset around a sculpted
 adult-male base, so variants are parameter changes. Expression is part of the sculpt (brow_furrow, squint,
-mouth_corners) because a neutral, wide-open face is what reads as "clay".
+mouth_corners). The default leans open and at ease: a gathered brow, a squint and a down-turned mouth on every NPC
+read as blank and hostile (docs/wiki/concepts/faces.md); give them to the ones who should look it.
 Coordinates are head-local (origin at head centre, front = -Y, +X = character's left) and scale with height."""
 from dataclasses import dataclass
 import numpy as np
@@ -28,7 +29,7 @@ class Face:
     brow_ridge: float = 1.0
     # eyes
     eye_spacing: float = 1.0
-    eye_open: float = 1.08         # lid aperture height multiplier
+    eye_open: float = 1.12         # lid aperture height multiplier
     eye_width: float = 1.0
     canthal_tilt: float = 5.0      # degrees, outer corner up
     hooded: float = 0.5            # upper-lid fold overhang
@@ -45,9 +46,9 @@ class Face:
     mouth_width: float = 1.0
     nasolabial: float = 1.0        # fold depth
     # expression
-    brow_furrow: float = 0.6       # corrugator bunching + inner brows down
-    squint: float = 0.3            # lower lid up, upper lid down
-    mouth_corners: float = -0.3    # + smile, - frown
+    brow_furrow: float = 0.2       # corrugator bunching + inner brows down
+    squint: float = 0.1            # lower lid up, upper lid down
+    mouth_corners: float = 0.05   # + smile, - frown
     # surface
     age: float = 0.25              # forehead lines, crow's feet, under-eye
     ear_size: float = 1.0
@@ -101,6 +102,37 @@ class Face:
             corner = (abs(x) / 0.0235) ** 3
             pts.append(self.H(x * mw, -0.13, z + 0.0035 * mc * corner))
         return np.array(pts)
+
+    # ------------------------------------------------------------ the moving face (render/look.js moves these in the
+    # vertex shader: there are no face bones). Head-local units like everything here; world points in, weights out.
+    HINGE = (0.0, 0.004, -0.014)       # the jaw's turning axis runs left-right through here (in front of the ears)
+
+    def lid_weight(self, p):
+        """Upper-lid skin that slides down over the eyeball to blink (1 = moves fully)."""
+        p = np.asarray(p, np.float64)
+        sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+        R, w = self.EYE_R, np.zeros(len(p))
+        for s in (1, -1):
+            q = (p - self.eye_centre(s)) / self.k
+            r = np.linalg.norm(q, axis=1)
+            w = np.maximum(w, sm(R + 0.0075, R + 0.0030, r) * sm(-0.0012, 0.0012, q[:, 2]) * sm(0.006, -0.002, q[:, 1])
+                           * sm(0.0180 * self.eye_width, 0.0130 * self.eye_width, np.abs(q[:, 0])))
+        return w
+
+    def jaw_weight(self, p):
+        """Lower lip, chin and jaw: what drops when the mouth opens (1 = moves fully)."""
+        q = (np.asarray(p, np.float64) - self.c) / self.k
+        sm = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
+        line = -0.0660 + 0.0035 * self.mouth_corners * (np.abs(q[:, 0]) / 0.0235).clip(0, 1) ** 3
+        return sm(line + 0.0012, line - 0.0040, q[:, 2]) * sm(0.030, -0.025, q[:, 1]) * sm(-0.175, -0.135, q[:, 2])
+
+    def rig_meta(self):
+        """Pivots (world, Blender axes) and the full-blink angle (radians) for the runtime."""
+        up = 0.0047 * self.eye_open * (1 - 0.22 * self.squint)
+        down = 0.0050 * self.eye_open * (1 - 0.35 * self.squint)
+        rl = self.EYE_R + 0.0018
+        return {'eyes': [self.eye_centre(s).tolist() for s in (1, -1)], 'hinge': self.H(*self.HINGE).tolist(),
+                'blink': float(np.arcsin(min(up / rl, 1)) + np.arcsin(min(down / rl, 1))), 'k': float(self.k)}
 
     # ------------------------------------------------------------ layers
     def _skull(self):

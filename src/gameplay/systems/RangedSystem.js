@@ -7,6 +7,7 @@
 //   ranged: {ammo, drawTime (s to full), minDraw (s), speed [min, max] (m/s), damage [min, max], gravity (m/s^2),
 //            radius (m), lob {zero} (the arc comes down on the crosshair point up to `zero` m, then drops), cooldown (s after a shot), moveMul (speed while drawing), muzzle [x left, y, z fwd] (m,
 //            character space: where the shot leaves while drawn), knockback,
+//            endless (no ammo spent), flinch (a hit spoils the draw), slow {mul, time, recover} (who is hit walks slower: poison),
 //            sight {from (bone), eye [x, y, z] (that bone, character space), reach (m from it to the muzzle)}}
 // sight: the drawn pose is sighted along from -> muzzle onto the crosshair point (draw.target, updated every step;
 // the presentation bends the spine to match, procedural.aimLine), so the shot leaves `reach` along that line.
@@ -19,7 +20,10 @@ const ease = (x) => x * x * (3 - 2 * x);
 
 export class RangedSystem {
   phase = 'sim';
-  init(game) { this.items = game.registry('item'); }
+  init(game) {
+    this.items = game.registry('item');
+    game.events.on('damage', ({ id }) => { const cb = game.world.get(id, 'combat'); if (cb?.draw && this.ranged(game, id)?.flinch) this.cancel(game, id, cb); });
+  }
   ranged(game, id) {
     const eq = game.world.get(id, 'equipment');
     return eq?.held ? this.items.get(eq.held)?.ranged ?? null : null;
@@ -38,7 +42,7 @@ export class RangedSystem {
       cb.cooldown = Math.max(0, (cb.cooldown ?? 0) - h);
       if (!R) { this.cancel(game, id, cb); continue; }
       const m = W.get(id, 'mover'), eq = W.get(id, 'equipment');
-      const ammo = eq.ammo?.[R.ammo] ?? 0;
+      const ammo = R.endless ? 1 : eq.ammo?.[R.ammo] ?? 0;
       if (m?.mantling || m?.stagger || m?.sliding) { this.cancel(game, id, cb); continue; }
       const holding = I.held?.has('fire'), pressed = I.pressed.has('fire');
       if (!cb.draw) {
@@ -92,8 +96,8 @@ export class RangedSystem {
     } else dir = target.sub(muzzle).normalize();
     const damage = Math.round(THREE.MathUtils.lerp(R.damage[0], R.damage[1], p));
     const pid = spawnProjectile(game, { kind: R.ammo, owner: id, position: muzzle, velocity: dir.multiplyScalar(speed),
-      gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99, headshot: R.headshot });
-    eq.ammo[R.ammo] -= 1;
+      gravity: R.gravity, radius: R.radius, damage, knockback: !!R.knockback && p >= 0.99, headshot: R.headshot, weapon: eq.held, slow: R.slow });
+    if (!R.endless) eq.ammo[R.ammo] -= 1;
     cb.lastTarget = cb.draw.target ?? null;            // the follow-through stays sighted (presentation)
     cb.draw = null; cb.cooldown = R.cooldown;
     game.events.emit('ranged.fire', { id, projectile: pid, power: p, speed, damage, ammo: eq.ammo[R.ammo] });

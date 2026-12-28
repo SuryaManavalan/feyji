@@ -3,7 +3,14 @@
 import * as THREE from 'three';
 import { applyLook } from './look.js';
 
+const _look = new THREE.Vector3();
 const LOOKS = {
+  // a thin dart with a tuft, along its flight (long: it points the way it flies)
+  dart: () => {
+    const g = new THREE.Group(), m = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.1, 10, 5).rotateX(-Math.PI / 2), m(0x3a2a1c)), new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 6).rotateX(Math.PI / 2).translate(0, 0, -5), m(0xd8452a)));
+    g.userData.long = true; return g;
+  },
   pebble: () => new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x8d8a80, roughness: 1 })),
 };
 
@@ -31,7 +38,7 @@ export class ProjectileViewSystem {
         this.scene.add(o); this.meshes.set(id, o);
       }
       o.position.lerpVectors(P.prev, P.pos, alpha ?? 1);
-      o.rotation.x += dt * 12; o.rotation.z += dt * 7;
+      if (o.userData.long) o.lookAt(_look.copy(o.position).add(P.vel)); else { o.rotation.x += dt * 12; o.rotation.z += dt * 7; }
     }
     for (let i = this.puffs.length - 1; i >= 0; i--) {
       const p = this.puffs[i]; p.t += dt;

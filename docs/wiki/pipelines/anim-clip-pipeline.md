@@ -22,6 +22,7 @@ TL;DR: a clip is a dict in `clips.py` (`source`, `trim`, flags); `library.CYCLES
 | Export | `stages/export.py:stage_export` | **scene fps set to 30** before glTF export; meta: durations, events, root_motion, contacts, upper_only, locomotion |
 
 ## Invariants
+- `assets/anims/private` must be a real folder: Windows Blender doesn't follow a WSL symlink, and the rig stage then fails on the first clip from it.
 - Keys are authored at `anim.DEFAULTS['fps']` (30). The glTF exporter converts frames to seconds at the scene rate ([gotcha](../gotchas/glb-clips-play-slow.md)).
 - Contacts need the `hit` event and, for armed variants, the `socket_hand_R` empty.
 - After any pipeline change: `npm run test:assets`.

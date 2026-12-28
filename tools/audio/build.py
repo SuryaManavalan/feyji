@@ -1,4 +1,4 @@
-"""Builds the game's sounds from code (npm run audio; or only some: npm run audio -- flute kuthu fx world loops dread): reward sounds -> public/audio/fx/, music -> music/, ambience -> loops/.
+"""Builds the game's sounds from code (npm run audio; or only some: npm run audio -- flute kuthu fx world loops dread goals): reward sounds -> public/audio/fx/, music -> music/, ambience -> loops/.
 Checks them too: instant start, in tune, loudness, clean loops. Listen: npm run dev, then http://localhost:5173/tools/audio/lab.html
 The score: music.py. Footsteps, materials, jungle: world.py. What plays when: src/content/audio.js."""
 import os, subprocess, sys
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 from synth import *
-import music, world, dread
+import music, world, dread, goals
 
 OUT = Path(__file__).resolve().parents[2] / 'public/audio'
 STEPS = 13                                                 # rungs of the ladder
@@ -73,12 +73,15 @@ def clip(name):
     return f'{name} {20 * np.log10(np.sqrt((x ** 2).mean())):.0f}/{p:.2f}', bad
 
 
-def visions():
+def visions(effects=dread.EFFECTS, what='visions'):
     bad = []
-    for n, f in dread.EFFECTS.items():
+    for n, f in effects.items():
         x = f(); save('fx', n, x)
         if not np.isfinite(x).all() or not .3 < np.abs(x).max() < .97: bad.append(n + ' level')
-    return f'{len(dread.EFFECTS)} visions', bad
+    return f'{len(effects)} {what}', bad
+
+
+def side_goals(): return visions(goals.EFFECTS, 'sounds of goals and fires')
 
 
 def surroundings():
@@ -101,6 +104,7 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(3) as P:
         if not want or 'fx' in want: R.append(P.submit(effects))
         if not want or 'dread' in want: R.append(P.submit(visions))
+        if not want or 'goals' in want: R.append(P.submit(side_goals))
         if not want or 'world' in want: R.append(P.submit(surroundings))
         if not want or 'loops' in want: R += [P.submit(bed, n) for n in world.BEDS]
         R += [P.submit(clip, n) for n in jobs]

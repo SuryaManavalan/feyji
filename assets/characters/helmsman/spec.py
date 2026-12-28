@@ -9,7 +9,7 @@ body = Humanoid(height=1.64, shoulder_width=0.93, hip_width=0.94, chest=0.90, wa
                 details=(collarbones(0.0058, 0.0045, knob=0.0080, horn=0.0035), spine_beads(height=0.0034), hollows(belly=0.5, flank=0.6),
                          joint_knobs(elbow=0.8, wrist=0.8, knee=0.8, extra=0), tendons(neck=1.1, forearm=0.9, shin=0.6, hand=1.0)),
                 face=Face(face_width=0.95, jaw_width=0.92, jaw_strength=0.9, chin_size=0.95, cheekbones=1.25, cheek_hollow=0.7, temple_hollow=0.7, brow_ridge=1.1,
-                          nose_length=1.16, nose_bridge=1.2, nose_width=1.02, lip_size=0.80, hooded=0.95, eye_open=0.95, brow_furrow=0.35, squint=0.55,
+                          nose_length=1.16, nose_bridge=1.2, nose_width=1.02, lip_size=0.80, hooded=0.95, eye_open=1.06, brow_furrow=0.25, squint=0.25,
                           mouth_corners=0.1, nasolabial=1.7, age=1.5, ear_size=1.18))
 PALETTE = palette(SKIN['dark'], (0.66, 0.64, 0.60), veshti=(0.80, 0.76, 0.66), border=(0.16, 0.24, 0.22), shawl=(0.44, 0.24, 0.14), shawl_edge=(0.70, 0.52, 0.22), seed_bead=(0.30, 0.13, 0.07))
 use_palette(PALETTE)
@@ -30,5 +30,5 @@ pieces = {
     'beads': Piece(lambda: bead_ring(torso(), T(0, 0.010, 1.452), 0.082 * k, count=32, bead_r=0.0062, drop=0.085), 460, 'bead', solid('seed_bead', 0.6), lo_step=0.0020),
 }
 
-CHARACTER = person('helmsman', body, pieces, PALETTE, anims=CIVILIAN + ('look_nervous', 'pray_stand'), posture=lean(Spine=5, Spine1=5, Spine2=4, Neck=5, Head=-13),
+CHARACTER = person('helmsman', body, pieces, PALETTE, anims=COMPANION + ('look_nervous', 'pray_stand'), posture=lean(Spine=5, Spine1=5, Spine2=4, Neck=5, Head=-13),
                    idle=stand(body, right='rail'), talk=[], motion={'idle': {'cycle': 'idle_old', 'extra': grip_hand(-1, 40)}, 'talk': {'cycle': 'talk_hands', 'extra': lean(Neck=-8, Head=-14)}})

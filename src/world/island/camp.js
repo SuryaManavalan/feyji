@@ -3,8 +3,8 @@
 // Local frame: the fire is (about) the origin.
 import { CAMP } from './terrain.js';
 
-export function camp(S) {
-  const { put } = S.at(CAMP.x, CAMP.z, 0, CAMP.h);
+export function camp(S, at = CAMP) {
+  const { put } = S.at(at.x, at.z, at.yaw ?? 0, at.h);
   const g = (id, x, z, yaw = 0, o = {}) => put(id, x, z, { yaw, onGround: true, ...o });
   // --- the roasting pit, long side to the path; a cage waits at its end
   g('cannibal_camp/cook_pit', -0.6, 0.2, -60);

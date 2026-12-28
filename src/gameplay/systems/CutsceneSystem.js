@@ -4,6 +4,7 @@
 // `active`). Intent.skip ends it. What is seen and heard (camera, words, clips) is presentation: camera/CutsceneCamera.js,
 // ui/CutsceneView.js. Events: cutscene.start {name}, cutscene.cue {cue}, cutscene.end {name, skipped}
 import { CUTSCENES } from '../../content/cutscenes.js';
+import { onShip } from '../../content/crew.js';
 import { SHIP } from '../../world/island/landing.js';
 import { SEA } from '../../world/island/terrain.js';
 
@@ -19,9 +20,9 @@ export const shipYaw = (look, S = SHIP) => S.yaw * Math.PI / 180 - look * Math.P
 export class CutsceneSystem {
   phase = 'sim';
   constructor(scenes = CUTSCENES) { this.scenes = scenes; }
-  init(game) { this.S = game.provide('cutscene', { active: null, play: (name) => this.play(game, name), skip: () => this.end(game, true) }); }
-  play(game, name) {
-    const spec = this.scenes[name]; if (!spec) throw new Error(`no cutscene '${name}'`);
+  init(game) { this.S = game.provide('cutscene', { active: null, play: (name, spec) => this.play(game, name, spec), skip: () => this.end(game, true), castThere: (name) => this.scenes[name].cast.every((w) => this.find(game, w) != null) }); }
+  play(game, name, spec = this.scenes[name]) {                      // spec: a scene laid out on the spot (the binding's)
+    if (!spec) throw new Error(`no cutscene '${name}'`);
     this.S.active = { name, spec, t: null, i: -1, shotT: 0, shot: null, waited: 0, facing: new Map() };
   }
   find(game, who) {
@@ -33,6 +34,7 @@ export class CutsceneSystem {
   point(game, p) {
     if (p.ship) return shipPoint(p.ship);
     if (p.level) return p.level;
+    if (p.mark) { const m = game.services.level?.marks?.[p.mark] ?? { at: [0, 6, 0], look: [0, 2, 10] }; return p.off ? m.at.map((v, k) => m.look[k] + (v - m.look[k]) * p.off) : m.look; }      // a place the level names: {at, look}
     const id = this.find(game, p.who), b = game.world.get(id, 'body'), f = this.S.active.facing.get(id) ?? game.world.get(id, 'talk')?.post.facing ?? game.world.get(id, 'mover').facing;
     const [a, u, r] = p.off, s = Math.sin(f), c = Math.cos(f);
     return [b.position.x + s * a - c * r, b.position.y + u, b.position.z + c * a + s * r];
@@ -42,7 +44,18 @@ export class CutsceneSystem {
     const A = this.S.active, shot = A.spec.shots[i];
     A.i = i; A.next = 0;
     for (const c of shot.cues) if (c.face) A.facing.set(this.find(game, c.face.who), shipYaw(c.face.look));      // framed on where they will look
-    A.shot = { from: this.frame(game, shot.from), to: this.frame(game, shot.to ?? shot.from), dur: shot.dur, ease: shot.ease ?? 'linear' };
+    A.shot = { from: this.frame(game, shot.from), to: this.frame(game, shot.to ?? shot.from), dur: shot.dur, ease: shot.ease ?? 'linear', lights: !!shot.lights, gold: !!shot.gold };
+  }
+  // everyone where the scene wants them, for good: whoever came along stays there too
+  place(game, list = []) {
+    const W = game.world;
+    for (const p of list) {
+      const id = this.find(game, p.who), b = W.get(id, 'body'), m = W.get(id, 'mover'), T = W.get(id, 'talk'), { position, facing } = onShip(p); if (!b) continue;
+      W.remove(id, 'companion'); W.get(id, 'intent')?.held.clear();
+      b.position.set(...position); b.position.y += 0.03; b.velocity.set(0, 0, 0); b.carry = null; if (m) { m.facing = facing; m.load = null; m.crouched = false; }
+      const i = W.get(id, 'intent'); if (i) { i.aimYaw = facing; i.aimPitch = p.pitch ?? 0; if (W.get(id, 'equipment')?.held) i.equip = null; }      // nobody sits down armed
+      if (T) { T.post.at.set(...position); T.post.facing = facing; }
+    }
   }
   end(game, skipped = false) {
     const A = this.S.active; if (!A) return;
@@ -57,7 +70,7 @@ export class CutsceneSystem {
     if (A.began == null) A.began = game.time;
     if (A.t == null) {
       if (!P || !A.spec.cast.every((w) => this.find(game, w) != null)) { if ((A.waited += h) > WAIT) this.end(game, true); return; }
-      A.t = 0; this.cut(game, 0); game.events.emit('cutscene.start', { name: A.name });
+      this.place(game, A.spec.place); A.t = 0; this.cut(game, 0); game.events.emit('cutscene.start', { name: A.name });
     } else { A.t += h; A.shotT += h; }
     if (A.shotT >= A.shot.dur) {
       if (A.i + 1 >= A.spec.shots.length) { this.end(game); return; }

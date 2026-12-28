@@ -66,7 +66,7 @@ export class Voices {
     this.lines.set(id, L);
     L.ready = made.then((r) => {
       if (L.over) return;
-      L.marks = r.marks; L.duration = r.duration;
+      L.marks = r.marks; L.duration = r.duration; L.phones = r.phones;          // phones: the face moves its jaw to them (render/FaceView.js)
       if (sound) {
         const b = (r.buffer ??= this.buffer(ctx, r)), o = { bus: 'voc', gain };
         L.source = point ? this.sfx.playAt(b, point, { ...o, ref, range }) : this.sfx.play(b, o);

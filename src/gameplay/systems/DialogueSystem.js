@@ -27,11 +27,14 @@ export const CONDITIONS = {
   left: (v, { hunt }) => within(hunt ? hunt.total - hunt.killed : 0, v),
   flag: (v, { flags }) => list(v).every((f) => flags.has(f)),
   not: (v, { flags }) => !list(v).some((f) => flags.has(f)),
+  island: (v, { hunt }) => list(v).includes(hunt?.spec?.id),
   hurt: (v, { health }) => (!!health && health.hp < health.max * 0.6) === v,
   low: (v, { equipment }) => Object.entries(v).every(([k, n]) => (equipment?.ammo?.[k] ?? 0) < n),
 };
 export const EFFECTS = {
   heal: (n, { health }) => { if (health) health.hp = Math.min(health.max, health.hp + n); },
+  feed: (n, { health }) => { if (health) { health.max += n; health.hp = health.max; } },
+  shop: () => {},                                                         // the view opens it (ui/Shop.js)
   ammo: (kinds, { equipment }) => { for (const [k, n] of Object.entries(kinds)) if (equipment) equipment.ammo[k] = (equipment.ammo[k] ?? 0) + n; },
 };
 export const holds = (cond, ctx) => Object.entries(cond ?? {}).every(([k, v]) => CONDITIONS[k](v, ctx));
@@ -50,7 +53,7 @@ export class DialogueSystem {
       if (lines && game.time - (T.hurtAt ?? -9) > 1.5) { T.hurtAt = game.time; this.bark(game, id, any(lines)); }
     });
   }
-  ctx(game, who) { const W = game.world; return { hunt: game.services.hunt, flags: this.S.flags, health: W.get(who, 'health'), equipment: W.get(who, 'equipment') }; }
+  ctx(game, who) { const W = game.world; const own = this.S.flags, Q = game.services.quest?.flags; return { hunt: game.services.hunt, flags: Q ? { has: (f) => own.has(f) || Q.has(f) } : own, health: W.get(who, 'health'), equipment: W.get(who, 'equipment') }; }
 
   // ---- one talk
   begin(game, who, id) {
@@ -158,8 +161,10 @@ export class DialogueSystem {
       }
       // people take up room: walking into one slides you round them
       const min = body.radius + pb.radius + 0.04;
-      if (d < min && level && d > 1e-4) { pb.position.x += dx / d * (min - d); pb.position.z += dz / d * (min - d); }
+      const along = game.world.get(id, 'companion'); if (along) { if (d < min && level && d > 1e-4 && !along.helping) { body.position.x -= dx / d * (min - d); body.position.z -= dz / d * (min - d); } }      // whoever comes along gives way, the player isn't shoved
+      else if (d < min && level && d > 1e-4) { pb.position.x += dx / d * (min - d); pb.position.z += dz / d * (min - d); }
     }
+    if (W_along(game, id)) return;                                            // coming along: CompanionSystem moves them
     if (!talking) this.face(m, T.post.facing);
     I.aimYaw = yaw; I.aimPitch = pitch;
     // back to the post if something moved them
@@ -167,4 +172,5 @@ export class DialogueSystem {
     if (Math.hypot(ox, oz) > 0.02) { body.position.x += ox * 0.1; body.position.z += oz * 0.1; }
   }
 }
+const W_along = (game, id) => game.world.has(id, 'companion') && game.services.dialogue.active?.id !== id;
 const W_dead = (game, id) => !!game.world.get(id, 'health')?.dead;

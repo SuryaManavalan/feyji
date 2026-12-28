@@ -237,44 +237,54 @@ SPRITES = {
 }
 
 
-def _layout():
-    """Shelf-pack the cells (tallest first). Returns {name: (x, y, w, h)} in atlas pixels."""
+def _layout(sprites, size, nm_atlas):
+    """Shelf-pack the cells (tallest first). Returns {name: (x, y, w, h, atlas)} in atlas pixels."""
     out, x, y, row = {}, 0, 0, 0
-    for nm, ((w, h), _) in sorted(SPRITES.items(), key=lambda kv: (-kv[1][0][1], kv[0])):
-        if x + w > RES:
+    for nm, ((w, h), _) in sorted(sprites.items(), key=lambda kv: (-kv[1][0][1], kv[0])):
+        if x + w > size[0]:
             x, y, row = 0, y + row, 0
-        out[nm] = (x, y, w, h)
+        out[nm] = (x, y, w, h, nm_atlas)
         x, row = x + w, max(row, h)
-    assert y + row <= RES, f"foliage atlas is full: needs {y + row}px of {RES}"
+    assert y + row <= size[1], f"foliage atlas {nm_atlas} is full: needs {y + row}px of {size[1]}"
     return out
 
 
-CELLS = _layout()
+from .leafart_flora import FLORA                                          # painters there use the brushes above
+
+# atlas name -> (sprites, (width, height), colours: shared by the sheet, or per cell when negative). A kit's leaves all come from one atlas
+# (Kit.leaf_atlas); adding a sprite to an atlas moves its cells, so every kit that uses that atlas must be exported again
+ATLASES = {'foliage': (SPRITES, (RES, RES), 56), 'flora': (FLORA, (2048, 1152), -14)}
+CELLS = {k: c for nm, (sprites, size, _) in ATLASES.items() for k, c in _layout(sprites, size, nm).items()}
 
 
 def uv(name, x, y):
     """Cell coordinates (x in 0..1 across, y in 0..1 up from the attachment) -> atlas UV (V up)."""
-    cx, cy, w, h = CELLS[name]
+    cx, cy, w, h, atlas = CELLS[name]
+    W, H = ATLASES[atlas][1]
     pad = 1.0
-    return np.stack([(cx + pad + np.asarray(x, float) * (w - 2 * pad)) / RES,
-                     1 - (cy + pad + (1 - np.asarray(y, float)) * (h - 2 * pad)) / RES], -1)
+    return np.stack([(cx + pad + np.asarray(x, float) * (w - 2 * pad)) / W,
+                     1 - (cy + pad + (1 - np.asarray(y, float)) * (h - 2 * pad)) / H], -1)
 
 
-def draw(path, colors=56):
+def draw(path, atlas='foliage'):
     from PIL import Image, ImageDraw
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "blender", "lib"))
     from pixel import kmeans_palette, nearest
-    big = Image.new("RGBA", (RES * SS, RES * SS), (0, 0, 0, 0))
-    for i, (nm, (x, y, w, h)) in enumerate(CELLS.items()):
+    sprites, (W, H), colors = ATLASES[atlas]
+    big = Image.new("RGBA", (W * SS, H * SS), (0, 0, 0, 0))
+    cells = {k: c for k, c in CELLS.items() if c[4] == atlas}
+    for i, (nm, (x, y, w, h, _)) in enumerate(cells.items()):
         cell = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))         # painted alone, so nothing spills over
-        SPRITES[nm][1](Pen(ImageDraw.Draw(cell), 0, 0, w, h, seed=100 + i))
+        sprites[nm][1](Pen(ImageDraw.Draw(cell), 0, 0, w, h, seed=100 + i))
         big.paste(cell, (x * SS, y * SS))
-    a = np.asarray(big, np.float64).reshape(RES, SS, RES, SS, 4) / 255
+    a = np.asarray(big, np.float32).reshape(H, SS, W, SS, 4) / 255
     al = a[..., 3:].sum((1, 3))
-    rgb = (a[..., :3] * a[..., 3:]).sum((1, 3)) / np.maximum(al, 1e-9)
+    rgb = ((a[..., :3] * a[..., 3:]).sum((1, 3)) / np.maximum(al, 1e-9)).astype(np.float64)
     solid = al[..., 0] / SS ** 2 > 0.45
-    C = kmeans_palette(rgb[solid], colors)
-    rgb[solid] = C[nearest(rgb[solid], C)]
+    for x, y, w, h in ([(0, 0, W, H)] if colors > 0 else [c[:4] for c in cells.values()]):
+        R, S = rgb[y:y + h, x:x + w], solid[y:y + h, x:x + w]
+        C = kmeans_palette(R[S], abs(colors))
+        R[S] = C[nearest(R[S], C)]
     fill, m = rgb.copy(), solid.copy()                                    # bleed colour outward so mips don't darken edges
     fill[~m] = 0
     for _ in range(24):
@@ -289,8 +299,8 @@ def draw(path, colors=56):
     out = np.concatenate([fill, solid[..., None]], -1)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").save(path)
-    print(f"FOLIAGE atlas {path}: {len(SPRITES)} sprites, {colors} colours")
+    print(f"FOLIAGE atlas {path}: {len(cells)} sprites")
 
 
 if __name__ == "__main__":
-    draw(sys.argv[1])
+    draw(*sys.argv[1:])

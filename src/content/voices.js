@@ -21,6 +21,7 @@ export const VOICES = {
   cannibal_islander: { accent: 'cannibal', pitch: 124, tract: 1.02, rate: 1.0, range: 1.0, breath: 0.24, rough: 0.35, rasp: 0.80, lurch: 0.8, mouth: 1, clear: 0.8, tilt: 0.35, seed: 21 },
   cannibal_smiler: { accent: 'cannibal', pitch: 172, tract: 1.12, rate: 1.12, range: 1.35, breath: 0.28, rough: 0.20, rasp: 0.75, lurch: 1, mouth: 1, clear: 0.8, tilt: 0.25, seed: 25 },   // having a lovely time
   cannibal_infant: { accent: 'cannibal', pitch: 236, tract: 0.98, rate: 0.86, range: 0.8, breath: 0.45, rough: 0.25, rasp: 0.92, lurch: 0.9, mouth: 0.7, seed: 29 },          // a small pitch out of a big throat
+  cannibal_king: { accent: 'tamil', pitch: 82, tract: 0.90, rate: 0.84, range: 0.75, breath: 0.34, rough: 0.40, rasp: 0.45, mouth: 0.8, clear: 0.95, tilt: 0.3, seed: 77 },   // a captain once: whole sentences
   cannibal_borrowed: { accent: 'cannibal', pitch: 78, tract: 0.90, rate: 0.82, range: 0.8, breath: 0.40, rough: 0.50, rasp: 1.00, lurch: 0.6, mouth: 0.5, tilt: 0.45, seed: 33 },      // through somebody else's face
 };
 
@@ -50,5 +51,5 @@ export const PAIN = { heavy: 30, every: 0.22, ref: 11, range: 55, laugh: { chanc
 // What the player's character says when something happens: event -> lines (one at random). `after` s.
 export const REMARKS = {
   'hunt.build': { after: 1.5, lines: ['It is done. Now, the shrine. The stone must stand again.'] },
-  'build.complete': { after: 3, lines: ['There. After so many years, it stands!'] },
+  'binding.end': { after: 0.6, lines: ['There. After so many years, it stands!'] },
 };

@@ -3,9 +3,9 @@ title: NPC AI (perception, steering, behaviours)
 type: concept
 summary: NPC brains write the same Intent a player's controller does, so enemies move with the player's moveset; sight is a scalar (solid blocks, foliage dims); NPCs guess whether they're seen from the player's gaze, never the screen; the scared islander hides, scurries, stalks cover to cover and ambushes.
 tags: [ai, npc, gameplay]
-code: [src/world/foliage.js, src/content/foliage.js, src/gameplay/ai/perception.js, src/gameplay/ai/steer.js, src/gameplay/ai/cover.js, src/gameplay/ai/behaviors/scared.js, src/gameplay/ai/index.js, src/gameplay/systems/PerceptionSystem.js, src/gameplay/systems/NpcBrainSystem.js, src/debug/NpcDebugView.js]
-tests: [tests/npc.mjs]
-related: [../reference/slingshot.md]
+code: [src/gameplay/systems/CompanionSystem.js, src/gameplay/companions/follow.js, src/gameplay/companions/cover.js, src/gameplay/companions/walk.js, src/gameplay/ai/edge.js, src/world/foliage.js, src/content/foliage.js, src/gameplay/ai/perception.js, src/gameplay/ai/steer.js, src/gameplay/ai/cover.js, src/gameplay/ai/behaviors/scared.js, src/gameplay/ai/index.js, src/gameplay/systems/PerceptionSystem.js, src/gameplay/systems/NpcBrainSystem.js, src/debug/NpcDebugView.js]
+tests: [tests/npc.mjs, tests/crew.mjs]
+related: [../sources/melee-combat-research.md, ../reference/slingshot.md]
 status: current
 confidence: verified
 updated: 2026-12-26
@@ -51,6 +51,13 @@ Randomness is seeded per brain (`rand(nav)`), so runs repeat.
 
 From hide it leaves only when it believes it's spotted, when its spot no longer hides it while the player looks its way, or, after `courage` s feeling safe, by chance (`boldness`) to stalk. It also ambushes a player who passes close with their back turned. Fear (set by being spotted or hit) ebbs slowly, so it doesn't settle back to calm right away. Being hit sends it scurrying from any state, **slowed**: `hurtSlow` (default `HURT_SLOW` in `ai/index.js`: speed x0.35 for 3 s, easing back over the last 1 s, restarted by each hit; archetype `hurtSlow` or spawn opts override) is applied by `HitReactionSystem`, and `MovementSystem` scales speed by it, so a wounded enemy can be run down. Any character whose tuning has `hurtSlow` gets it; players don't by default. Within `commit` (3.5 m) of a turned back it goes through with the attack.
 
+## The crew who come along (`CompanionSystem`, `gameplay/companions/`)
+One thing at a time: **carry** ([dragging](dragging-and-building.md)), **cover**, **follow**. Numbers: `COMPANION` in tuning.js. Test: `npm run test:crew`.
+- **Follow:** everybody has a place 3.4 to 6.8 m back *along the way the player came* (`Trail`, a crumb every 0.8 m) and off to a side; the side is dropped where it can't be stood on (the tree over the gorge). They go to the newest crumb they can reach straight, set off late and stop early, and step aside for a player who walks or swings toward them. Speed is any speed: `mover.load` with a full stick.
+- The trail stops while the player is in a pit or the sea: they wait at the edge. Lost (32 m, 7 s out of touch, down a pit, or walking on the spot for 2.5 s) they turn up on the trail, out of sight.
+- **Cover:** a fight = an enemy within 13 m that is fighting, or a blow in the last 4 s. Each runs to a `findCover` spot of its own, crouches and rises for a look every few seconds; 3 s after the fight they come back.
+- A scene takes the `companion` component off: `CompanionSystem` clears `mover.tow` of whoever lost it, or they would slide on.
+
 ## Watch it
 `?debug=ai` labels each NPC: state, sees, thinks seen (really on screen / centred), exposed, hidden, awareness, back. The label is red when it believes it's spotted, and yellow when it's on screen but doesn't know it. `?npcs=N` (default 3) and `?npc=<archetype>` choose the spawns.
 
@@ -58,3 +65,34 @@ From hide it leaves only when it believes it's spotted, when its spot no longer 
 - Character capsules don't collide with each other, so an NPC can walk through the player (perception measures flat distance so strikes still trigger at reach).
 - No path planning: the steering is local. A goal behind a long unclimbable wall works by detours only.
 - No health or death yet; a hit makes it flee, slowed.
+
+## Fighters (`ai/behaviors/fighter.js`)
+calm → chase → circle → attack → recover. At most `crowd` attack at once; the rest hold the ring. Every attack is announced: still and crouched for `windup` s (`npc.windup`, an orange glow), and followed by an opening (`npc.open`).
+What each weapon does to whom is data on the archetype, `toughness` {mul per weapon, open, heavy: 'push', push (m)}, read by HealthSystem and HitReactionSystem; `damage` events carry `weapon`.
+
+| enemy | what works | why |
+|---|---|---|
+| `cannibal_swarmer` | sword, axe | `melee.sweep` goes on through everybody else in front |
+| `cannibal_brute` | mace, maul | a heavy blow shoves it back and breaks its swing; blades do half; open after a swing it takes 1.8x |
+| `cannibal_shield` | axe, maul, mace, a parry | blades and stones stop at a raised shield; the axe needs two blows for it, the maul one, the mace knocks it aside |
+| `cannibal_darter` | slingshot, or run at it | keeps away; a hit spoils its shot; a step aside in the last 0.25 s dodges |
+| `cannibal_king` | patience | `phases` (share of health): swings; then calls a pack; then charges. `toughness.again`: he can be shoved only every 5 s |
+| `cannibal_islander` (scared) | spear, slingshot | reach |
+
+- NPCs don't hurt or lock on to each other (CombatSystem).
+- `node tests/enemies.mjs --table`: how long a plain bot takes, and what it suffers, with every weapon.
+
+## Guard (`GuardSystem`)
+- Hold F (B on a gamepad): blows from the front do 15 %, cost stamina; without stamina the guard breaks. Raised at most 0.24 s before the blow: a parry, no harm, and the attacker stands open for 2 s.
+- It listens to `damage` before HealthSystem and changes the event, so it must be added first. Same component on enemies (`guard` on the archetype).
+- `GuardView` places the shield; the arm follows it by IK (`procedural.reach` with one hand). No clip needed.
+
+## Traps
+- An NPC's Intent stays as it was when its brain stops: scenes must clear it, or it runs on (NpcBrainSystem does).
+- Whoever ends up in deep water could make a hunt impossible to finish: small ones drown, big ones are put back (`HuntSystem.drown`).
+- Letting go of `fire` shoots a drawn ranged weapon. To spoil a shot, cancel the draw (`ranged.flinch`).
+- `npm run playtime`: a bot plays all four islands with live enemies; it finds fights that cannot be won or finished.
+
+## Edges
+- `ai/edge.js` runs after every behaviour (islanders and crew): it feels for a drop in eight directions (every 4th step), takes out the part of the movement that leads over and shies back a little. Looking only straight ahead isn't enough: they go along a crumbling rim and slip off it. Being knocked over an edge still works.
+- A gorge people can fall into needs a floor shallow enough to stand in (above the water's `wade`), a way out (`terrain.js` `ramps`), and `pit` in the level, so a stranded enemy goes back where it came from and the hunt can be finished.

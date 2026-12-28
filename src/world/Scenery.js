@@ -28,8 +28,8 @@ export class Scenery {
     return m;
   }
 
-  // y: height above the ground (or absolute with abs); tilt: [x, z] degrees; solid: false leaves out the colliders
-  place(id, x, z, { y = 0, abs = false, yaw = 0, scale = 1, tilt = null, solid = true } = {}) {
+  // y: height above the ground (or absolute with abs); tilt: [x, z] degrees; solid: false leaves out the colliders; climb: false: nobody gets over it
+  place(id, x, z, { y = 0, abs = false, yaw = 0, scale = 1, tilt = null, solid = true, climb = true } = {}) {
     const model = this.model(id);
     if (!model) return this;
     const q = new THREE.Quaternion().setFromAxisAngle(UP, THREE.MathUtils.degToRad(yaw));
@@ -38,7 +38,7 @@ export class Scenery {
     const m = new THREE.Matrix4().compose(p, q, new THREE.Vector3(scale, scale, scale));
     if (!this.items.has(id)) this.items.set(id, { model, list: [] });
     const { list } = this.items.get(id), [a, b] = [model.min ?? [0, 0, 0], model.max ?? [0, 0, 0]];
-    list.push({ id, model, index: list.length, m, p, q, scale, solid, colliders: [], gone: false, reach: Math.hypot(...a.map((x, k) => Math.max(-x, b[k]))) * scale });
+    list.push({ id, model, index: list.length, m, p, q, scale, solid, climb, colliders: [], gone: false, reach: Math.hypot(...a.map((x, k) => Math.max(-x, b[k]))) * scale });
     return this;
   }
 
@@ -66,12 +66,13 @@ export class Scenery {
         im.name = id;
         im.castShadow = !part.outline;
         im.receiveShadow = !part.outline;
+        if (part.depth) im.customDepthMaterial = part.depth;  // cloth: its shadow waves too
         im.computeBoundingSphere();
         if (part.leaf) im.boundingSphere.radius += 0.5;      // room for the wind
         (this.meshes.get(id) ?? this.meshes.set(id, []).get(id)).push(im);
         group.add(im);
       }
-      for (const it of list) if (it.solid) it.colliders = model.colliders.map((c) => Object.assign(physics.add(collider(c, it)), { thing: it, climb: c.climb ?? true }));   // climb: false = no mantling up it (ship sides)
+      for (const it of list) if (it.solid) it.colliders = model.colliders.map((c) => Object.assign(physics.add(collider(c, it)), { thing: it, climb: it.climb && (c.climb ?? true) }));   // climb: false = no mantling up it (ship sides)
     }
     scene.add(group);
     return group;

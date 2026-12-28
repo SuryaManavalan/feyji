@@ -8,8 +8,8 @@ body = Humanoid(height=1.60, shoulder_width=1.02, hip_width=1.14, chest=1.13, wa
                 muscle=1.22, limb_girth=1.36, neck_girth=1.22, leg_length=0.96, hand_size=1.0, head_size=1.05,
                 soft=(paunch(1.75, sag=0.85, flanks=1.3), soft_chest(1.3, sag=0.9)), details=(jowls(1.6, 1.6),),
                 face=Face(face_width=1.17, jaw_width=1.26, jaw_strength=0.75, chin_size=0.85, chin_square=0.2, cheekbones=0.7, brow_ridge=0.8,
-                          nose_width=1.24, nose_tip=1.18, nose_length=0.92, lip_size=1.10, mouth_width=1.05, hooded=0.7, eye_open=1.0,
-                          brow_furrow=0.1, mouth_corners=0.6, squint=0.5, nasolabial=1.4, age=0.35, ear_size=1.08))
+                          nose_width=1.24, nose_tip=1.18, nose_length=0.92, lip_size=1.10, mouth_width=1.05, hooded=0.7, eye_open=1.08,
+                          brow_furrow=0.1, mouth_corners=0.6, squint=0.3, nasolabial=1.4, age=0.35, ear_size=1.08))
 PALETTE = palette(SKIN['copper'], HAIR['black'], veshti=(0.74, 0.68, 0.55), border=(0.45, 0.13, 0.09), soot=(0.27, 0.19, 0.13), turmeric=(0.72, 0.50, 0.15),
                   towel=(0.50, 0.24, 0.15), shell=(0.30, 0.19, 0.11), handle=(0.50, 0.35, 0.21))
 use_palette(PALETTE)
@@ -37,7 +37,7 @@ pieces = {
 
 HELD = grip_hand(-1)
 hold = {'extra': HELD, 'damp': {'RightHandFingers': 1.0, 'RightHandThumb': 1.0}}
-CHARACTER = person('ship_cook', body, pieces, PALETTE,
+CHARACTER = person('ship_cook', body, pieces, PALETTE, anims=COMPANION,
                    posture=lean(Spine=-5, Spine1=-3, Neck=3, Head=3),                      # leans back against his own weight
                    idle=stand(body, left='belly', right=((0.250, -0.270, 1.080), (0.6, 0.7, -0.6))),
-                   talk=[], motion={**{a: hold for a in CIVILIAN}, 'talk': {**hold, 'cycle': 'talk_amused'}})
+                   talk=[], motion={**{a: hold for a in COMPANION}, 'talk': {**hold, 'cycle': 'talk_amused'}})

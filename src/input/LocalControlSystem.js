@@ -4,7 +4,7 @@
 // is never lost on a frame that runs no simulation step.
 import * as THREE from 'three';
 
-const ACTIONS = ['jump', 'sprint', 'crouch', 'aim', 'fire', 'reload', 'interact'];
+const ACTIONS = ['jump', 'sprint', 'crouch', 'aim', 'fire', 'block', 'reload', 'interact'];
 
 export class LocalControlSystem {
   phase = 'input';

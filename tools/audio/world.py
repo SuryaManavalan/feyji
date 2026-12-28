@@ -146,6 +146,19 @@ def fire():
     x = .30 * ring(90, hump(170, .9)) * sway(91, .5, 1, 9) + .10 * ring(92, hump(900, 1.2)) * sway(93, .3, 1, 12); r = rng(94)
     for _ in range(150): d = r.uniform(.0008, .005); m = int(d * 6 * SR); scatter(x, r.uniform(0, LOOP), r.normal(size=m) * np.exp(-np.arange(m) / SR / d) * r.uniform(.15, 1) ** 3 * 3.0)
     return stereo(x)
-BEDS = {'jungle': (jungle, -27), 'waves': (waves, -25), 'fire': (fire, -25)}
+def drips():
+    """The drowned temple: still water lapping on stone, drops falling into it from all sides."""
+    r = rng(120); out = np.stack([.30 * ring(121 + s, hump(420, .9)) * sway(123 + s, .15, 1, 7) + .05 * ring(125 + s, hump(1900, .8)) * sway(127 + s, .1, 1, 9) for s in (0, 1)], 1)
+    for _ in range(46):
+        f, g, pan = r.uniform(620, 1900), r.uniform(.15, 1) ** 2 * 2.2, r.uniform(.1, .9); u = T(.16); y = np.sin(2 * np.pi * np.cumsum(f * (1 + 1.4 * u / .16)) / SR) * np.exp(-u * 34) * np.clip(u / .002, 0, 1)
+        at = r.uniform(0, LOOP)
+        for k, e in ((0, 1), (.17, .35), (.36, .14)): i = (int((at + k) * SR) + np.arange(len(y))) % N; out[i] += y[:, None] * [1 - pan, pan] * g * e            # and its echo off the walls
+    return out
+def wind():
+    """The king's island: hardly a leaf or an insect, a wind that finds the gaps between stones."""
+    out = np.zeros((N, 2))
+    for s in (0, 1): out[:, s] += .8 * ring(140 + s, hump(210, 1.1)) * sway(142 + s, .2, 1, 6) + sum(.20 * ring(144 + 3 * k + s, hump(f, .06)) * sway(150 + 3 * k + s, 0, 1, 5) ** 2.5 for k, f in enumerate((293.7, 440, 622)))
+    return out
+BEDS = {'drips': (drips, -28), 'wind': (wind, -27), 'jungle': (jungle, -27), 'waves': (waves, -25), 'fire': (fire, -25)}
 def bed(name):
     f, db = BEDS[name]; x = f(); x = np.tanh(x * 10 ** (db / 20) / np.sqrt((x ** 2).mean())); e = int(EDGE * SR); return np.concatenate([x[-e:], x, x[:e]])

@@ -4,7 +4,8 @@
 //   the web      limbs that fork into limbs: a kaleidoscopic fold (Knighty's KIFS idea) with a jointed limb drawn at every level, so
 //                each arm ends in smaller arms; insect joints, no body, no front. In the middle, an eye made of rings
 // Colour comes from orbit traps (how near the folding came to its axes). uSeed changes the numbers, so no two visions are alike.
-export const ENTITY = /* glsl */`
+// the uniforms, helpers and the faces (also used by hall.glsl.js)
+export const HEAD = /* glsl */`
 uniform float uTime, uSeed, uAspect, uPower; uniform vec2 uLook; varying vec2 vUv;
 #define TAU 6.2831853
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
@@ -36,6 +37,8 @@ float faces(vec3 p) {                                                           
   return d;
 }
 
+`;
+export const ENTITY = HEAD + /* glsl */`
 float web(vec3 p) {
   float n = 6.0 + floor(uSeed * 4.99), t = uTime * 0.23, trap = 1e3;
   p.xy = rot(t * 0.35) * p.xy;

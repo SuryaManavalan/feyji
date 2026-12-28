@@ -28,6 +28,17 @@ TUNES = {     # clip: (instrument, octave, motifs)
     'bowls1': ('bowl', 0, 'i.e.'), 'bowls2': ('bowl', 0, '.i.i'), 'bowls3': ('bowl', 0, 'F..i'),
     'pipe1': ('pipe', -12, 'R.RA'), 'pipe2': ('pipe', -12, 'AABA'), 'pipe3': ('pipe', -12, 'C.DB'), 'pipe4': ('pipe', -12, '..Fa'), 'pipe5': ('pipe', -12, 'RCRB'),
 }
+# The later islands: the same motifs (degrees) in another raga, so the tunes are known and yet not the same. All keep Sa and Pa, so the drone, drums and
+# bass of the first island fit under them (not drone2 or low2: those have its major Ni and Ga). Clip name: <clip>_<island>.
+RAGAS = {'second': [0, 3, 5, 7, 10], 'third': [0, 2, 3, 7, 9], 'king': [0, 1, 3, 7, 8]}          # Suddha Dhanyasi: earthy; Sivaranjani: grief; Bhupalam: dread before dawn
+FORMS = {
+    'second': {'veena1': ('veena', -12, 'DADB'), 'veena2': ('veena', -12, 'RCRa'), 'calm1': ('soft', -12, 'h.e.'), 'flute1': ('flute', 0, 'A.h.'), 'flute4': ('flute', 0, '.CB.'), 'bowls1': ('bowl', 0, 'F.i.'), 'pipe1': ('pipe', -12, 'RCRB'), 'pipe3': ('pipe', -12, 'DADB')},
+    'third': {'veena1': ('veena', -12, 'e.gB'), 'veena2': ('veena', -12, 'AhBe'), 'calm1': ('soft', -12, 'e.f.'), 'flute1': ('flute', 0, 'g.e.'), 'flute4': ('flute', 0, 'f..h'), 'bowls1': ('bowl', 0, 'i..i'), 'pipe1': ('pipe', -12, 'AaAB'), 'pipe3': ('pipe', -12, 'C.gB')},
+    'king': {'veena1': ('veena', -24, 'A.AB'), 'veena2': ('veena', -12, 'CaCB'), 'calm1': ('soft', -24, 'e..e'), 'flute1': ('flute', -12, 'e.f.'), 'flute4': ('flute', 0, 'A..B'), 'bowls1': ('bowl', -12, '.i..'), 'pipe1': ('pipe', -12, 'RRCB'), 'pipe3': ('pipe', -12, 'CDCB')},
+}
+TUNES.update({f'{k}_{isle}': v for isle, F in FORMS.items() for k, v in F.items()})
+RAGA_OF = lambda name: RAGAS.get(name.partition('_')[2])
+def above(s): return next(x for x in range(s + 1, s + 13) if (x % 12) in SCALE) - s                  # semitones up to the next note of the raga
 HAND = {      # mridangam, a bar per string
     'hand1': ['o.t.n.tko.tkn.t.', 'o.tkn.t.g.tnn.tk'], 'hand2': ['o..tn.t.g..tn.tk', 'o.t.nnt.o.tkntkn'], 'hand3': ['g.n.t.n.o.tkn.n.', 'o.tktkn.g.n.tktk'],
     'hand4': ['o.......n.......', 'g.....t.n...t...'],
@@ -67,7 +78,7 @@ def tune(name):
         # ornaments: a quick upper note before some long ones
         out = []
         for a, d, s in line:
-            if d > .55 and c.r.random() < .6: out += [(a, .07, s + 2 if s % 12 in (0, 2) else s + 3), (a + .07, d - .07, s)]
+            if d > .55 and c.r.random() < .6: out += [(a, .07, s + (above(s) if RAGA_OF(name) else 2 if s % 12 in (0, 2) else 3)), (a + .07, d - .07, s)]
             else: out.append((a, d, s))
         c.x += stereo(flute(out, FULL / SR, c.seed), .22)
     if ins == 'pipe':        # two players, the second a little behind and to the side
@@ -145,7 +156,10 @@ PARTS = {**{k: (tune, {'veena': (-20.5, .24), 'soft': (-22.5, .34), 'flute': (-2
 
 
 def render(name, parts=None):
-    f, (db, wet) = (parts or PARTS)[name]; x = hall(f(name), wet, 2.2 if parts else 1.7 if name[:4] in ('flut', 'calm', 'bowl') else 1.1)
+    f, (db, wet) = (parts or PARTS)[name]; home = SCALE[:]
+    try: SCALE[:] = RAGA_OF(name) or home; dry = f(name)
+    finally: SCALE[:] = home
+    x = hall(dry, wet, 2.2 if parts else 1.7 if name[:4] in ('flut', 'calm', 'bowl') else 1.1)
     act = np.sqrt(np.convolve((x ** 2).sum(1), np.ones(4410) / 4410, 'same')[::441]); loud = act[act > act.max() * .12]                 # level while it plays, rests aside
     x = tape(x * 10 ** (db / 20) / (np.sqrt((loud ** 2).mean() / 2) + 1e-9), 1.1)
     x += rng(len(name)).normal(size=x.shape) * 10 ** (-72 / 20)

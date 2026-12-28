@@ -28,6 +28,18 @@ export class DebugSystem {
     this.el ??= document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:14px;bottom:14px;font:12px system-ui,sans-serif;color:#fff;opacity:.75;pointer-events:none;text-shadow:0 1px 2px #000' }));
     this.el.textContent = text; clearTimeout(this.timer); this.timer = setTimeout(() => { this.el.textContent = ''; }, 1800);
   }
+  // the end of the hunt, now: everyone counts as dead and the stone goes in
+  bind(game) {
+    const H = game.services.hunt, X = [...(game.services.build?.sites.values() ?? [])].find((x) => x.id === H?.spec.build?.site), all = game.services.scenery?.placements() ?? [], D0 = game.services.destruction;
+    const left = X?.slots.filter((s) => !s.piece) ?? [], me = game.world.first('localPlayer', 'body')?.[2].position;
+    if (!H || !left.length || !left.every((s) => all.some((x) => x.id === s.spec.accepts))) return this.note('debug: the shrine is not there, or already done');
+    const D = game.services.renderer?.dreadPass, P = D ? (D.probe = { ms: [] }) : null;
+    if (P) game.events.on('binding.end', () => { if (D.probe !== P) return; D.probe = null; const m = P.ms.sort((a, b) => a - b); this.note(m.length ? `debug: the hall took ${m[m.length >> 1].toFixed(1)} ms a frame on the GPU, at worst ${m.at(-1).toFixed(1)} (${P.size})` : 'debug: this browser gives no GPU times'); });
+    H.killed = H.total; H.phase = 'build'; X.locked = null;
+    const [me0] = game.world.first('localPlayer'); me?.set(X.slots[0].p.x - 1.6, X.slots[0].p.y - 0.3, X.slots[0].p.z - 1.6);      // where whoever set it would stand
+    const set = (slot) => { const src = all.find((x) => x.id === slot.spec.accepts), t = src.becomes ?? (src.body ? src : D0.release(src)); t.body.position.set(slot.p.x, slot.p.y + 0.3, slot.p.z - 1.2); game.systemOf('BuildSystem').drop(game, me0, t); };
+    set(left[0]); game.events.on('build.placed', () => { const n = X.slots.find((s) => !s.piece); if (n) queueMicrotask(() => set(n)); });
+  }
   update(game) {
     const input = game.service('input'), local = game.world.first('localPlayer', 'model');
     if (!local) return;
@@ -48,6 +60,7 @@ export class DebugSystem {
         .then((nid) => { game.world.get(nid, 'intent').aimYaw = facing; })
         .finally(() => { this.spawning = false; });
     }
+    if (input.pressed('debugBinding')) this.bind(game);
     if (input.pressed('debugDread') && game.services.dread) { game.services.dread.force(); this.note('debug: dread swell, about 26 s'); }
     for (const [action, knockback] of [['debugHitLight', false], ['debugHitHeavy', true]]) {
       if (input.pressed(action)) game.events.emit('damage', { id, source: null, amount: 10, knockback, dir: { x: -fwd.x, z: -fwd.z } });

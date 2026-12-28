@@ -27,6 +27,8 @@ export class DialogueView {
     this.el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'talk',
       innerHTML: '<div class="box"><div class="who"></div><div class="say"><span></span><span></span></div><ol></ol><div class="foot"></div></div>' }));
     const q = (s) => this.el.querySelector(s);
+    game.events.on('dialogue.effect', ({ kind }) => { if (kind === 'shop') this.shop = true; });
+    game.events.on('dialogue.end', ({ reason }) => { if (this.shop && reason !== 'broken') game.services.shop?.open(); this.shop = false; });
     this.ui = { who: q('.who'), typed: q('.say').children[0], rest: q('.say').children[1], list: q('ol'), foot: q('.foot') };
     this.n = -1; this.line = null; this.mark = 0; this.shown = null;
     game.events.on('dialogue.end', ({ id }) => { this.line?.stop(); this.line = null; this.n = -1; this.gesture(game, id, false); this.el.classList.remove('show'); });

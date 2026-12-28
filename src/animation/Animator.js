@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { dirBlend, strideOf, smooth } from './locomotion.js';
 import { postPose, PoseGuard } from './procedural.js';
+import { nearest, whole } from './fallback.js';
 
 export class Animator {
   constructor(model, mixer, motion) {
@@ -25,12 +26,15 @@ export class Animator {
     this.speed = 0;
     this.warp = 0;                  // current hip yaw warp (rad)
     this.guard = new PoseGuard(model.bones);
+    this.missing = new Set();       // clips the game asked for that this model doesn't have (another one was shown: fallback.js)
   }
 
   // ---- queries
   has(clip) { return this.mixer.has(clip); }
   clipFor(name, grip = this.grip) { return this.motion.clipFor(name, grip); }
   duration(name) { return this.mixer.duration(this.clipFor(name)); }
+  // a clip this model has, for one that was asked for
+  have(clip) { if (!this.has(clip)) this.missing.add(clip); return nearest(clip, (c) => this.has(c)); }
   playing(name) { return this.overlays.some((o) => o.name === name); }
   on(ev, fn) { this.handlers[ev] = fn; }
 
@@ -52,7 +56,7 @@ export class Animator {
   }
   overlay(name, opts = {}) {
     const clip = this.clipFor(name);
-    if (!this.has(clip)) return null;
+    if (!this.has(clip)) { this.missing.add(clip); return null; }
     // restarting an overlay that's still playing (a combo repeating a strike): opts.handover keeps the old one
     // as a short fade-out so the new one blends from the current pose instead of snapping to its first frame
     for (const o of this.overlays) if (o.name === name && opts.handover) {
@@ -74,7 +78,7 @@ export class Animator {
   jumpStart(lead) {
     const t = this.motion.jumpTiming(this.grip), take = t.take;
     lead = Math.min(lead ?? t.lead, take);
-    Object.assign(this.air, { active: true, clip: this.clipFor('jump_up'), t: take - lead, take, scrub: false });
+    Object.assign(this.air, { active: true, clip: this.have(this.clipFor('jump_up')), t: take - lead, take, scrub: false });
   }
   takeoff(vy0) { Object.assign(this.air, { vy0, scrub: true }); }
   // leave the air pose without a landing (a mantle takes over mid-jump and ends standing on the top)
@@ -101,11 +105,12 @@ export class Animator {
     this.gripBlend = Math.min(1, this.gripBlend + dt / 0.25);
     const M = this.motion, wv = s.walk, rv = s.run, th = s.moveAngle ?? 0;
     const crouch = !!(s.crouched && M.sets.crouch);
+    if (s.crouched && !crouch) this.missing.add('crouch');
     // gait phase: distance over stride
     const b = smooth((s.speed - wv) / (rv - wv));
     const stride = crouch ? strideOf(M, 'crouch', th)
       : THREE.MathUtils.lerp(strideOf(M, 'walk', th) * (wv / (M.gaitSpeed('walk') || wv)) ** 0.5, strideOf(M, 'run', th), b);
-    this.phase = (this.phase + (s.speed / stride) * dt) % 1;
+    this.phase = (this.phase + (s.speed / Math.max(stride || 0, 0.4)) * dt) % 1;       // no gait clip: no stride
     this.idleTime += dt;
     // air
     const A = this.air;
@@ -114,7 +119,7 @@ export class Animator {
       if (!A.scrub) A.t = Math.min(A.t + dt, A.take);
       else A.t = Math.max(A.t, A.take + THREE.MathUtils.clamp((A.vy0 - s.vy) / (2 * A.vy0), 0, 1) * (dur - A.take - 0.02));
     } else if (!s.grounded) {                     // walked off a ledge: fall pose without the jump
-      Object.assign(A, { active: true, clip: this.clipFor('jump_up'), take: 0, t: 0.5 * this.duration('jump_up'), scrub: true, vy0: 6 });
+      Object.assign(A, { active: true, clip: this.have(this.clipFor('jump_up')), take: 0, t: 0.5 * this.mixer.duration(this.have(this.clipFor('jump_up'))), scrub: true, vy0: 6 });
     }
     // safety net: on the ground for a moment with no landing seen (anything that sets grounded without 'land')
     A.groundT = A.active && A.scrub && s.grounded ? (A.groundT ?? 0) + dt : 0;
@@ -130,27 +135,27 @@ export class Animator {
     let residual = 0;
     const loco = (grip, gw) => {
       const base = (1 - A.w) * gw;
-      const add = (clip, w, t, layer = 'both') => { if (w > 1e-3 && this.has(clip)) S.push({ clip, t, w, layer }); };
+      const add = (clip, w, t, layer = 'both') => { if (w > 1e-3) S.push({ clip, t, w, layer }); };
       const timeOf = (clip) => ((this.phase + (M.events[clip]?.lstep ?? 0)) % 1) * this.mixer.duration(clip);
-      const idleClip = crouch && this.has('crouch_idle') ? 'crouch_idle' : 'idle';
+      const idleClip = crouch ? 'crouch_idle' : 'idle';
       const moveSets = crouch ? [['crouch', smooth(s.speed / (s.crouch ?? 1.5))]]
         : [['walk', (1 - b) * smooth(s.speed / wv)], ['run', b * smooth(s.speed / wv)]];
       const idleW = 1 - moveSets.reduce((acc, [, w]) => acc + w, 0);
-      const ic = M.clipFor(idleClip, grip);
+      const ic = this.have(M.clipFor(idleClip, grip));
       add(ic, idleW * base, this.idleTime % (this.mixer.duration(ic) || 1));
       for (const [set, w] of moveSets) {
         if (w <= 1e-3) continue;
         const blend = dirBlend(M.sets[set], th);
-        const fwd = M.clipFor(set, grip);
+        const fwd = this.have(M.clipFor(set, grip));
         if (!blend) { add(fwd, w * base, timeOf(fwd)); continue; }
         residual += blend.residual * w;
-        const armedUpper = grip && fwd !== set;      // legs: directional; upper body: the grip's forward clip
+        const armedUpper = grip && fwd.includes('@');      // legs: directional; upper body: the grip's forward clip
         for (const part of blend.parts) add(part.clip, part.w * w * base, timeOf(part.clip), armedUpper ? 'lo' : 'both');
         if (armedUpper) add(fwd, w * base, timeOf(fwd), 'up');
       }
       if (A.w > 0 && A.clip) {
-        const fw = A.fallW ?? 0, fc = M.clipFor('fall', grip), jc = M.clipFor('jump_up', grip);
-        const armed = jc !== 'jump_up';                // armed: keep the grip's upper body, fall with the legs only
+        const fw = A.fallW ?? 0, fc = this.have(M.clipFor('fall', grip)), jc = this.have(M.clipFor('jump_up', grip));
+        const armed = jc?.includes('@');              // armed: keep the grip's upper body, fall with the legs only
         if (armed) S.push({ clip: jc, t: A.t, w: A.w * gw, layer: 'up' });
         S.push({ clip: jc, t: A.t, w: A.w * gw * (1 - fw), layer: armed ? 'lo' : 'both' });
         if (fw > 0) S.push({ clip: fc, t: A.fallT % (this.mixer.duration(fc) || 1), w: A.w * gw * fw, layer: armed ? 'lo' : 'both' });
@@ -185,7 +190,8 @@ export class Animator {
         S.push({ clip: o.clip, t: Math.min(o.t, o.dur - 1e-3), w, layer });
       }
     }
-    this.mixer.apply(S);
+    const rest = this.have('idle');
+    this.mixer.apply(whole(S, (c) => this.has(c), { clip: rest, t: this.idleTime % (this.mixer.duration(rest) || 1) }, this.missing));      // never a part of the bind pose
 
     const moving = THREE.MathUtils.clamp(s.speed / 0.5, 0, 1) * (1 - A.w) * (this.overlays.some((o) => o.lower > 0.5) ? 0 : 1);
     this.warp += (THREE.MathUtils.clamp(residual, -1.2, 1.2) * moving - this.warp) * Math.min(1, dt * 10);

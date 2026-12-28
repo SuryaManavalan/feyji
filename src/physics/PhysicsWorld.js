@@ -20,6 +20,7 @@ export class PhysicsWorld {
   constructor({ gravity = -22 } = {}) {
     this.gravity = gravity;
     this.colliders = []; this.bodies = []; this.rigid = []; this.controllers = [];
+    this.local = null;          // while one character moves: the colliders near it (CharacterController.fixedUpdate)
     this.impacts = [];          // hard rigid contacts of the last step (RigidSolver.js)
   }
   add(x) {
@@ -50,11 +51,13 @@ export class PhysicsWorld {
   }
   // wakes every rigid body within r of p (something it may have rested on is gone)
   wake(p, r) { for (const b of this.rigid) if (b.position.distanceToSquared(p) < (r + b.bound) ** 2) b.wake(); }
+  // the colliders within r of p, in the world's order (so a query over them answers the same as over all)
+  near(p, r) { return this.colliders.filter((c) => nearSphere(c, p, r)); }
   // push a sphere out of all static colliders; calls onHit(normal, depth, collider) per contact; skip: a body to pass through
   resolveSphere(p, r, onHit, iterations = 4, skip = null) {
     for (let it = 0; it < iterations; it++) {
       let any = false;
-      for (const c of this.colliders) {
+      for (const c of this.local ?? this.colliders) {
         if (!nearSphere(c, p, r) || (skip && c.body === skip)) continue;
         const depth = c.contact(p, r, _n);
         if (depth > 1e-5) { p.addScaledVector(_n, depth); onHit?.(_n, depth, c); any = true; }
@@ -66,7 +69,7 @@ export class PhysicsWorld {
   raycast(origin, dir, maxDist, out = { point: new THREE.Vector3(), normal: new THREE.Vector3() }, skip = null) {
     let best = null;
     const hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() };
-    for (const c of this.colliders) {
+    for (const c of this.local ?? this.colliders) {
       if (skip?.(c)) continue;
       if (!c.raycast || !nearRay(c, origin, dir, maxDist) || !c.raycast(origin, dir, best ? best.distance : maxDist, hit)) continue;
       if (!best || hit.distance < best.distance) {
@@ -79,7 +82,7 @@ export class PhysicsWorld {
   raycastDown(x, y, z, maxDist = 1, out = { point: new THREE.Vector3(), normal: new THREE.Vector3() }, skip = null) {
     let best = null;
     const hit = { point: new THREE.Vector3(), normal: new THREE.Vector3() };
-    for (const c of this.colliders) {
+    for (const c of this.local ?? this.colliders) {
       if (!c.raycastDown || (skip && c.body === skip) || !nearColumn(c, x, z) || !c.raycastDown(x, y, z, maxDist, hit)) continue;
       if (!best || hit.distance < best.distance) {
         best = out; out.distance = hit.distance; out.point.copy(hit.point); out.normal.copy(hit.normal); out.collider = c;

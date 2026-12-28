@@ -2,9 +2,9 @@
 // them together on one clock. Mood changes are musical: a drum fill leads into the action, the drums come in on a two-bar line, the
 // bass two bars later, the pipe two after that; on the way out the phrase is finished and one half-time stretch winds it down.
 //   new Music(ctx, out, {load(name) -> Promise<AudioBuffer>, random})
-//   update(dt, {sprinting, near, charge, blows (since last time), place: 'calm' | 'shrine' | 'dead', dread: 0..1})   once a frame
+//   update(dt, {sprinting, near, charge, blows (since last time), place: 'calm' | 'shrine' | 'dead', dread: 0..1, island: hunt id})   once a frame
 //   force(mood | null)   hold one mood (sound lab)
-import { MOODS, ENERGY, TEMPO, DREAD_MUSIC as DM } from '../content/audio.js';
+import { moodsFor, ENERGY, TEMPO, DREAD_MUSIC as DM } from '../content/audio.js';
 
 export const BAR = 240 / TEMPO.bpm, SLOT = BAR * TEMPO.bars, LEAD = 1.1;
 const ACTION = ['kuthu', 'low', 'pipe'], ENTRY = { kuthu: 0, low: 2, pipe: 4 };            // bars after the drums
@@ -20,7 +20,7 @@ export function energyStep(e, dt, s) {
 
 export class Music {
   constructor(ctx, out, { load, random = Math.random }) {
-    Object.assign(this, { ctx, out, load, random, energy: 0, action: false, rode: 0, place: 'calm', held: null, slot: -1, t0: null, last: {}, quiet: 9, playing: [], bufs: new Map(), mood: null, gate: {} });
+    Object.assign(this, { ctx, out, load, random, energy: 0, action: false, rode: 0, place: 'calm', held: null, slot: -1, t0: null, last: {}, quiet: 9, playing: [], bufs: new Map(), mood: null, gate: {}, moods: moodsFor() });
     for (const n of ['drone1', 'fill', 'kuthu1', 'low1', 'pipe1']) this.need(n);
   }
   need(name) {
@@ -78,14 +78,14 @@ export class Music {
   }
   moodNow() {
     if (this.held) return this.held;
-    if (this.place === 'dead') return 'dead';
+    if (this.place === 'dead' || this.place === 'hush') return this.place;
     if (this.hollow) return 'dread';
     if (this.action) return 'action';
     if (this.mood === 'action') return 'outro';
     return this.place === 'shrine' ? 'shrine' : this.energy > ENERGY.travel ? 'travel' : 'calm';
   }
   plan(k, fade = 0.4) {
-    const mood = (this.mood = this.moodNow()), M = MOODS[mood];
+    const mood = (this.mood = this.moodNow()), M = this.moods[mood];
     let sang = false;
     for (const [part, spec] of Object.entries(M)) {
       if (part === 'rest') continue;
@@ -113,7 +113,7 @@ export class Music {
     this.drop((p) => p === 'hand' || p === 'pulse', E, BAR);
     this.mood = 'action';
     for (let k = k0; k <= this.slot; k++) for (const p of ACTION) {                          // stretches already under way
-      const [clips, , level] = MOODS.action[p];
+      const [clips, , level] = this.moods.action[p];
       if (this.gate[p] < this.start0(k + 1)) this.cue(p, this.draw(p, clips), k, level, Math.max(this.gate[p], this.start0(k)), p === 'pipe' ? 0.05 : 0.3);
     }
   }
@@ -125,13 +125,17 @@ export class Music {
   update(dt, s = {}) {
     const now = this.ctx.currentTime;
     this.t0 ??= now + 0.4;
+    if (s.island !== this.island) { this.island = s.island; this.moods = moodsFor(s.island); this.last = {}; }
     if (s.place && s.place !== this.place) {
       if (s.place === 'dead') { this.drop((p) => p !== 'drone', now, 2.4); this.energy = 0; this.action = false; }
+      const back = this.place === 'hush';
+      if (s.place === 'hush') { this.drop(() => true, now, 1.5); this.energy = 0; this.action = this.hollow = false; }
       this.place = s.place;
+      if (back && this.slot >= 0) { this.quiet = 9; this.plan(this.slot, 3); }
     }
     if (this.place !== 'dead') this.energy = energyStep(this.energy, dt, s);
     if (this.action) { this.rode += dt; if (this.rode > ENERGY.ride && this.energy < ENERGY.leave) this.action = false; }      // heard at the next stretch
-    this.haunt(this.place === 'dead' || this.held ? 0 : s.dread ?? 0);
+    this.haunt(this.place === 'dead' || this.place === 'hush' || this.held ? 0 : s.dread ?? 0);
     const next = Math.floor((now + LEAD - this.t0) / SLOT);
     if (next > this.slot && now + LEAD >= this.t0) { this.slot = next; this.plan(next); }
     if (this.slot >= 0 && !this.action && !this.held && this.place !== 'dead' && this.energy >= ENERGY.enter) this.mood === 'action' ? (this.action = true, this.rode = 0) : this.enter();

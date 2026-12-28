@@ -1,8 +1,9 @@
-// Options menu (ui): opens when the mouse is released (Esc) and at the start, and pauses the simulation while
-// open (game.loop.paused). Two tabs:
+// Options menu (ui): opens when the mouse is released (Esc) and pauses the simulation while open (game.loop.paused);
+// the title (ui/title) opens the same panel for its Settings and Controls. Two tabs:
 //   Controls   every control, read from the bindings tables (input/bindings.js), so rebinding later shows here
 //   Settings   ui/settings.js: sensitivity, fov, sprint / crouch modes, HUD and camera-feel switches (kept)
-// Buttons: Resume (locks the mouse again), Restart (reloads: a fresh island). The key-hint line that used to sit
+// Buttons: Resume (locks the mouse again); on an island also Restart and Return to the ship, which ask once more because
+// what was done there is lost (`leave`: {restart(), ship()}, set by main.js). The key-hint line that used to sit
 // in the corner is folded away; the status text stays. Builds its own DOM and styles.
 import { BINDINGS } from '../input/bindings.js';
 import { SETTINGS, load, save, apply } from './settings.js';
@@ -32,18 +33,19 @@ const CSS = `
 #menu .actions { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
 #menu .actions button { font: 600 15px Georgia, serif; padding: 9px 22px; cursor: pointer; color: #2a1d14;
   background: linear-gradient(#ffe0a0, #d9a85a); border: 1px solid #6b4a24; box-shadow: 0 2px 0 #6b4a24; }
+#menu .warn { margin: 12px 0 0; text-align: center; font-size: 14px; color: #ffb08a; }
 #menu .actions button.alt { background: linear-gradient(#5a4330, #3d2c1e); color: #f6e8c8; border-color: #1a120c; }
 `;
 
 // what's shown in the Controls tab: [label, action ids (keyboard/mouse/axes) | literal keys]
 const CONTROLS = [
-  ['Move', { axes: ['moveY', 'moveX'] }], ['Look', { text: ['Mouse'] }], ['Attack / shoot (hold to draw)', 'fire'], ['Aim', 'aim'],
+  ['Move', { axes: ['moveY', 'moveX'] }], ['Look', { text: ['Mouse'] }], ['Attack / shoot (hold to draw)', 'fire'], ['Aim', 'aim'], ['Block (just in time: parry)', 'block'],
   ['Jump, climb, vault', 'jump'], ['Sprint', 'sprint'], ['Crouch (slide while sprinting)', 'crouch'],
   ['Weapons', { actions: ['slot1', 'slot7'], text: ['Mouse wheel'], join: 'nextWeapon' }], ['Swap shoulder', 'shoulder'], ['Talk', 'interact'],
   ['Drag a loose stone', { text: ['Hold LMB', 'empty hands'] }], ['Menu', { text: ['Esc'] }],
 ];
 const pretty = (c) => c.replace(/^Key/, '').replace(/^Digit/, '').replace('ShiftLeft', 'Shift').replace('ControlLeft', 'Ctrl')
-  .replace('AltLeft', 'Alt').replace(/^M0$/, 'LMB').replace(/^M1$/, 'MMB').replace(/^M2$/, 'RMB');
+  .replace('AltLeft', 'Alt').replace(/^M0$/, 'LMB').replace(/^M1$/, 'MMB').replace(/^M2$/, 'RMB').replace(/^M[34]$/, 'Side button');
 function keysFor(spec) {
   const B = BINDINGS, codes = (a) => [...(B.keyboard[a] ?? []), ...(B.mouse[a] ?? []).map((m) => 'M' + m)].map(pretty);
   if (typeof spec === 'string') return codes(spec);
@@ -66,14 +68,16 @@ export class OptionsMenu {
     this.el.addEventListener('input', (e) => this.change(e));
     const input = game.service('input');
     document.addEventListener('pointerlockchange', () => {
+      if (game.services.title || game.services.curtain?.on || game.services.shop?.on) return;                     // not in the game yet
       if (document.pointerLockElement) this.close();
       else if (!document.getElementById('endscreen')?.classList.contains('show')) this.open('Paused');
     });
     this.input = input;
-    if (!navigator.webdriver) this.open('Feyji', 'Play');   // audits and filmstrips (automated browsers) skip it
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.shown && this.title && this.fromTitle) { this.close(); e.stopImmediatePropagation(); } }, true);
   }
-  open(title, resume = 'Resume') {
-    this.title = title; this.resumeLabel = resume;
+  get shown() { return this.el.classList.contains('show'); }
+  open(title, resume = 'Resume', { tab = this.tab } = {}) {
+    this.title = title; this.resumeLabel = resume; this.tab = tab; this.sure = null; this.fromTitle = !!this.game.services.title;
     this.render(); this.el.classList.add('show'); this.game.loop.paused = true;
   }
   close() { this.el.classList.remove('show'); this.game.loop.paused = false; }
@@ -93,7 +97,9 @@ export class OptionsMenu {
       }).join('')}</table>`;
     }
     this.el.innerHTML = `<div class="panel"><h1>${this.title}</h1><div class="tabs">${tab('controls', 'Controls')}${tab('settings', 'Settings')}</div>${body}
-      <div class="actions"><button data-act="resume">${this.resumeLabel}</button><button class="alt" data-act="restart">Restart</button></div></div>`;
+      <div class="actions"><button data-act="resume">${this.resumeLabel}</button>${this.fromTitle || !this.leave ? '' : `
+      <button class="alt" data-act="restart">${this.sure === 'restart' ? 'Sure? Start over' : 'Restart'}</button><button class="alt" data-act="ship">${this.sure === 'ship' ? 'Sure? Leave the island' : 'Return to the ship'}</button>`}</div>
+      ${this.sure ? '<p class="warn">What you have done on this island will be lost.</p>' : ''}</div>`;
   }
   set(id, v) {
     this.values[id] = v; save(this.values); apply(this.game, this.values);
@@ -102,8 +108,11 @@ export class OptionsMenu {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.tab) { this.tab = t.dataset.tab; this.render(); }
-    else if (t.dataset.act === 'resume') { this.close(); this.input.dom.requestPointerLock?.(); }
-    else if (t.dataset.act === 'restart') location.reload();
+    else if (t.dataset.act === 'resume') { this.close(); if (!this.fromTitle) this.input.dom.requestPointerLock?.(); }
+    else if (t.dataset.act === 'restart' || t.dataset.act === 'ship') {
+      const a = t.dataset.act;
+      if (this.sure === a || this.game.services.hunt?.phase === 'won') this.leave[a](); else { this.sure = a; this.render(); }
+    }
     else if (t.dataset.set && t.dataset.v != null) {
       const s = SETTINGS.find((x) => x.id === t.dataset.set);
       this.set(s.id, s.type === 'toggle' ? t.dataset.v === 'true' : t.dataset.v); this.render();

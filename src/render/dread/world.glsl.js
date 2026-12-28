@@ -4,15 +4,16 @@
 // distance (cells double in size as they recede). On top: a folded line fractal in the same cells, colours cycling through it.
 // The vision (entity.glsl.js) comes through where the pattern gives way.
 export const WORLD = /* glsl */`
-uniform sampler2D tDiffuse, tDepth, tEntity;
+uniform sampler2D tDiffuse, tDepth, tEntity, tHall; uniform vec2 uHall;
 uniform mat4 uInvProj, uCamWorld, uViewProj; uniform vec3 uEye, uSelf;
-uniform vec4 uBeacon; uniform vec3 uHint; uniform float uTrip, uVision, uEdge, uTime, uAspect, uSky; varying vec2 vUv;
+uniform vec4 uBeacon, uStone, uBind; uniform vec3 uRings; uniform vec2 uStoneAt; uniform vec3 uHint; uniform float uTrip, uVision, uEdge, uTime, uAspect, uSky; varying vec2 vUv;
 #define TAU 6.2831853
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 vec3 palette(float t) { return 0.5 + 0.5 * cos(TAU * (t + vec3(0.0, 0.35, 0.62))); }
+float gauss(float x) { return exp(-x * x); }                                    // not pow(x, 2.0): undefined for x < 0 on some GPUs
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 worldAt(vec2 uv, float d) { vec4 v = uInvProj * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0); return (uCamWorld * vec4(v.xyz / v.w, 1.0)).xyz; }
 
@@ -57,6 +58,14 @@ void main() {
   if (!sky && p.y > uSelf.y + 0.1 && p.y < uSelf.y + 2.4) w *= mix(0.3, 1.0, smoothstep(0.7, 1.1, length(p.xz - uSelf.xz)));
   // the stone is what holds the thing: round it the world stays itself
   float real = sky ? 0.0 : uBeacon.w * (1.0 - smoothstep(1.3, 2.8, distance(p, uBeacon.xyz))); w *= 1.0 - real;
+  // the binding: how far this place is from the stone (the sky lies beyond the island, its height last), and whether the wave has passed
+  float dw = 1e4, front = 0.0, inn = 0.0;
+  if (uBind.x > 0.5) {
+    vec3 dir = normalize(p - uEye); dw = sky ? 150.0 + 230.0 * max(dir.y, 0.0) : min(distance(p, uStone.xyz), 170.0);
+    float R = uStone.w; dw += (noise(p.xz * 0.45 + p.y * 0.3) - 0.5) * min(3.0, 0.25 * R) * (sky ? 0.0 : 1.0) + (sky ? 26.0 * (noise(dir.xz * 7.0) - 0.5) : 0.0);
+    float soft = (sky ? 14.0 : 0.5) + 0.03 * R; inn = R > 0.01 ? 1.0 - smoothstep(R - soft, R, dw) : 0.0; w *= 1.0 - inn;
+    front = R > 0.01 ? gauss((dw - R + soft * 0.5) / (soft * 0.75)) : 0.0;
+  }
   if (uTrip > 0.002) {
     if (!sky) {
       int ax = n.x > n.y && n.x > n.z ? 0 : n.y > n.z ? 1 : 2;
@@ -80,25 +89,70 @@ void main() {
   // the rim: colour drains and darkens inward, uneven
   if (uEdge > 0.002) {
     vec2 q = sp * vec2(uAspect, 1.0) * 1.7, in1 = normalize(sp + 1e-4) * uTime * 0.07;
-    float f = noise(q + in1) * 0.65 + noise(q * 2.6 + in1 * 1.8 + 7.0) * 0.35, k = uEdge * smoothstep(0.42, 1.06, rad + (f - 0.5) * 0.7);
+    float f = noise(q + in1) * 0.65 + noise(q * 2.6 + in1 * 1.8 + 7.0) * 0.35, k = (1.0 - inn) * uEdge * smoothstep(0.42, 1.06, rad + (f - 0.5) * 0.7);
     c = mix(c, luma(c) * vec3(0.92, 0.97, 1.04), min(1.0, k * 1.25) * (1.0 - 0.6 * uTrip)) * (1.0 - 0.8 * k);
+  }
+  // the hall (hall.glsl.js), mixed in by depth: the bent meshes melt into it where they come near it, then it is everywhere. What stays: the
+  // hero, a small thing in it, and the stone once it forms (uHall.y), eaten out of the pattern from its middle
+  float shown = 0.0;
+  if (uHall.x > 0.002) {
+    vec4 hh = texture2D(tHall, vUv); vec3 hp = uEye + normalize(worldAt(vUv, 0.5) - uEye) * hh.a; float zz = sky ? 400.0 : z;
+    // the skin climbs the bent meshes themselves from their feet (they stand where the hall's surface is), then the faces push out of them,
+    // and last the hall fills what is left between
+    float grain = noise(hp.xz * 0.8 + hp.y * 0.7) * 0.7 + noise(hp.xz * 2.7 - hp.y * 2.1) * 0.3, high = hp.y - uStone.y + 1.1 + 0.10 * length(hp.xz - uStone.xz);
+    float climb = uHall.x * 46.0 - high - 9.0 * grain, k = max(smoothstep(0.0, 0.8, climb), smoothstep(0.86, 1.0, uHall.x)), on = smoothstep(1.6, 0.5, abs(zz - hh.a));
+    k *= max(on, smoothstep(0.42, 0.95, uHall.x + 0.3 * (grain - 0.5) + (hh.a < zz ? 0.12 : 0.0)));
+    c += vec3(0.42, 0.07, 0.02) * on * exp(-climb * climb * 5.0) * (1.0 - smoothstep(0.8, 0.95, uHall.x));                     // its edge smoulders
+    if (uBind.x > 0.5 && uStone.w > 0.01) { float s = 0.6 + 0.05 * uStone.w; k *= max(smoothstep(uStone.w - s, uStone.w, min(distance(hp, uStone.xyz), dw)), 0.0); }
+    // round the stone and the hero the ground stays the ground, with no border: the skin takes over in patches further out
+    vec2 o = p.xz - uStone.xz; float home = sky ? 0.0 : (1.0 - smoothstep(3.0, 5.6, length(o) + 3.6 * (noise(p.xz * 1.9 + p.y * 1.3) * 0.65 + noise(p.xz * 6.1 - p.y * 4.0) * 0.35 - 0.5))) * (1.0 - smoothstep(0.4, 1.4, zz - hh.a));
+    float all = k; k *= 1.0 - home; float idol = sky || p.y < uStone.y - 1.1 || p.y > uStone.y + 2.2 ? 0.0 : 1.0 - smoothstep(0.62, 0.80, length(o));
+    float eat = noise(vec2(atan(o.y, o.x) * 3.0, p.y * 5.0)) * 0.6 + 0.4 * noise(p.xy * 17.0), born = smoothstep(eat - 0.06, eat + 0.06, uHall.y * 1.15 - 0.06);
+    float self = sky || p.y < uSelf.y + 0.04 || p.y > uSelf.y + 2.3 ? 0.0 : 1.0 - smoothstep(0.5, 0.7, length(p.xz - uSelf.xz));
+    shown = idol * born; float keep = max(idol, self) * (zz < hh.a + 1.5 ? 1.0 : 0.0);
+    // what stays stands in the hall's light; the stone wears its skin until it breaks out of it
+    float lit = all * max(home, keep) * (1.0 - 0.8 * shown); c = mix(c, (0.35 * vec3(luma(c)) + 0.65 * c) * vec3(1.12, 0.66, 0.52), 0.75 * lit);
+    vec2 sk = vec2(atan(o.y, o.x) * 1.9, p.y * 3.2 - uTime * 0.1), fk = fract(sk) - 0.5; float eye = length(fk);
+    vec3 skin = mix(vec3(0.17, 0.008, 0.014) * (0.6 + 2.0 * luma(own)), mix(vec3(0.34, 0.48, 0.46), vec3(0.01, 0.02, 0.05), smoothstep(0.2, 0.12, eye)), smoothstep(0.40, 0.34, eye));
+    c = mix(c, skin, idol * all * (1.0 - born) * (zz < hh.a + 1.5 ? 1.0 : 0.0));
+    c = mix(c, hh.rgb, k * (1.0 - keep)); c += vec3(1.0, 0.56, 0.13) * idol * all * smoothstep(0.16, 0.0, abs(uHall.y * 1.15 - 0.06 - eat)) * step(0.01, uHall.y) * 1.3;
+  }
+  // where the wave has been: gold in the veins of the ground, sinking in; and the rings of the three blows
+  const vec3 gold = vec3(1.0, 0.56, 0.13);
+  if (uBind.x > 0.5) {
+    float R = uStone.w, lines = 0.0;
+    if (!sky) {
+      float s = 1.7 * exp2(floor(log2(max(z, 4.0) / 4.0))); vec2 q = (n.x > n.y && n.x > n.z ? p.zy : n.y > n.z ? p.xz : p.xy) / s;
+      lines = (1.0 - smoothstep(0.0015, 0.009, lace(wedge(q - hexCentre(q))).x)) * inn * exp(-max(R - dw, 0.0) / (2.0 + 0.30 * R)) * (R > 200.0 ? exp(-(R - 200.0) / 90.0) : 1.0);
+      for (int i = 0; i < 3; i++) { float r = uRings[i]; if (r > 0.0) front += 0.7 * gauss((dw - r) / (0.25 + 0.012 * r)) * exp(-r / 50.0); }
+    }
+    c = mix(c, c * vec3(1.10, 1.01, 0.84), uBind.z * inn);
+    c += gold * (min(front, 1.2) * (sky ? 0.25 : 0.7 * smoothstep(1.0, 12.0, R) + 0.2) + lines * 0.8);
   }
   // it comes through: first behind the sky, then where the pattern opens, last everywhere
   if (uVision > 0.002 || uSky > 0.002) {
-    vec3 e = texture2D(tEntity, vUv).rgb;
+    vec2 uv = vUv; float held = 1.0;
+    if (uBind.x > 0.5) {                                                          // it hangs on the stone, and is wound down into it
+      vec2 a = vec2(uAspect, 1.0), q = (sp - uStoneAt) * a; float size = max(uBind.y, 0.004), l = length(q) / size;
+      q = rot((1.0 - min(uBind.y, 1.0)) * 2.6 / (0.35 + l)) * q / size; uv = q / a * 0.5 + 0.5; uv = 1.0 - abs(1.0 - mod(uv, 2.0));
+      float rim = mix(1.0, 2.6, smoothstep(0.86, 1.0, uBind.y)); held = 1.0 - smoothstep(rim * 0.72, rim, l);
+    }
+    vec3 e = texture2D(tEntity, uv).rgb;
     float gate = open * 0.5 + 0.3 * noise(sp * 2.3 + uTime * 0.1) + 0.35 * (1.0 - smoothstep(0.0, 0.9, rad)) + (sky ? 0.25 : 0.0);
     float k = smoothstep(1.02 - uVision * 1.12, 1.32 - uVision * 1.12, gate);
     if (sky) k = max(k, uSky);
-    c = mix(c, e + c * 0.10, clamp(k, 0.0, 0.96) * (1.0 - 0.85 * real));
+    c = mix(c, e + c * 0.10, clamp(k, 0.0, 0.96) * held * (1.0 - 0.85 * real));
   }
   // its light, over everything: a beam standing on it, dimmer behind things, thin when you are beside it
   if (uBeacon.w > 0.002) {
     vec3 r = normalize(worldAt(vUv, 0.5) - uEye); vec2 to = uBeacon.xz - uEye.xz; float t = dot(r.xz, to) / max(dot(r.xz, r.xz), 1e-5), far = length(to);
-    vec3 q = uEye + r * t; float off = length(q.xz - uBeacon.xz), y = q.y - uBeacon.y, wide = max(0.12, 0.010 * far);
-    float up = t > 0.0 ? smoothstep(-0.1, 0.5, y) * exp(-max(y, 0.0) / (9.0 + 0.5 * far)) : 0.0, behind = !sky && z < t - 0.8 ? 0.8 : 1.0;
+    vec3 q = uEye + r * t; float off = length(q.xz - uBeacon.xz), y = q.y - uBeacon.y, wide = max(0.12, 0.010 * far) * (1.0 + 0.9 * uBind.w);
+    float up = t > 0.0 ? smoothstep(-0.1, 0.5, y) * exp(-max(y, 0.0) / (9.0 + 0.5 * far + 160.0 * uBind.w * uBind.w)) : 0.0, behind = !sky && z < t - 0.8 ? 0.8 : 1.0;
     float beam = (exp(-off * off / (wide * wide)) * 0.95 + exp(-off * off / (wide * wide * 16.0)) * 0.30) * up * behind * (0.88 + 0.12 * sin(uTime * 1.6 - y * 1.2)) * mix(0.3, 1.0, smoothstep(2.0, 7.0, far));
     vec2 h = (sp - uHint.xy) * vec2(5.0, 1.3); beam += uHint.z * exp(-dot(h, h) * 2.2) * (0.5 + 0.12 * sin(uTime * 2.0));
     c = mix(c, c * 0.35, min(1.0, beam * 0.9)) + vec3(1.0, 0.70, 0.24) * beam * uBeacon.w * 1.25 + vec3(1.0, 0.72, 0.3) * real * 0.05;
   }
+  // the stone itself shining
+  if (uBind.w > 0.002) { float l = length((sp - uStoneAt) * vec2(uAspect, 1.0)); c += gold * uBind.w * (1.0 - 0.85 * shown) * (0.85 * exp(-l * l * 30.0) + 0.16 * exp(-l * 2.4)); }
   gl_FragColor = vec4(c, 1.0);
 }`;

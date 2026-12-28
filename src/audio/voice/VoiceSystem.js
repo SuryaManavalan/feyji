@@ -13,7 +13,7 @@ export class VoiceSystem {
     game.events.on('npc.state', ({ id, from, to }) => { const k = callFor(from, to); if (k) this.call(game, id, k); });
     game.events.on('health.change', (e) => { if (e.amount > 0 && e.hp > 0 && game.world.get(e.id, 'npc')) this.pain(game, e); });
     game.events.on('death', ({ id }) => { this.later = this.later.filter((l) => l.id !== id); if (game.world.get(id, 'npc')) this.cry(game, id, 'death'); else game.services.voices?.lines.get(id)?.stop(); });
-    game.events.on('bark', ({ id, text }) => { const b = game.world.get(id, 'body'); if (b) game.services.voices?.say(text, this.voiceOf(game.world, id, 'elder'), { id, point: this.mouth(b), gain: C.gain, ref: C.ref, range: C.range }); });   // DialogueSystem
+    for (const e of ['bark', 'quest.say']) game.events.on(e, ({ id, text }) => { const b = game.world.get(id, 'body'); if (b) game.services.voices?.say(text, this.voiceOf(game.world, id, 'elder'), { id, point: this.mouth(b), gain: C.gain, ref: C.ref, range: C.range }); });   // DialogueSystem
     for (const [e, r] of Object.entries(REMARKS)) game.events.on(e, () => {
       const id = game.world.first('localPlayer', 'archetype')?.[0]; if (id == null) return;
       const text = any(r.lines); this.queue.push({ at: game.time + r.after, id, text });

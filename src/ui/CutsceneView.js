@@ -2,12 +2,12 @@
 // "hold Space to skip" (writes Intent.skip). Everything else on screen is hidden while it runs.
 const HOLD = 0.6;                                             // s
 const CSS = `
-body.cine > *:not(canvas):not(#cine):not(#menu) { visibility: hidden !important; }
+body.cine > *:not(canvas):not(#cine):not(#menu):not(#curtain) { visibility: hidden !important; }
 #cine { position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0; transition: opacity .5s; font-family: Georgia, serif; }
 body.cine #cine { opacity: 1; }
 #cine .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height .7s; } body.cine #cine .bar { height: 11vh; }
 #cine .top { top: 0; } #cine .bottom { bottom: 0; }
-#cine .black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; } #cine.dark .black { opacity: 1; transition: none; }
+#cine .black span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; color: #ffd38a; } #cine .black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 1.2s; } #cine.dark .black { opacity: 1; transition: none; }
 #cine .say { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(760px, 86vw); text-align: center; font-size: 22px; line-height: 1.4;
   color: #fff3da; text-shadow: 0 1px 3px #000, 0 0 8px #000a; } #cine .say b { color: #ffd38a; font-weight: 600; margin-right: .5em; } #cine .say span + span { opacity: 0; }
 #cine .skip { position: absolute; right: 28px; bottom: 4vh; font-size: 13.5px; color: #c9b38a; } #cine .skip i { display: block; height: 2px; width: 0; margin-top: 4px; background: #ffd38a; }
@@ -20,9 +20,10 @@ export class CutsceneView {
   init(game) {
     document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.el = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'cine',
-      innerHTML: '<div class="black"></div><div class="bar top"></div><div class="bar bottom"></div><div class="say"><b></b><span></span><span></span></div><div class="skip">Hold Space to skip<i></i></div>' }));
+      innerHTML: '<div class="black"><span></span></div><div class="bar top"></div><div class="bar bottom"></div><div class="say"><b></b><span></span><span></span></div><div class="skip">Hold Space to skip<i></i></div>' }));
     const [who, typed, rest] = this.el.querySelector('.say').children;
     this.ui = { who, typed, rest, bar: this.el.querySelector('.skip i') };
+    this.black = this.el.querySelector('.black span');
     this.held = 0; this.playing = [];
     game.events.on('cutscene.cue', ({ cue }) => this.cue(game, cue));
     game.events.on('cutscene.end', () => {
@@ -49,7 +50,8 @@ export class CutsceneView {
   update(game, dt) {
     const A = game.services.cutscene?.active, on = !!A;
     document.body.classList.toggle('cine', on); if (!on) { this.warm = null; return; }
-    this.el.classList.toggle('dark', A.spec.dark !== false && (A.t == null || A.t < 0.15));
+    this.el.classList.toggle('dark', A.spec.dark !== false && (A.t == null || A.t < (A.spec.title ? 1.6 : 0.15)));
+    this.black.textContent = A.spec.title ?? '';
     if (this.warm !== A) {                                                          // every line rendered ahead, so none comes late
       this.warm = A;
       for (const s of A.spec.shots) for (const c of s.cues) { if (c.say) game.services.voices.prepare(c.say.text, c.say.who === 'player' ? 'warrior' : c.say.who); if (c.cry) game.services.voices.stock(c.cry.mood, c.cry.voice); }

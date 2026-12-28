@@ -10,6 +10,8 @@ For the user to settle. Remove a line once its answer is on a page.
 - **Is it Kali?** The user names Kali/Kala as something to channel. (proposed) Only the feeling: see [cosmic horror](themes/cosmic-horror.md).
 - **The hero:** who are they, and why were they chosen?
 - **The crew:** are their names and histories (dialogue) canon?
+- **Is the king Sattan's old captain?** (proposed) See [the cannibal king](characters/the-cannibal-king.md).
+- **"Subdues the spirit altogether from the world"** and gameplay after the main story: is it gone, or held everywhere?
 
 ## Where the game disagrees with canon
 Not changed yet; for the user to decide.

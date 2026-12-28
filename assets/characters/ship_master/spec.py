@@ -7,7 +7,7 @@ from charkit import *
 body = Humanoid(height=1.75, shoulder_width=1.09, hip_width=1.04, chest=1.13, waist=1.09, pecs=1.05, belly=1.0, seat=1.0, muscle=1.12, limb_girth=1.08, neck_girth=1.16,
                 soft=(paunch(0.80, sag=0.15, flanks=0.6), soft_chest(0.1, sag=0.1)), details=(jowls(0.55, 0.3),),
                 face=Face(face_width=1.04, jaw_width=1.10, jaw_strength=1.15, chin_size=1.10, brow_ridge=1.15, cheekbones=0.95, nose_length=1.12, nose_bridge=1.15,
-                          nose_width=1.08, nose_tip=1.08, lip_size=0.95, hooded=0.8, eye_open=1.0, brow_furrow=0.55, squint=0.35, mouth_corners=-0.05, nasolabial=1.3, age=0.7))
+                          nose_width=1.08, nose_tip=1.08, lip_size=0.95, hooded=0.8, eye_open=1.1, brow_furrow=0.3, squint=0.12, mouth_corners=-0.05, nasolabial=1.3, age=0.7))
 PALETTE = palette(SKIN['wheat'], HAIR['greying'], veshti=(0.83, 0.79, 0.68), border=(0.60, 0.42, 0.16), sash=(0.50, 0.11, 0.09), turban=(0.56, 0.13, 0.10))
 use_palette(PALETTE)
 T, k = body.T, body.k
@@ -33,5 +33,5 @@ pieces = {
                                arm_ring(body.forearm_sdf(-1), body.L('elbow', -1), body.L('wrist', -1), 0.93, 0.0055)), 260, 'bead', GOLD, lo_step=0.0020),
 }
 
-CHARACTER = person('ship_master', body, pieces, PALETTE, anims=CIVILIAN + ('point_forward',), posture=lean(Spine=-3, Spine1=-2, Spine2=-2, Head=5),
+CHARACTER = person('ship_master', body, pieces, PALETTE, anims=COMPANION + ('point_forward',), posture=lean(Spine=-3, Spine1=-2, Spine2=-2, Head=5),
                    idle=stand(body, left='behind', right=((0.045, 0.205, 1.000), (1.0, 0.25, -0.2))), talk=[], motion={'talk': {'cycle': 'talk_general'}})

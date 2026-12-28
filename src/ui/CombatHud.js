@@ -8,8 +8,8 @@
 //     of each other), gold numbers; sounds (audio/sfx.js, the 'sfx' service) climb with the streak
 //   - ammo (pebbles): a counter under the crosshair while a ranged item is out (also the quick-drawn slingshot on
 //     aim), red when empty; a find ('ammo.found') bumps it and pops "+1 pebble"
-//   - the hunt: the objective (top centre: islanders left, then the build) and banners
-// Events: health.change, death, revive, hunt.start / progress / build / won / lost / respawn.
+//   (what to do now, and the notes in the middle: ui/StoryHud.js)
+// Events: health.change, death, revive, hunt.respawn.
 import * as THREE from 'three';
 import { clarity } from '../gameplay/ai/perception.js';
 
@@ -56,14 +56,10 @@ const CSS = `
 .ebar { position: fixed; width: 58px; height: 6px; transform: translate(-50%, -100%); pointer-events: none; background: #160e0bcc;
   border: 1px solid #000; transition: opacity .4s; }
 .ebar i { display: block; height: 100%; background: linear-gradient(#e86a3e, #a5261a); }
-#objective { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); pointer-events: none; text-align: center;
-  font: 600 15px/1.3 Georgia, serif; color: #f6e8c8; text-shadow: 0 1px 3px #000; letter-spacing: .04em; }
-#objective b { color: #ffd38a; } #objective.pop b { animation: pop .5s ease-out; }
-@keyframes pop { 0% { color: #fff; font-size: 1.4em; } 100% { } }
-#banner { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); pointer-events: none; text-align: center; opacity: 0;
-  font: 600 30px/1.3 Georgia, serif; color: #f6e8c8; text-shadow: 0 2px 6px #000; transition: opacity .6s; }
-#banner small { display: block; font-size: 15px; color: #e8cfa0; margin-top: 6px; }
-#banner.show { opacity: 1; } #banner.bad { color: #ff8a6a; }
+#boss { position: fixed; left: 50%; top: 92px; width: min(520px, 60vw); transform: translateX(-50%); pointer-events: none; text-align: center; opacity: 0; transition: opacity .6s;
+  font: 600 17px/1.4 Georgia, serif; color: #f6e8c8; text-shadow: 0 1px 3px #000; }
+#boss.show { opacity: 1; } #boss div { position: relative; height: 10px; margin-top: 4px; background: #160e0bcc; border: 1px solid #000; box-shadow: 0 0 0 1px #c9a46a88; }
+#boss i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#c9402c, #6e120c); transition: width .25s; } #boss u { position: absolute; top: 0; bottom: 0; width: 2px; background: #000a; }
 #ammo { display: none !important; }
 #pebbles { position: fixed; left: calc(50% + 34px); top: calc(50% + 26px); pointer-events: none; display: none; align-items: center; gap: 6px;
   font: italic 900 20px/1 'Arial Black', Impact, system-ui, sans-serif; color: #fff; -webkit-text-stroke: 1.5px #111; paint-order: stroke fill; }
@@ -87,10 +83,9 @@ export class CombatHud {
   init(game) {
     el('style', { textContent: CSS }, document.head);
     this.hp = el('div', { id: 'hp', innerHTML: '<i class="chip"></i><i class="fill"></i><span></span>' });
+    this.boss = el('div', { id: 'boss', innerHTML: '<span></span><div><i></i></div>' });
     this.vignette = el('div', { id: 'vignette' });
     this.marker = el('div', { id: 'hitmarker', innerHTML: '<i></i><i></i><i></i><i></i>' });
-    this.objective = el('div', { id: 'objective' });
-    this.banner = el('div', { id: 'banner' });
     this.pebbles = el('div', { id: 'pebbles' }); this.pebbles.innerHTML = '<i></i><b>0</b>';
     game.events.on('ammo.found', ({ id, ammo, count }) => {
       if (id !== game.world.first('localPlayer')?.[0]) return;
@@ -99,7 +94,7 @@ export class CombatHud {
     });
     this.headpop = el('div', { id: 'headpop' }); this.headflash = el('div', { id: 'headflash' });
     this.streak = 0; this.headAt = -1e9;
-    this.bars = new Map(); this.nums = []; this.hurt = 0; this.bannerFor = 0; this.bannerTick = null;
+    this.bars = new Map(); this.nums = []; this.hurt = 0;
     const local = () => game.world.first('localPlayer')?.[0];
     game.events.on('health.change', (e) => {
       if (e.amount <= 0) return;
@@ -124,16 +119,7 @@ export class CombatHud {
           vx: side * (N.side[0] + Math.random() * (N.side[1] - N.side[0])), vy: -N.up * (0.85 + Math.random() * 0.3) });
       }
     });
-    game.events.on('hunt.start', ({ total }) => this.show('Arrived on the island', `${total} islanders live here. Hunt them down.`, 4.5));
-    game.events.on('hunt.progress', ({ killed, total }) => {
-      this.objective.classList.remove('pop'); void this.objective.offsetWidth; this.objective.classList.add('pop');
-      if (killed < total) this.show(`${total - killed} left`, '', 1.6);
-    });
-    game.events.on('hunt.build', () => this.show('Every islander is dead', game.services.hunt?.spec.build?.objective ?? '', 6));
-    game.events.on('hunt.won', () => this.show(game.services.hunt?.spec.build ? 'The shrine is complete' : 'Every islander is dead', '', 3));
-    game.events.on('hunt.lost', () => { this.show('You were killed', '', 99, true); this.bannerTick = game.services.hunt; });
     game.events.on('hunt.respawn', () => {
-      this.show('Back on the beach', '', 2);
       const cam = game.services.camera, m = game.world.get(local(), 'mover');
       if (cam && m) { cam.yaw = m.facing * 180 / Math.PI; cam.pitch = -10; }
     });
@@ -147,11 +133,6 @@ export class CombatHud {
     p.innerHTML = `${text}${sub ? `<small>${sub}</small>` : ''}`;
     p.style.fontSize = `${34 + Math.min(this.streak - 1, 5) * 5}px`;
     p.className = ''; f.className = ''; void p.offsetWidth; p.className = 'go'; f.className = 'go';
-  }
-  show(title, sub = '', sec = 3, bad = false) {
-    this.banner.innerHTML = `${title}${sub ? `<small>${sub}</small>` : ''}`;
-    this.banner.className = bad ? 'show bad' : 'show';
-    this.bannerFor = sec; this.bannerTick = null;
   }
 
   update(game, dt) {
@@ -173,13 +154,20 @@ export class CombatHud {
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     // screen position of a world point (null behind the camera)
     const screen = (p) => { _v.copy(p).project(cam); return _v.z > 1 ? null : [canvas.left + (_v.x + 1) / 2 * canvas.width, canvas.top + (1 - _v.y) / 2 * canvas.height]; };
+    // somebody with a name (content/characters.js `title`): a long bar at the top, marked where the fight changes
+    let B = null; for (const [id, a, H, b] of W.query('archetype', 'health', 'body')) { const def = game.registry('character').get(a.id); if (def.title && !H.dead && !game.services.cutscene?.active && b.position.distanceTo(cam.position) < 40) B = { id, def, H }; }
+    this.boss.classList.toggle('show', !!B);
+    if (B) {
+      if (this.bossId !== B.id) { this.bossId = B.id; this.boss.firstChild.textContent = B.def.title; const bar = this.boss.lastChild; bar.innerHTML = '<i></i>'; for (const p of B.def.brain?.phases ?? []) el('u', {}, bar).style.left = `${p.below * 100}%`; }
+      this.boss.lastChild.firstChild.style.width = `${B.H.hp / B.H.max * 100}%`;
+    }
     // enemy bars: hurt and alive, or a moment after death
     const live = new Set();
     this.sightT = (this.sightT ?? 0) - dt;
     const look = this.sightT <= 0;
     if (look) this.sightT = BAR.every;
     for (const [id, H, body] of W.query('health', 'body')) {
-      if (W.has(id, 'localPlayer')) continue;
+      if (W.has(id, 'localPlayer') || id === B?.id) continue;
       const after = H.dead ? game.time - H.diedAt : 0;
       if (!(H.hp < H.max && after < 0.8 && game.time - (H.hitAt ?? -1e9) < BAR.recent && body.position.distanceTo(cam.position) < BAR.range)) continue;
       // in sight from the camera (its head or chest), refreshed a few times a second
@@ -214,20 +202,5 @@ export class CombatHud {
       }
       return true;
     });
-    // the hunt
-    const S = game.services.hunt;
-    if (S) {
-      const phase = S.phase === 'dead' ? S.resume : S.phase;
-      const text = phase === 'won' ? (S.spec.end?.title ?? 'Island cleared') : phase === 'build' ? (S.spec.build.objective ?? 'Build')
-        : `${S.spec.title ?? 'Hunt'} · <b>${S.total - S.killed}</b> left`;
-      if (text !== this.objText) this.objective.innerHTML = this.objText = text;
-      if (this.bannerTick && S.phase === 'dead') {
-        const left = Math.max(0, Math.ceil((S.spec.respawn ?? 4) - (game.time - S.deadAt)));
-        const sub = `<small>Back to the beach in ${left}…</small>`;
-        if (sub !== this.subText) { this.banner.innerHTML = `You were killed${this.subText = sub}`; }
-      }
-    }
-    this.bannerFor -= dt;
-    if (this.bannerFor <= 0) this.banner.classList.remove('show');
   }
 }

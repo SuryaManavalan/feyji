@@ -8,7 +8,7 @@ tests: [tests/island.mjs, tests/movement-combos.mjs]
 related: [destruction.md, ../gotchas/stuck-falling-on-scenery.md, island-level.md, ../pipelines/environment-kits.md]
 status: current
 confidence: verified
-updated: 2026-12-22
+updated: 2026-12-27
 ---
 
 TL;DR: `PhysicsWorld` loops over all static colliders but skips any whose bounding sphere is not near the query. That is what lets the island carry about 530.
@@ -32,3 +32,9 @@ TL;DR: `PhysicsWorld` loops over all static colliders but skips any whose boundi
 
 ## Where to change it
 New shape: a file in `src/physics/colliders/`, an export in `src/physics/index.js`, a case in `collider()` in `Scenery.js`, and a `*_col` helper in `tools/charkit/env/kit.py`.
+
+## One gathering per character step
+A character's step asks the world some forty times (ground rays, spheres, a lifted retry). `CharacterController.fixedUpdate` gathers the colliders near it
+once (`PhysicsWorld.near`, same order as the full list) and those queries use `world.local`. Fourteen walkers on the king's island (1044 colliders): 16.1 -> 3.5 ms a
+step, with final positions equal to six decimals. `groundHeight` in `island/terrain.js` reads a 25 cm grid filled as it is asked for (about 15 us -> under 1 us); it differs from
+`exactHeight` by more than 3 cm only on cliff walls.

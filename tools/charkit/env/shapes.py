@@ -147,10 +147,33 @@ class Members:
         self.m.append(dict(kind='pole', pts=pts, rad=rad, a=a, b=b, d=d, L=np.linalg.norm(b - a), point=point, nodes=nodes))
         return self
 
+    def curve(self, pts, ra, rb=None, n=4):
+        """Bent pole, rib or cord through any points (smoothed; n steps per span; n=1 keeps the corners)."""
+        P = [V3(p) for p in pts]
+        P = list(spline(P, n)) if n > 1 else P
+        t = np.linspace(0, 1, len(P))
+        rb = ra if rb is None else rb
+        d = P[-1] - P[0]
+        d = nrm(d) if np.linalg.norm(d) > 1e-3 else V3((0, 0, 1))
+        self.m.append(dict(kind='pole', free=True, pts=P, rad=[ra + (rb - ra) * k for k in t], a=P[0], b=P[-1], d=d,
+                           L=max(np.linalg.norm(P[-1] - P[0]), 1e-3), point=False, nodes=False))
+        return self
+
     # ---- sdf
+    @staticmethod
+    def _ball(m):
+        """A ball round a member: (centre, radius)."""
+        if m['kind'] == 'box':
+            return m['c'], float(np.linalg.norm(m['half'])) + m['r'] + 0.01
+        P = np.asarray(m['pts'])
+        c = (P.min(0) + P.max(0)) / 2
+        return c, float(np.linalg.norm(P - c, axis=1).max() + max(m['rad'])) + 0.01
+
     def _one(self, m):
         if m['kind'] == 'box':
             return box(m['c'], m['half'], m['r'], m['R'])
+        if m.get('free'):
+            return chain(m['pts'], m['rad'])
         pts, rad = m['pts'], m['rad']
         body = INT(chain(pts, rad), slab((pts[0] + pts[-1]) / 2, m['d'], m['L'] / 2), k=0.004)   # sawn, not rounded
         if m['point']:
@@ -162,11 +185,17 @@ class Members:
     def sdf(self, wear=0.006, freq=9.0, seed=0, k=0.0):
         fs = [self._one(m) for m in self.m]
         nodes = [m for m in self.m if m['kind'] == 'pole' and m['nodes']]
+        balls = [self._ball(m) for m in self.m]
 
         def f(p):
             d = fs[0](p)
-            for g in fs[1:]:
-                d = _min(d, g(p), k)
+            for g, (c, r) in zip(fs[1:], balls[1:]):              # a member is worked out only where it could be the nearest
+                q = p - c
+                i = np.flatnonzero(np.einsum('ij,ij->i', q, q) < (np.maximum(d + k, 0) / 0.85 + r) ** 2)
+                if len(i) > 0.6 * len(p):
+                    d = _min(d, g(p), k)
+                elif len(i):
+                    d[i] = _min(d[i], g(p[i]), k)
             if nodes:
                 t = self.coords(p)[1]
                 d = d - 0.006 * np.exp(-(((t / 0.38) % 1.0 - 0.5) / 0.045) ** 2)
@@ -191,7 +220,14 @@ class Members:
                     pts = pts[:-1] + [pts[-1] - m['d'] * rad[-1] * 3.1, pts[-1]]
                     rad = rad[:-1] + [rad[-1], 0.004]
                 grow = 1.0 / np.cos(np.pi / sides) ** 0.5
-                v = np.concatenate([c + ring * r * grow for c, r in zip(pts, rad)] + [[pts[0]], [pts[-1]]])
+                rings = [ring] * len(pts)
+                if m.get('free'):                                           # a bent one: its rings turn with it
+                    T = np.gradient(np.asarray(pts), axis=0)
+                    X, rings = align_z(nrm(T[0]))[:, 0], []
+                    for t in T:
+                        t = nrm(t); X = nrm(X - t * (X @ t))
+                        rings.append(np.outer(np.cos(a), X) + np.outer(np.sin(a), np.cross(t, X)))
+                v = np.concatenate([c + g * r * grow for c, g, r in zip(pts, rings, rad)] + [[pts[0]], [pts[-1]]])
                 f, k, c0 = [], len(pts), sides * len(pts)
                 for j in range(k - 1):
                     for i in range(sides):

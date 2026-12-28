@@ -19,7 +19,7 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 300);
     this.composer = new EffectComposer(r);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass((this.base = new RenderPass(this.scene, this.camera)));
     this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.6, 0.85));
     this.composer.addPass(new OutputPass());
     addEventListener('resize', () => {
@@ -29,6 +29,8 @@ export class Renderer {
       this.composer.setSize(innerWidth, innerHeight);
     });
   }
+  // draw another scene for now (the title's sea); without arguments, the game's again
+  show(scene = this.scene, camera = this.camera) { this.base.scene = scene; this.base.camera = camera; }
   get canvas() { return this.renderer.domElement; }
 }
 

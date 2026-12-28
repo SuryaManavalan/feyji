@@ -253,11 +253,11 @@ grips = {
     },
 }
 
+from charkit.people import FACE_STYLE, FACE_INK, INK
 STYLE = {
-    'tone': dict(steps=3, strength=0.16, warm=0.03),
+    **FACE_STYLE,
     'pixel': dict(res=512, colors=64, contrast=1.08, saturation=1.0),
-    'outline': dict(width=0.011, color=(0.05, 0.035, 0.03),
-                    pieces={'eyes': 0.0, 'moustache': 0.0, 'brows': 0.0, 'head': 0.45, 'necklace': 0.5}),
+    'outline': dict(width=0.0065, color=INK, space='srgb', pieces={**FACE_INK, 'moustache': 0.0, 'necklace': 0.5}),
 }
 
 ANIMS = ('idle', 'walk', 'run', 'attack', 'attack2', 'jump_up', 'jump_land', 'draw',

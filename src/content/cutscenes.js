@@ -4,15 +4,19 @@
 //           A point (at, look) is one of
 //             {ship: [x to the bow, y above the sea, z to starboard]}
 //             {who, off: [ahead, up, to their right]}   from someone's feet, along the way they face when the shot starts
-//             {level: [x, y, z]}
+//             {level: [x, y, z]}, or {mark, off}: a place the level names (its `marks`: {at, look}), off: how far out from `look`
 //   cues    { t: s into the shot, and one of
 //             say: {who, text}                 spoken and subtitled; the speaker gestures ('talk') unless hands: false
 //             act: {who, clip, loop?, legs?}   a clip of theirs (specs: assets/characters/<who>/spec.py)
 //             face: {who, look}                they turn: degrees from the bow toward starboard
 //             cry: {mood, voice, at}           a scream or a laugh from somewhere (content/voices.js CRIES) }
+//   place   [{who, at: [x, z], deck, look, pitch (deg the head is held up)}]: set down there (in the ship's frame, as in content/crew.js) before it starts, and staying there
+//   title   words on the black before the first shot
 //   dark    false: it starts without the black
 //   blend   s from the last shot into the player's own camera
 // All words here are (proposed): docs/lore/README.md.
+import { BINDING_SCENE } from './binding.js';
+import { STORY_SCENES } from './story/scenes.js';
 export const CUTSCENES = {
   arrival: {
     cast: ['ship_master', 'helmsman', 'oarsman'],
@@ -42,4 +46,6 @@ export const CUTSCENES = {
       { dur: 3.5, from: { at: { who: 'player', off: [2.0, 0.8, 2.5] }, look: { who: 'player', off: [0, 1.35, 0] }, fov: 36 }, to: { at: { who: 'player', off: [1.6, 1.1, 2.1] }, look: { who: 'player', off: [0, 1.5, 0] }, fov: 34 }, cues: [] },
     ],
   },
+  ...STORY_SCENES,
+  binding: BINDING_SCENE,                                   // the stone goes in (content/binding.js)
 };

@@ -165,7 +165,7 @@ class Paint:
     # ---- painterly face (reusable across characters; colours are palette names)
     def face(self, face, base='skin', red='skin_red', gold='skin_gold', cool='skin_cool', crease='skin_crease',
              light='skin_light', lips='lips', brow='hair', lash='lash', lid='skin_dark', duct='duct',
-             stubble=0.45, zones=1.0, creases=1.0, brows=True):
+             stubble=0.45, zones=1.0, creases=1.0, brows=True, form=1.0):
         """Era-MMO hand-painted face: colour zones (gold forehead, ruddy middle third, cool stubbled lower third),
         curvature shading, eyelids/lash line/tear duct, painted brows and lip shading. Head-local masks."""
         k = face.k
@@ -187,6 +187,20 @@ class Paint:
         beard = beard_w > 0.5
         self.blend(beard_w * 0.30 * zones, cool)
         self.blend((self.noise(2600.0 / k) > 0.6) * beard_w * stubble * 0.5, brow)
+        # --- painted light: the head's planes as a soft key from above and in front (the front plane bright, the
+        # sides, the underside of brow, nose, lip and jaw darker and warmer), because the runtime lights skin softly
+        # and the form has to be in the paint (era-MMO hand painting; docs/wiki/concepts/faces.md)
+        if self.faces is not None and form:
+            nv = vertex_normals(self.v, self.faces)
+            L = np.array([0.22, -0.74, 0.64]); L /= np.linalg.norm(L)
+            head = sm(0.165, 0.125, np.linalg.norm(q * np.array([1.0, 1.0, 0.85]), axis=1))
+            lit = sm(-0.35, 0.85, nv @ L)
+            under = sm(-0.25, -0.75, nv[:, 2]) * sm(-0.06, -0.10, q[:, 2])                  # under the jaw: the neck in its shadow
+            sock = sum(np.clip(1 - np.linalg.norm(self.v - face.eye_centre(s), axis=1) / (0.024 * k), 0, 1) for s in (1, -1))
+            val = (0.80 + 0.28 * lit) * (1 - 0.30 * under) * (1 - 0.16 * np.clip(sock, 0, 1))
+            val = 1 + (val - 1) * head * form
+            warm = np.stack([np.ones_like(val), 0.985 - 0.06 * (1 - val), 0.97 - 0.10 * (1 - val)], 1)
+            self.col = np.clip(self.col * val[:, None] * warm, 0, 1)
         # --- curvature shading
         if self.faces is not None:
             self.blend(self.cavity(0.0045) * 0.65 * creases, crease)

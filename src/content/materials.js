@@ -6,6 +6,11 @@
 // on; limp: how far its pieces fold up (collision size); bits / inside: colours of chips and of fresh breaks; needs: what the HUD says when a blow bounces off.
 export const MATERIALS = {
   sandstone:  { density: 2200, threshold: 100, strength: 2800, takes: { blunt: 1, pierce: 0.25, cut: 0.1 }, hard: 0.4, friction: 0.75, inside: '#b79a72', bits: ['#b79a72', '#8d7657', '#cdb389'], needs: 'a mace or a maul' },
+  brick:      { density: 1800, threshold: 100, strength: 2800, takes: { blunt: 1, pierce: 0.25, cut: 0.1 }, hard: 0.4, friction: 0.75, inside: '#b8633a', bits: ['#b8633a', '#8a4029', '#d08a58'], needs: 'a mace or a maul' },
+  basalt:     { density: 2200, threshold: 100, strength: 2800, takes: { blunt: 1, pierce: 0.25, cut: 0.1 }, hard: 0.4, friction: 0.75, inside: '#5c5d66', bits: ['#5c5d66', '#3a3a43', '#83848c'], needs: 'a mace or a maul' },
+  andesite:   { density: 2200, threshold: 100, strength: 2800, takes: { blunt: 1, pierce: 0.25, cut: 0.1 }, hard: 0.4, friction: 0.75, inside: '#9aa19f', bits: ['#9aa19f', '#6d7678', '#bfc2ba'], needs: 'a mace or a maul' },
+  // the lingam's parts overlap and are measured twice: this density gives the 1.7 t that four can drag
+  crystal:    { density: 1375, threshold: 1e6, strength: 9000, takes: { blunt: 1, pierce: 1, cut: 1 }, hard: 0.4, friction: 0.7, inside: '#cfeaf5', bits: ['#cfeaf5', '#9fd0e6'], needs: 'nothing you have' },      // only the great lingam: four people can move it
   boulder:    { density: 2700, threshold: 220, strength: 3000, takes: { blunt: 1, pierce: 0.2, cut: 0.05 }, hard: 0.5, friction: 0.75, inside: '#8f8b80', bits: ['#8f8b80', '#6e6a62', '#aaa598'], needs: 'a maul' },
   clay:       { density: 550, threshold: 4, strength: 120, takes: { blunt: 1, pierce: 1, cut: 0.8 }, hard: 0.5, friction: 0.6, inside: '#a8593a', bits: ['#a8593a', '#8a4630', '#c27650'], needs: 'something harder' },
   hardwood:   { density: 750, threshold: 55, strength: 1000, takes: { blunt: 0.12, pierce: 0.1, cut: 1 }, hard: 0.45, friction: 0.6, inside: '#c79a5e', bits: ['#c79a5e', '#a87c48', '#5b4330'], needs: 'an axe' },

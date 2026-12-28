@@ -32,7 +32,7 @@ pieces = {
                     260, 'bead', solid('cord', 0.6, shell=('shell', 0.4, 0.0), brass=('shell', 0.4, 0.0)), lo_step=0.0018),
 }
 
-CHARACTER = person('oarsman', body, pieces, PALETTE, outline={'rope': 0.0}, posture=lean(Spine=-2, Spine2=-3, Head=3),
+CHARACTER = person('oarsman', body, pieces, PALETTE, anims=COMPANION, outline={'rope': 0.0}, posture=lean(Spine=-2, Spine2=-3, Head=3),
                    idle=stand(body, left=((0.075, -0.195, 1.235), (0.9, 0.0, -0.6)), right='hip'), talk=stand(body, left=((0.075, -0.195, 1.235), (0.9, 0.0, -0.6))), motion={'talk': {'cycle': 'talk_one_hand'}},
                    dangles=[Dangle('Flap', 'Hips', ['flap'], blend=(0.03 * k, 0.22 * k), freq=1.7, damping=0.30, limit=40,
                                    colliders=[('LeftUpLeg', 0.10 * k), ('RightUpLeg', 0.10 * k)])])
